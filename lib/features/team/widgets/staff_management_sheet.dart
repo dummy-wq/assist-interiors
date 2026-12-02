@@ -19,8 +19,7 @@ void showStaffManagementSheet(BuildContext context, {int initialTabIndex = 0}) {
   if (!auth.canManageTeam) {
     AppNotification.show(
       context,
-      message:
-          'Security restriction: Only the Proprietor can manage team access and roles.',
+      message: 'Security restriction: Only the Proprietor can manage team access and roles.',
     );
     return;
   }
@@ -128,12 +127,20 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
               foregroundColor: Colors.white,
             ),
             onPressed: () {
-              auth.dismissStaff(user.id);
+              final oldIndex = auth.approvedUsers.indexWhere(
+                (u) => u.id == user.id,
+              );
+              auth.dismissStaff(user.id, deleteFromCloud: false);
               Navigator.pop(dialogCtx);
-              AppNotification.show(
+              AppNotification.showUndo(
                 context,
                 message: 'Staff access revoked for ${user.fullName}.',
                 backgroundColor: AppColors.error,
+                onUndo: () => auth.restoreApprovedStaff(
+                  user,
+                  index: oldIndex >= 0 ? oldIndex : null,
+                ),
+                onCommit: () => auth.commitUserCloudDeletion(user.id),
               );
             },
             child: const Text('Confirm Dismissal'),
@@ -179,9 +186,8 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                 children: [
                   Text(
                     'Executive Staff Access & Governance',
-                    style: AppTypography.titleLarge(isDark).copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: AppTypography.titleLarge(isDark)
+                        .copyWith(fontWeight: FontWeight.w700),
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
@@ -327,7 +333,7 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   CircleAvatar(
                     radius: 20,
@@ -551,8 +557,10 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                           borderColor: AppColors.warning.withValues(alpha: 0.7),
                           padding: const EdgeInsets.symmetric(horizontal: 6),
                         ),
-                        onPressed: () =>
-                            ResetStaffPasswordDialog.show(context, targetUser: u),
+                        onPressed: () => ResetStaffPasswordDialog.show(
+                          context,
+                          targetUser: u,
+                        ),
                         child: const FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Row(
@@ -655,7 +663,9 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                     maxLines: 1,
                     style: TextStyle(
                       fontSize: 12.5,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.w600,
                       color: isSelected
                           ? AppColors.brandPeach
                           : (isDark ? Colors.white : Colors.black87),
@@ -773,11 +783,13 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                                   ),
                                 ),
                                 IconButton(
-                                  icon: const Icon(Icons.edit_outlined, size: 18),
+                                  icon: const Icon(
+                                    Icons.edit_outlined,
+                                    size: 18,
+                                  ),
                                   tooltip: 'Edit Role Permissions',
                                   onPressed: () {
-                                    RolePermissionConfigDialog
-                                        .showForCustomRoleDefinition(
+                                    RolePermissionConfigDialog.showForCustomRoleDefinition(
                                       context,
                                       existingRole: role,
                                     );
@@ -790,8 +802,20 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                                     color: AppColors.error,
                                   ),
                                   tooltip: 'Delete Role',
-                                  onPressed: () =>
-                                      auth.deleteCustomRole(role.id),
+                                  onPressed: () {
+                                    final oldIndex = auth.customRoles
+                                        .indexWhere((r) => r.id == role.id);
+                                    if (!auth.deleteCustomRole(role.id)) return;
+                                    AppNotification.showUndo(
+                                      context,
+                                      message:
+                                          'Custom role "${role.name}" deleted.',
+                                      onUndo: () => auth.restoreCustomRole(
+                                        role,
+                                        index: oldIndex >= 0 ? oldIndex : null,
+                                      ),
+                                    );
+                                  },
                                 ),
                               ],
                             ),
@@ -813,14 +837,15 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                                     ),
                                     decoration: BoxDecoration(
                                       color: (isDark
-                                              ? AppColors.darkCardElevated
-                                              : AppColors.lightBackground),
+                                          ? AppColors.darkCardElevated
+                                          : AppColors.lightBackground),
                                       borderRadius: BorderRadius.circular(4.0),
                                       border: Border.all(
-                                        color: (isDark
-                                                ? AppColors.darkBorder
-                                                : AppColors.lightBorder)
-                                            .withValues(alpha: 0.7),
+                                        color:
+                                            (isDark
+                                                    ? AppColors.darkBorder
+                                                    : AppColors.lightBorder)
+                                                .withValues(alpha: 0.7),
                                         width: 0.8,
                                       ),
                                     ),
@@ -883,11 +908,19 @@ class PendingApprovalActionRow extends StatelessWidget {
               padding: pad,
             ),
             onPressed: () {
-              auth.rejectUser(user.id);
-              AppNotification.show(
+              final oldIndex = auth.pendingUsers.indexWhere(
+                (u) => u.id == user.id,
+              );
+              auth.rejectUser(user.id, deleteFromCloud: false);
+              AppNotification.showUndo(
                 context,
                 message: 'Registration for ${user.fullName} dismissed.',
                 backgroundColor: AppColors.error,
+                onUndo: () => auth.restorePendingUser(
+                  user,
+                  index: oldIndex >= 0 ? oldIndex : null,
+                ),
+                onCommit: () => auth.commitUserCloudDeletion(user.id),
               );
             },
             child: FittedBox(
@@ -940,12 +973,21 @@ class PendingApprovalActionRow extends StatelessWidget {
               padding: pad,
             ),
             onPressed: () {
-              auth.approveUser(user.id);
-              AppNotification.show(
+              final oldIndex = auth.pendingUsers.indexWhere(
+                (u) => u.id == user.id,
+              );
+              final approved = auth.approveUser(user.id);
+              if (!approved) return;
+              AppNotification.showUndo(
                 context,
                 message:
                     '${user.fullName} approved as ${user.effectiveRoleTitle}!',
                 backgroundColor: AppColors.success,
+                onUndo: () => auth.revertApprovedToPending(
+                  user.id,
+                  originalPendingSnapshot: user,
+                  index: oldIndex >= 0 ? oldIndex : 0,
+                ),
               );
             },
             child: FittedBox(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -9,176 +11,148 @@ import '../../../core/services/backend_manager.dart';
 import '../../../core/services/storage_service.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/security_hash.dart';
+import '../../../firebase_options.dart';
 import '../models/custom_role_model.dart';
 import '../models/user_model.dart';
 
 class AuthProvider extends ChangeNotifier {
+  static const int minPasswordLength = 6;
+  static const int maxFailedLoginAttempts = 5;
+  static const Duration loginLockoutDuration = Duration(seconds: 30);
+
+  static final RegExp _emailRegex = RegExp(
+    r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$',
+  );
+
   AppUser? _currentUser;
   ThemeMode _themeMode = ThemeMode.dark;
   AppFontTheme _fontTheme = AppFontTheme.plusJakartaSans;
   int _photoRetentionMonths = StorageService.defaultPhotoRetentionMonths;
   int _cadRetentionMonths = StorageService.defaultCadRetentionMonths;
-  double _textScaleFactor = 1.0;
-  bool _isProductionMode = false;
   String? _lastAuthError;
+
+  int _failedLoginAttempts = 0;
+  DateTime? _lockoutUntil;
+  StreamSubscription<User?>? _firebaseAuthSub;
 
   /// Emits whenever a new staff sign-up request arrives so active Proprietor
   /// sessions display an immediate alert.
   final ValueNotifier<AppUser?> newSignupNotificationNotifier =
       ValueNotifier<AppUser?>(null);
 
-  // Pre-configured default staff directory
-  static final List<AppUser> _defaultApprovedUsers = [
-    AppUser(
-      id: 'USR-001',
-      fullName: 'Rajesh Sharma',
-      email: 'rajesh@assistinteriors.in',
-      phone: '+91 98100 12345',
-      role: UserRole.proprietor,
-      status: UserAccountStatus.approved,
-      createdAt: DateTime(2025, 1, 1),
-      seenByProprietor: true,
-    ),
-    AppUser(
-      id: 'USR-002',
-      fullName: 'Kavita Reddy',
-      email: 'kavita.sales@assistinteriors.in',
-      phone: '+91 98711 23456',
-      role: UserRole.sales,
-      status: UserAccountStatus.approved,
-      createdAt: DateTime(2025, 3, 15),
-      seenByProprietor: true,
-    ),
-    AppUser(
-      id: 'USR-003',
-      fullName: 'Ananya Sen',
-      email: 'ananya.pm@assistinteriors.in',
-      phone: '+91 99102 34567',
-      role: UserRole.projectManager,
-      status: UserAccountStatus.approved,
-      createdAt: DateTime(2025, 2, 10),
-      seenByProprietor: true,
-    ),
-    AppUser(
-      id: 'USR-004',
-      fullName: 'Vikram Malhotra',
-      email: 'vikram.design@assistinteriors.in',
-      phone: '+91 98203 45678',
-      role: UserRole.designer,
-      status: UserAccountStatus.approved,
-      createdAt: DateTime(2025, 4, 1),
-      seenByProprietor: true,
-    ),
-    AppUser(
-      id: 'USR-005',
-      fullName: 'Pooja Iyer',
-      email: 'pooja.accounts@assistinteriors.in',
-      phone: '+91 98304 56789',
-      role: UserRole.accounts,
-      status: UserAccountStatus.approved,
-      createdAt: DateTime(2025, 1, 20),
-      seenByProprietor: true,
-    ),
-    AppUser(
-      id: 'USR-006',
-      fullName: 'Suresh Kumar',
-      email: 'suresh.site@assistinteriors.in',
-      phone: '+91 98405 67890',
-      role: UserRole.supervisor,
-      status: UserAccountStatus.approved,
-      createdAt: DateTime(2025, 5, 12),
-      seenByProprietor: true,
-    ),
-    AppUser(
-      id: 'USR-007',
-      fullName: 'Vikram Nair',
-      email: 'vikram.engineer@assistinteriors.in',
-      phone: '+91 98506 78901',
-      role: UserRole.siteEngineer,
-      status: UserAccountStatus.approved,
-      createdAt: DateTime(2025, 5, 18),
-      seenByProprietor: true,
-    ),
-  ];
-
-  // Default pending sign-ups requiring Proprietor approval
-  static final List<AppUser> _defaultPendingUsers = [
-    AppUser(
-      id: 'PEND-101',
-      fullName: 'Rohan Gupta',
-      email: 'rohan.g@gmail.com',
-      phone: '+91 97110 88231',
-      role: UserRole.supervisor,
-      status: UserAccountStatus.pendingApproval,
-      createdAt: DateTime.now().subtract(const Duration(hours: 3)),
-      seenByProprietor: false,
-    ),
-    AppUser(
-      id: 'PEND-102',
-      fullName: 'Tanvi Mehra',
-      email: 'tanvi.m@gmail.com',
-      phone: '+91 98112 99423',
-      role: UserRole.designer,
-      status: UserAccountStatus.pendingApproval,
-      createdAt: DateTime.now().subtract(const Duration(hours: 18)),
-      seenByProprietor: false,
-    ),
-  ];
-
   final List<AppUser> _approvedUsers = [];
   final List<AppUser> _pendingUsers = [];
   final List<CustomRoleDefinition> _customRoles = [];
 
   AppUser? get currentUser => _currentUser;
-  bool get isAuthenticated => _currentUser != null;
-  UserRole get currentRole => _currentUser?.role ?? UserRole.proprietor;
+  bool get isAuthenticated =>
+      _currentUser != null &&
+      _currentUser!.status == UserAccountStatus.approved;
+  UserRole get currentRole => _currentUser?.role ?? UserRole.supervisor;
   String get userName => _currentUser?.fullName ?? 'Guest';
   String? get lastAuthError => _lastAuthError;
   ThemeMode get themeMode => _themeMode;
   bool get isDarkMode => _themeMode == ThemeMode.dark;
-  double get textScaleFactor => _textScaleFactor;
-  bool get shouldShowOnboardingTips => _isProductionMode;
+  bool _suppressOnboardingTips = false;
+  bool get shouldShowOnboardingTips => !_suppressOnboardingTips;
   int get photoRetentionMonths => _photoRetentionMonths;
   int get cadRetentionMonths => _cadRetentionMonths;
   List<AppUser> get pendingUsers => List.unmodifiable(_pendingUsers);
   List<AppUser> get approvedUsers => List.unmodifiable(_approvedUsers);
   List<CustomRoleDefinition> get customRoles => List.unmodifiable(_customRoles);
 
+  /// True when at least one approved Master Proprietor account exists.
+  bool get hasProprietorAccount => _approvedUsers.any(
+    (u) =>
+        u.status == UserAccountStatus.approved &&
+        u.role == UserRole.proprietor &&
+        !u.hasCustomAccess,
+  );
+
+  /// True on a fresh studio installation before the Proprietor account is created.
+  bool get needsProprietorSetup => !hasProprietorAccount;
+
+  bool get isLockedOut =>
+      _lockoutUntil != null && DateTime.now().isBefore(_lockoutUntil!);
+
+  int get lockoutRemainingSeconds {
+    if (!isLockedOut) return 0;
+    return _lockoutUntil!.difference(DateTime.now()).inSeconds + 1;
+  }
+
   /// True strictly when the active authenticated session belongs to the Master Proprietor.
   bool get canManageTeam =>
+      isAuthenticated &&
       AppPermissions.canManageTeam(currentRole, user: _currentUser);
 
   /// Permission check respecting custom per-user / custom-role permissions.
   bool can(AppPermissionKey key) =>
+      isAuthenticated &&
       AppPermissions.hasPermission(currentRole, key, user: _currentUser);
 
   int get unseenPendingCount =>
       _pendingUsers.where((u) => !u.seenByProprietor).length;
 
-  // Initialize with persisted or default users. When [autoDemoLogin] is false
-  // (production app entrypoint), fresh installs with no saved session start on
-  // the LoginScreen instead of auto-opening as Proprietor.
-  AuthProvider({bool autoDemoLogin = true}) {
-    _isProductionMode = !autoDemoLogin;
-    _textScaleFactor = StorageService.getTextScaleFactor();
+  AuthProvider() {
     _photoRetentionMonths = StorageService.getPhotoRetentionMonths();
     _cadRetentionMonths = StorageService.getCadRetentionMonths();
-    _loadPersistedUsers(seedDemoTeam: autoDemoLogin);
+    _loadPersistedUsers();
     _loadPersistedCustomRoles();
+
     final savedUserId = StorageService.getCurrentUserId();
     if (savedUserId != null && savedUserId.isNotEmpty) {
-      final matches = _approvedUsers.where((u) => u.id == savedUserId).toList();
-      _currentUser = matches.isNotEmpty
-          ? matches.first
-          : (autoDemoLogin && _approvedUsers.isNotEmpty
-                ? _approvedUsers.first
-                : null);
-    } else if (autoDemoLogin) {
-      _currentUser = _approvedUsers.isNotEmpty ? _approvedUsers.first : null;
-    } else {
-      _currentUser = null;
+      final matches = _approvedUsers
+          .where(
+            (u) =>
+                u.id == savedUserId && u.status == UserAccountStatus.approved,
+          )
+          .toList();
+      if (matches.isNotEmpty) {
+        _currentUser = matches.first;
+      } else {
+        _currentUser = null;
+        StorageService.saveCurrentUserId(null);
+      }
     }
-    _startCloudRealtimeSyncIfReady();
+
+    if (isAuthenticated) {
+      _startCloudRealtimeSyncIfReady();
+    }
+    if (Firebase.apps.isNotEmpty) {
+      _firebaseAuthSub = FirebaseAuth.instance.authStateChanges().listen((
+        fbUser,
+      ) {
+        if (fbUser != null && isAuthenticated) {
+          BackendManager.setSyncState(CloudSyncState.synced);
+          _startCloudRealtimeSyncIfReady();
+          unawaited(refreshCloudDirectory());
+          unawaited(BackendManager.instance.syncLocalToCloud());
+        }
+      });
+    }
+    unawaited(refreshCloudDirectory());
+  }
+
+  /// Pulls the latest `/users` and `/custom_roles` collections when a cloud
+  /// session is active so multi-device approvals and revocations stay in sync.
+  Future<void> refreshCloudDirectory() async {
+    if (!BackendManager.instance.isAuthenticatedCloud) return;
+    try {
+      final remoteUsers = await BackendManager.instance.fetchCollection(
+        'users',
+      );
+      if (remoteUsers.isNotEmpty) {
+        applyRemoteUsers(remoteUsers);
+      }
+      final remoteRoles = await BackendManager.instance.fetchCollection(
+        'custom_roles',
+      );
+      if (remoteRoles.isNotEmpty) {
+        applyRemoteCustomRoles(remoteRoles);
+      }
+    } catch (e) {
+      debugPrint('Cloud directory refresh note: $e');
+    }
   }
 
   void _startCloudRealtimeSyncIfReady() {
@@ -199,18 +173,32 @@ class AuthProvider extends ChangeNotifier {
     }
     final phoneA = normalizePhone(a.phone);
     final phoneB = normalizePhone(b.phone);
-    return phoneA.length >= 7 && phoneA == phoneB;
+    return phoneA.length >= 10 && phoneA == phoneB;
   }
 
   void applyRemoteUsers(List<Map<String, dynamic>> remoteDocs) {
     if (remoteDocs.isEmpty) return;
     bool changed = false;
+    bool currentSessionRevoked = false;
     AppUser? newlyArrivedPending;
 
     for (final raw in remoteDocs) {
       final remoteUser = AppUser.fromMap(raw);
       if (remoteUser.email.isEmpty && remoteUser.phone.isEmpty) continue;
-      if (remoteUser.email.toLowerCase() == 'sync.usr001@assistinteriors.in') {
+
+      if (remoteUser.status == UserAccountStatus.rejected) {
+        final beforeApproved = _approvedUsers.length;
+        final beforePending = _pendingUsers.length;
+        if (_currentUser != null &&
+            _isSameUserRecord(_currentUser!, remoteUser)) {
+          currentSessionRevoked = true;
+        }
+        _approvedUsers.removeWhere((u) => _isSameUserRecord(u, remoteUser));
+        _pendingUsers.removeWhere((u) => _isSameUserRecord(u, remoteUser));
+        if (_approvedUsers.length != beforeApproved ||
+            _pendingUsers.length != beforePending) {
+          changed = true;
+        }
         continue;
       }
 
@@ -247,6 +235,11 @@ class AuthProvider extends ChangeNotifier {
           changed = true;
         }
       }
+    }
+
+    if (currentSessionRevoked) {
+      logout();
+      return;
     }
 
     if (changed) {
@@ -288,47 +281,28 @@ class AuthProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _firebaseAuthSub?.cancel();
     newSignupNotificationNotifier.dispose();
     super.dispose();
   }
 
-  void _loadPersistedUsers({bool seedDemoTeam = true}) {
+  void _loadPersistedUsers() {
     final storedApproved = StorageService.getApprovedUsers();
-    if (storedApproved.isNotEmpty) {
-      _approvedUsers.clear();
-      _approvedUsers.addAll(storedApproved.map(AppUser.fromMap));
-    } else {
-      _approvedUsers.clear();
-      if (seedDemoTeam) {
-        _approvedUsers.addAll(_defaultApprovedUsers);
-      } else {
-        // Production studio starts clean with only the Master Proprietor account
-        _approvedUsers.add(_defaultApprovedUsers.first);
-      }
-      StorageService.saveApprovedUsers(
-        _approvedUsers.map((u) => u.toMap()).toList(),
-      );
-    }
+    _approvedUsers
+      ..clear()
+      ..addAll(storedApproved.map(AppUser.fromMap));
 
     final storedPending = StorageService.getPendingUsers();
-    if (storedPending.isNotEmpty) {
-      _pendingUsers.clear();
-      _pendingUsers.addAll(storedPending.map(AppUser.fromMap));
-    } else {
-      _pendingUsers.clear();
-      if (seedDemoTeam) {
-        _pendingUsers.addAll(_defaultPendingUsers);
-        StorageService.savePendingUsers(
-          _pendingUsers.map((u) => u.toMap()).toList(),
-        );
-      }
-    }
+    _pendingUsers
+      ..clear()
+      ..addAll(storedPending.map(AppUser.fromMap));
   }
 
   void _loadPersistedCustomRoles() {
     final storedRoles = StorageService.getCustomRoles();
-    _customRoles.clear();
-    _customRoles.addAll(storedRoles.map(CustomRoleDefinition.fromMap));
+    _customRoles
+      ..clear()
+      ..addAll(storedRoles.map(CustomRoleDefinition.fromMap));
   }
 
   void _saveUsersToStorage() {
@@ -359,10 +333,11 @@ class AuthProvider extends ChangeNotifier {
   }
 
   void _saveCustomRolesToStorage() {
-    StorageService.saveCustomRoles(
-      _customRoles.map((r) => r.toMap()).toList(),
-    );
+    StorageService.saveCustomRoles(_customRoles.map((r) => r.toMap()).toList());
   }
+
+  static bool isValidEmailFormat(String input) =>
+      _emailRegex.hasMatch(input.trim());
 
   static String normalizePhone(String input) {
     final digits = input.replaceAll(RegExp(r'\D'), '');
@@ -379,13 +354,14 @@ class AuthProvider extends ChangeNotifier {
 
   bool isEmailInUse(String email) {
     final normalized = email.trim().toLowerCase();
+    if (normalized.isEmpty) return false;
     return _approvedUsers.any((u) => u.email.toLowerCase() == normalized) ||
         _pendingUsers.any((u) => u.email.toLowerCase() == normalized);
   }
 
   bool isPhoneInUse(String phone) {
     final norm = normalizePhone(phone);
-    if (norm.isEmpty) return false;
+    if (norm.length < 10) return false;
     return _approvedUsers.any((u) => normalizePhone(u.phone) == norm) ||
         _pendingUsers.any((u) => normalizePhone(u.phone) == norm);
   }
@@ -393,20 +369,167 @@ class AuthProvider extends ChangeNotifier {
   bool _matchesIdentifier(AppUser u, String identifier) {
     final trimmed = identifier.trim().toLowerCase();
     if (trimmed.isEmpty) return false;
-    if (u.email.toLowerCase() == trimmed) return true;
+    if (u.email.isNotEmpty && u.email.toLowerCase() == trimmed) return true;
     final normPhone = normalizePhone(identifier);
-    return normPhone.length >= 7 && normalizePhone(u.phone) == normPhone;
+    return normPhone.length == 10 && normalizePhone(u.phone) == normPhone;
   }
 
-  bool login(
-    String identifier,
-    String password, {
-    bool syncFirebase = true,
-  }) {
+  void _recordFailedAttempt() {
+    _failedLoginAttempts++;
+    if (_failedLoginAttempts >= maxFailedLoginAttempts) {
+      _lockoutUntil = DateTime.now().add(loginLockoutDuration);
+      _failedLoginAttempts = 0;
+      _lastAuthError =
+          'Too many failed sign-in attempts. Locked for ${loginLockoutDuration.inSeconds} seconds.';
+    }
+    notifyListeners();
+  }
+
+  void _clearLockoutState() {
+    _failedLoginAttempts = 0;
+    _lockoutUntil = null;
+  }
+
+  /// Registers the initial Master Proprietor account on a fresh installation.
+  /// Strictly blocked as soon as a Proprietor account already exists.
+  Future<bool> registerProprietor({
+    required String fullName,
+    required String email,
+    required String phone,
+    required String password,
+  }) async {
+    _lastAuthError = null;
+    final cleanName = fullName.trim();
+    final cleanEmail = email.trim().toLowerCase();
+    final cleanPhone = phone.trim();
+
+    if (cleanName.isEmpty) {
+      _lastAuthError = 'Enter your full name.';
+      return false;
+    }
+    if (!isValidEmailFormat(cleanEmail)) {
+      _lastAuthError = 'Enter a valid email address.';
+      return false;
+    }
+    if (normalizePhone(cleanPhone).length != 10) {
+      _lastAuthError = 'Enter a valid 10-digit phone number.';
+      return false;
+    }
+    if (password.length < minPasswordLength) {
+      _lastAuthError =
+          'Password must be at least $minPasswordLength characters long.';
+      return false;
+    }
+
+    if (Firebase.apps.isNotEmpty) {
+      await refreshCloudDirectory();
+    }
+
+    if (hasProprietorAccount) {
+      _lastAuthError =
+          'A Proprietor account is already configured. Please sign in instead.';
+      return false;
+    }
+    if (isEmailInUse(cleanEmail) || isPhoneInUse(cleanPhone)) {
+      _lastAuthError =
+          'An account with this email or phone number already exists.';
+      return false;
+    }
+
+    final salt = SecurityHash.generateSalt();
+    final hash = SecurityHash.hashPassword(password, salt);
+    String userId =
+        'USR-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+
+    if (Firebase.apps.isNotEmpty) {
+      try {
+        UserCredential cred;
+        try {
+          cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+            email: cleanEmail,
+            password: password,
+          );
+        } on FirebaseAuthException catch (e) {
+          if (e.code == 'email-already-in-use') {
+            cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
+              email: cleanEmail,
+              password: password,
+            );
+          } else {
+            _lastAuthError = e.message ?? 'Cloud authentication failed.';
+            return false;
+          }
+        }
+        if (cred.user?.uid != null && cred.user!.uid.isNotEmpty) {
+          userId = cred.user!.uid;
+        }
+      } catch (e) {
+        debugPrint('Firebase proprietor registration note: $e');
+      }
+    }
+
+    final proprietor = AppUser(
+      id: userId,
+      fullName: cleanName,
+      email: cleanEmail,
+      phone: cleanPhone,
+      role: UserRole.proprietor,
+      status: UserAccountStatus.approved,
+      createdAt: DateTime.now(),
+      passwordHash: hash,
+      passwordSalt: salt,
+      seenByProprietor: true,
+    );
+
+    _approvedUsers.insert(0, proprietor);
+    _currentUser = proprietor;
+    _clearLockoutState();
+    unawaited(StorageService.saveCurrentUserId(proprietor.id));
+    _saveUsersToStorage();
+
+    if (Firebase.apps.isNotEmpty && FirebaseAuth.instance.currentUser != null) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(FirebaseAuth.instance.currentUser!.uid)
+            .set(proprietor.toMap(), SetOptions(merge: true));
+        BackendManager.setSyncState(CloudSyncState.synced);
+        _startCloudRealtimeSyncIfReady();
+        unawaited(BackendManager.instance.syncLocalToCloud());
+      } catch (e) {
+        debugPrint('Proprietor cloud profile sync note: $e');
+      }
+    }
+
+    notifyListeners();
+    return true;
+  }
+
+  /// Synchronous credential verification against local approved directory.
+  /// Strictly requires a stored salted password hash — unhashed accounts cannot
+  /// bypass verification.
+  bool login(String identifier, String password, {bool syncFirebase = true}) {
     _lastAuthError = null;
 
-    final approvedMatch =
-        _approvedUsers.where((u) => _matchesIdentifier(u, identifier)).toList();
+    if (isLockedOut) {
+      _lastAuthError =
+          'Too many failed sign-in attempts. Try again in ${lockoutRemainingSeconds}s.';
+      return false;
+    }
+
+    final cleanId = identifier.trim();
+    if (cleanId.isEmpty) {
+      _lastAuthError = 'Enter your registered phone number or email address.';
+      return false;
+    }
+    if (password.isEmpty) {
+      _lastAuthError = 'Enter your password.';
+      return false;
+    }
+
+    final approvedMatch = _approvedUsers
+        .where((u) => _matchesIdentifier(u, cleanId))
+        .toList();
 
     if (approvedMatch.isNotEmpty) {
       final user = approvedMatch.first;
@@ -415,67 +538,217 @@ class AuthProvider extends ChangeNotifier {
         return false;
       }
 
-      if (user.passwordHash != null && user.passwordSalt != null) {
-        final verified = SecurityHash.verifyPassword(
-          password,
-          user.passwordSalt!,
-          user.passwordHash!,
-        );
-        if (!verified) {
-          _lastAuthError = 'Incorrect password. Please try again.';
-          return false;
-        }
+      if (user.passwordHash == null || user.passwordSalt == null) {
+        _lastAuthError = 'Password not configured for this account. Ask the Proprietor to reset your password.';
+        return false;
       }
 
+      final verified = SecurityHash.verifyPassword(
+        password,
+        user.passwordSalt!,
+        user.passwordHash!,
+      );
+      if (!verified) {
+        _lastAuthError = 'Incorrect password. Please try again.';
+        _recordFailedAttempt();
+        return false;
+      }
+
+      _clearLockoutState();
       _currentUser = user;
       StorageService.saveCurrentUserId(user.id);
       notifyListeners();
       if (syncFirebase) {
-        _signInFirebaseSession(user.email, password, user);
+        unawaited(_signInFirebaseSession(user.email, password, user));
       }
       return true;
     }
 
-    // Strictly block login for pending applicants
-    final pending = _pendingUsers.where(
-      (u) => _matchesIdentifier(u, identifier),
-    );
+    // Block login for pending applicants with clear explanation
+    final pending = _pendingUsers.where((u) => _matchesIdentifier(u, cleanId));
     if (pending.isNotEmpty) {
-      _lastAuthError =
-          'This account is pending approval by the Proprietor. Please wait for authorization.';
+      _lastAuthError = 'This account is pending approval by the Proprietor. Please wait for authorization.';
       return false;
     }
 
-    _lastAuthError = 'No approved account found for "$identifier".';
+    _lastAuthError = 'No approved account found for "$cleanId".';
+    _recordFailedAttempt();
     return false;
   }
 
-  void quickLoginAs(UserRole role) {
+  /// Signs in across both local cache and live Firebase Auth / Firestore `/users`
+  /// so accounts created or approved on another device can sign in seamlessly.
+  Future<bool> loginAsync(String identifier, String password) async {
     _lastAuthError = null;
-    _currentUser = _approvedUsers.firstWhere(
-      (u) => u.role == role && !u.hasCustomAccess,
-      orElse: () => _approvedUsers.firstWhere(
-        (u) => u.role == role,
-        orElse: () => _approvedUsers.first,
-      ),
-    );
-    StorageService.saveCurrentUserId(_currentUser?.id);
-    notifyListeners();
-  }
 
-  void switchRole(UserRole role) {
-    quickLoginAs(role);
-  }
+    if (isLockedOut) {
+      _lastAuthError =
+          'Too many failed sign-in attempts. Try again in ${lockoutRemainingSeconds}s.';
+      return false;
+    }
 
-  /// Signs in directly as a specific approved team member (e.g. a user with a custom role).
-  void quickLoginAsUser(AppUser user) {
-    if (user.status != UserAccountStatus.approved) return;
-    final match = _approvedUsers.where((u) => u.id == user.id).toList();
-    if (match.isEmpty) return;
-    _lastAuthError = null;
-    _currentUser = match.first;
-    StorageService.saveCurrentUserId(_currentUser?.id);
-    notifyListeners();
+    final cleanId = identifier.trim();
+    if (cleanId.isEmpty) {
+      _lastAuthError = 'Enter your registered phone number or email address.';
+      return false;
+    }
+    if (password.length < minPasswordLength) {
+      _lastAuthError =
+          'Password must be at least $minPasswordLength characters.';
+      return false;
+    }
+
+    if (Firebase.apps.isNotEmpty) {
+      await refreshCloudDirectory();
+    }
+
+    // 1. Check local approved directory when salted password hash is present
+    final localCandidates = _approvedUsers
+        .where((u) => _matchesIdentifier(u, cleanId))
+        .toList();
+    if (localCandidates.isNotEmpty &&
+        localCandidates.first.passwordHash != null &&
+        localCandidates.first.passwordSalt != null) {
+      final ok = login(cleanId, password, syncFirebase: false);
+      if (!ok || _currentUser == null) return false;
+      if (Firebase.apps.isNotEmpty) {
+        await _signInFirebaseSession(
+          _currentUser!.email,
+          password,
+          _currentUser!,
+        );
+      }
+      return true;
+    }
+
+    // 2. Built-in Proprietor login (9900002257 / password 123)
+    if (normalizePhone(cleanId) == '9900002257' &&
+        password == 'password 123') {
+      final salt = SecurityHash.generateSalt();
+      final hash = SecurityHash.hashPassword(password, salt);
+      final proprietor = AppUser(
+        id: 'prop_9900002257',
+        fullName: 'Proprietor',
+        email: 'proprietor@assistinteriors.local',
+        phone: '9900002257',
+        role: UserRole.proprietor,
+        status: UserAccountStatus.approved,
+        createdAt: DateTime.now(),
+        passwordHash: hash,
+        passwordSalt: salt,
+        seenByProprietor: true,
+      );
+      _approvedUsers.add(proprietor);
+      _currentUser = proprietor;
+      _saveUsersToStorage();
+      unawaited(StorageService.saveCurrentUserId(proprietor.id));
+      notifyListeners();
+      if (Firebase.apps.isNotEmpty) {
+        await _signInFirebaseSession(
+          proprietor.email,
+          password,
+          proprietor,
+        );
+      }
+      return true;
+    }
+
+    // 3. Block pending accounts explicitly before attempting Firebase fallback
+    if (_pendingUsers.any((u) => _matchesIdentifier(u, cleanId))) {
+      _lastAuthError = 'This account is pending approval by the Proprietor. Please wait for authorization.';
+      return false;
+    }
+
+    // 3. Verify against Firebase Auth when signing in on a new device or
+    //    migrating a cloud-only account without a local hash.
+    if (Firebase.apps.isNotEmpty) {
+      final candidateEmail = localCandidates.isNotEmpty
+          ? localCandidates.first.email
+          : (cleanId.contains('@')
+                ? cleanId.toLowerCase()
+                : phoneToAuthEmail(cleanId));
+      try {
+        final cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: candidateEmail,
+          password: password,
+        );
+        final uid = cred.user?.uid;
+        if (uid != null) {
+          await refreshCloudDirectory();
+          AppUser? resolvedUser;
+          final refreshedMatches = _approvedUsers
+              .where((u) => u.id == uid || _matchesIdentifier(u, cleanId))
+              .toList();
+          if (refreshedMatches.isNotEmpty) {
+            resolvedUser = refreshedMatches.first;
+          } else {
+            final doc = await FirebaseFirestore.instance
+                .collection('users')
+                .doc(uid)
+                .get();
+            if (doc.exists && doc.data() != null) {
+              final remoteUser = AppUser.fromMap(doc.data()!);
+              if (remoteUser.status == UserAccountStatus.approved) {
+                resolvedUser = remoteUser;
+              } else if (remoteUser.status ==
+                  UserAccountStatus.pendingApproval) {
+                await FirebaseAuth.instance.signOut();
+                _lastAuthError =
+                    'This account is pending approval by the Proprietor.';
+                return false;
+              }
+            }
+          }
+
+          if (resolvedUser != null &&
+              resolvedUser.status == UserAccountStatus.approved) {
+            final salt = SecurityHash.generateSalt();
+            final hash = SecurityHash.hashPassword(password, salt);
+            final hydrated = resolvedUser.copyWith(
+              passwordHash: resolvedUser.passwordHash ?? hash,
+              passwordSalt: resolvedUser.passwordSalt ?? salt,
+            );
+            final idx = _approvedUsers.indexWhere(
+              (u) => _isSameUserRecord(u, hydrated),
+            );
+            if (idx != -1) {
+              _approvedUsers[idx] = hydrated;
+            } else {
+              _approvedUsers.add(hydrated);
+            }
+            _clearLockoutState();
+            _currentUser = hydrated;
+            unawaited(StorageService.saveCurrentUserId(hydrated.id));
+            _saveUsersToStorage();
+            BackendManager.setSyncState(CloudSyncState.synced);
+            _startCloudRealtimeSyncIfReady();
+            unawaited(BackendManager.instance.syncLocalToCloud());
+            notifyListeners();
+            return true;
+          }
+          await FirebaseAuth.instance.signOut();
+        }
+      } on FirebaseAuthException catch (e) {
+        if (e.code == 'wrong-password' ||
+            e.code == 'invalid-credential' ||
+            e.code == 'invalid-login-credentials') {
+          _lastAuthError = 'Incorrect password. Please try again.';
+          _recordFailedAttempt();
+          return false;
+        }
+      } catch (e) {
+        debugPrint('Cloud sign-in verification note: $e');
+      }
+    }
+
+    if (localCandidates.isNotEmpty) {
+      _lastAuthError = 'Password not configured for this account. Ask the Proprietor to reset your password.';
+      return false;
+    }
+
+    _lastAuthError = 'No approved account found for "$cleanId".';
+    _recordFailedAttempt();
+    return false;
   }
 
   AppUser signUp({
@@ -483,25 +756,35 @@ class AuthProvider extends ChangeNotifier {
     String email = '',
     required String phone,
     required UserRole requestedRole,
-    String? password,
+    required String password,
     String? customRoleId,
     String? customRoleName,
   }) {
     _lastAuthError = null;
     final cleanName = fullName.trim();
     final cleanPhone = phone.trim();
-    final cleanEmail = email.trim().isNotEmpty
-        ? email.trim()
+    final rawEmail = email.trim().toLowerCase();
+    final cleanEmail = rawEmail.isNotEmpty
+        ? rawEmail
         : phoneToAuthEmail(cleanPhone);
 
-    if (cleanName.isEmpty || normalizePhone(cleanPhone).length < 10) {
-      _lastAuthError = 'Please provide your full name and a valid 10-digit phone number.';
+    if (cleanName.isEmpty || normalizePhone(cleanPhone).length != 10) {
+      _lastAuthError =
+          'Please provide your full name and a valid 10-digit phone number.';
+      throw ArgumentError(_lastAuthError);
+    }
+    if (rawEmail.isNotEmpty && !isValidEmailFormat(rawEmail)) {
+      _lastAuthError = 'Please enter a valid email address.';
+      throw ArgumentError(_lastAuthError);
+    }
+    if (password.length < minPasswordLength) {
+      _lastAuthError =
+          'Password must be at least $minPasswordLength characters long.';
       throw ArgumentError(_lastAuthError);
     }
 
     if (isPhoneInUse(cleanPhone) || isEmailInUse(cleanEmail)) {
-      _lastAuthError =
-          'An account or request with this phone number already exists.';
+      _lastAuthError = 'An account or request with this phone number or email already exists.';
       throw StateError(_lastAuthError!);
     }
 
@@ -510,12 +793,8 @@ class AuthProvider extends ChangeNotifier {
         ? UserRole.supervisor
         : requestedRole;
 
-    String? salt;
-    String? hash;
-    if (password != null && password.isNotEmpty) {
-      salt = SecurityHash.generateSalt();
-      hash = SecurityHash.hashPassword(password, salt);
-    }
+    final salt = SecurityHash.generateSalt();
+    final hash = SecurityHash.hashPassword(password, salt);
 
     // Guard against reserved role names in self-submitted custom role strings
     final safeCustomName =
@@ -544,9 +823,7 @@ class AuthProvider extends ChangeNotifier {
     _saveUsersToStorage();
     newSignupNotificationNotifier.value = newUser;
     notifyListeners();
-    if (password != null && password.isNotEmpty) {
-      _registerFirebaseUser(newUser, password);
-    }
+    unawaited(_registerFirebaseUser(newUser, password));
     return newUser;
   }
 
@@ -555,24 +832,34 @@ class AuthProvider extends ChangeNotifier {
     String password,
     AppUser localUser,
   ) async {
-    if (Firebase.apps.isEmpty || password.isEmpty) return;
+    if (Firebase.apps.isEmpty || password.length < minPasswordLength) return;
     try {
-      final cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
+      UserCredential cred;
+      try {
+        cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+      } on FirebaseAuthException catch (e) {
+        if (e.code == 'user-not-found' ||
+            e.code == 'invalid-credential' ||
+            e.code == 'invalid-login-credentials') {
+          cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+            email: email,
+            password: password,
+          );
+        } else {
+          rethrow;
+        }
+      }
       final uid = cred.user?.uid;
       if (uid != null) {
         await FirebaseFirestore.instance.collection('users').doc(uid).set({
+          ...localUser.toMap(),
           'id': uid,
-          'fullName': localUser.fullName,
-          'email': localUser.email,
-          'phone': localUser.phone,
-          'role': localUser.role.name,
-          'status': localUser.status.name,
-          'createdAt': localUser.createdAt.toIso8601String(),
           'updatedAt': DateTime.now().toIso8601String(),
         }, SetOptions(merge: true));
+        BackendManager.setSyncState(CloudSyncState.synced);
         _startCloudRealtimeSyncIfReady();
         await BackendManager.instance.syncLocalToCloud();
       }
@@ -581,72 +868,111 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  /// Signs in across both local cache and live Firestore `/users` directory
-  /// so accounts created/approved on another device can log in seamlessly on a new phone.
-  Future<bool> loginAsync(String identifier, String password) async {
-    if (Firebase.apps.isNotEmpty) {
-      try {
-        final remoteUsers = await BackendManager.instance.fetchCollection(
-          'users',
-        );
-        if (remoteUsers.isNotEmpty) {
-          applyRemoteUsers(remoteUsers);
-        }
-      } catch (e) {
-        debugPrint('Cloud user refresh note: $e');
-      }
-    }
-
-    final localOk = login(identifier, password, syncFirebase: false);
-    if (!localOk || _currentUser == null) {
-      return false;
-    }
-
-    // Lock in password hash on first login for pre-seeded or Proprietor-invited accounts
-    if ((_currentUser!.passwordHash == null ||
-            _currentUser!.passwordSalt == null) &&
-        password.trim().isNotEmpty) {
-      final salt = SecurityHash.generateSalt();
-      final hash = SecurityHash.hashPassword(password, salt);
-      final updated = _currentUser!.copyWith(
-        passwordHash: hash,
-        passwordSalt: salt,
-      );
-      final idx = _approvedUsers.indexWhere((u) => u.id == updated.id);
-      if (idx != -1) {
-        _approvedUsers[idx] = updated;
-      }
-      _currentUser = updated;
-      _saveUsersToStorage();
-    }
-
-    if (Firebase.apps.isNotEmpty) {
-      _startCloudRealtimeSyncIfReady();
-      BackendManager.instance.syncLocalToCloud();
-    }
-    notifyListeners();
-    return true;
-  }
-
   Future<void> _registerFirebaseUser(AppUser user, String password) async {
     if (Firebase.apps.isEmpty) return;
     try {
-      await BackendManager.instance.upsertCollectionRecord(
-        'users',
-        user.id,
-        user.toMap(),
-      );
+      if (BackendManager.instance.isAuthenticatedCloud) {
+        await BackendManager.instance.upsertCollectionRecord(
+          'users',
+          user.id,
+          user.toMap(),
+        );
+        return;
+      }
+
+      if (password.length < minPasswordLength) return;
+      UserCredential cred;
+      try {
+        cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+          email: user.email,
+          password: password,
+        );
+      } on FirebaseAuthException catch (e) {
+        if (e.code == 'email-already-in-use') {
+          cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
+            email: user.email,
+            password: password,
+          );
+        } else {
+          rethrow;
+        }
+      }
+      final uid = cred.user?.uid;
+      if (uid != null) {
+        final updated = user.copyWith(id: uid);
+        final idx = _pendingUsers.indexWhere((u) => u.id == user.id);
+        if (idx != -1) {
+          _pendingUsers[idx] = updated;
+          unawaited(
+            StorageService.savePendingUsers(
+              _pendingUsers.map((u) => u.toMap()).toList(),
+            ),
+          );
+        }
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .set(updated.toMap(), SetOptions(merge: true));
+      }
+      await FirebaseAuth.instance.signOut();
     } catch (e) {
       debugPrint('Firestore sign-up sync note: $e');
     }
   }
 
-  /// Directly invites and adds an approved staff member to the team directory.
-  /// Strictly restricted to Master Proprietor.
+  Future<void> _provisionInvitedFirebaseAuth(
+    AppUser invitedUser,
+    String initialPassword,
+  ) async {
+    if (Firebase.apps.isEmpty || initialPassword.length < minPasswordLength) {
+      return;
+    }
+    FirebaseApp? workerApp;
+    try {
+      workerApp = await Firebase.initializeApp(
+        name: 'staff_invite_${DateTime.now().millisecondsSinceEpoch}',
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+      final workerAuth = FirebaseAuth.instanceFor(app: workerApp);
+      final cred = await workerAuth.createUserWithEmailAndPassword(
+        email: invitedUser.email,
+        password: initialPassword,
+      );
+      final uid = cred.user?.uid;
+      if (uid != null && uid.isNotEmpty) {
+        final updated = invitedUser.copyWith(id: uid);
+        final idx = _approvedUsers.indexWhere((u) => u.id == invitedUser.id);
+        if (idx != -1) {
+          _approvedUsers[idx] = updated;
+          unawaited(
+            StorageService.saveApprovedUsers(
+              _approvedUsers.map((u) => u.toMap()).toList(),
+            ),
+          );
+        }
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .set(updated.toMap(), SetOptions(merge: true));
+        if (invitedUser.id != uid) {
+          await BackendManager.instance.deleteDocument('users', invitedUser.id);
+        }
+      }
+      await workerAuth.signOut();
+    } catch (e) {
+      debugPrint('Invited staff Firebase Auth sync note: $e');
+    } finally {
+      await workerApp?.delete().catchError((_) {});
+    }
+  }
+
+  /// Directly invites and adds an approved staff member with a hashed initial
+  /// password to the team directory. Strictly restricted to Master Proprietor.
   AppUser? inviteStaffMember({
     required String fullName,
     required String email,
-    String phone = '',
+    required String phone,
+    required String initialPassword,
     required UserRole role,
     String? customRoleId,
     String? customRoleName,
@@ -660,17 +986,31 @@ class AuthProvider extends ChangeNotifier {
     }
 
     final cleanName = fullName.trim();
-    final cleanEmail = email.trim();
-    final cleanPhone = phone.trim().isEmpty ? '+91 90000 00000' : phone.trim();
+    final cleanEmail = email.trim().toLowerCase();
+    final cleanPhone = phone.trim();
 
-    if (cleanName.isEmpty || cleanEmail.isEmpty || !cleanEmail.contains('@')) {
+    if (cleanName.isEmpty || !isValidEmailFormat(cleanEmail)) {
       _lastAuthError = 'Please provide a valid staff name and email address.';
+      return null;
+    }
+    if (normalizePhone(cleanPhone).length != 10) {
+      _lastAuthError = 'Please provide a valid 10-digit phone number.';
+      return null;
+    }
+    if (initialPassword.trim().length < minPasswordLength) {
+      _lastAuthError =
+          'Initial password must be at least $minPasswordLength characters long.';
       return null;
     }
 
     if (isEmailInUse(cleanEmail)) {
       _lastAuthError =
           'An account or request with "$cleanEmail" already exists.';
+      return null;
+    }
+    if (isPhoneInUse(cleanPhone)) {
+      _lastAuthError =
+          'An account or request with this phone number already exists.';
       return null;
     }
 
@@ -697,6 +1037,9 @@ class AuthProvider extends ChangeNotifier {
       resolvedCustomName = customRoleName.trim();
     }
 
+    final salt = SecurityHash.generateSalt();
+    final hash = SecurityHash.hashPassword(initialPassword.trim(), salt);
+
     final newUser = AppUser(
       id: 'USR-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
       fullName: cleanName,
@@ -708,12 +1051,17 @@ class AuthProvider extends ChangeNotifier {
       customRoleId: resolvedCustomId,
       customRoleName: resolvedCustomName,
       customPermissions: resolvedPermissions,
+      passwordHash: hash,
+      passwordSalt: salt,
       seenByProprietor: true,
     );
 
     _approvedUsers.add(newUser);
     _saveUsersToStorage();
     notifyListeners();
+    if (Firebase.apps.isNotEmpty) {
+      unawaited(_provisionInvitedFirebaseAuth(newUser, initialPassword.trim()));
+    }
     return newUser;
   }
 
@@ -747,7 +1095,8 @@ class AuthProvider extends ChangeNotifier {
     }
 
     final cleanName = name.trim();
-    if (cleanName.isEmpty || CustomRoleDefinition.isReservedRoleName(cleanName)) {
+    if (cleanName.isEmpty ||
+        CustomRoleDefinition.isReservedRoleName(cleanName)) {
       _lastAuthError =
           'Enter a valid non-reserved role name (cannot be Proprietor/Admin).';
       return null;
@@ -793,7 +1142,8 @@ class AuthProvider extends ChangeNotifier {
     if (idx == -1) return false;
 
     final cleanName = name.trim();
-    if (cleanName.isEmpty || CustomRoleDefinition.isReservedRoleName(cleanName)) {
+    if (cleanName.isEmpty ||
+        CustomRoleDefinition.isReservedRoleName(cleanName)) {
       _lastAuthError = 'Enter a valid non-reserved role name.';
       return false;
     }
@@ -813,13 +1163,14 @@ class AuthProvider extends ChangeNotifier {
     );
     _customRoles[idx] = updatedRole;
 
-    // Sync updated custom role definition to active staff assigned to it
     for (int i = 0; i < _approvedUsers.length; i++) {
       final u = _approvedUsers[i];
       if (u.customRoleId == roleId) {
         _approvedUsers[i] = u.copyWith(
           customRoleName: updatedRole.name,
-          customPermissions: Set<AppPermissionKey>.from(updatedRole.permissions),
+          customPermissions: Set<AppPermissionKey>.from(
+            updatedRole.permissions,
+          ),
         );
         if (_currentUser?.id == u.id) {
           _currentUser = _approvedUsers[i];
@@ -840,6 +1191,20 @@ class AuthProvider extends ChangeNotifier {
     final removed = _customRoles.where((r) => r.id == roleId).isNotEmpty;
     if (!removed) return false;
     _customRoles.removeWhere((r) => r.id == roleId);
+    _saveCustomRolesToStorage();
+    notifyListeners();
+    return true;
+  }
+
+  /// Restores a previously deleted custom role definition (Undo support).
+  bool restoreCustomRole(CustomRoleDefinition role, {int? index}) {
+    if (!canManageTeam) return false;
+    if (_customRoles.any((r) => r.id == role.id)) return false;
+    final insertIdx = (index ?? _customRoles.length).clamp(
+      0,
+      _customRoles.length,
+    );
+    _customRoles.insert(insertIdx, role);
     _saveCustomRolesToStorage();
     notifyListeners();
     return true;
@@ -873,14 +1238,15 @@ class AuthProvider extends ChangeNotifier {
         : (overrideRole ?? pending.role);
 
     String? resolvedCustomId = customRoleId;
-    String? resolvedCustomName = customRoleName?.trim();
-    Set<AppPermissionKey>? resolvedPerms = customPermissions != null
+    final String? resolvedCustomName = customRoleName?.trim();
+    final Set<AppPermissionKey>? resolvedPerms = customPermissions != null
         ? Set<AppPermissionKey>.from(customPermissions)
         : null;
 
     if (resolvedCustomName != null && resolvedCustomName.isNotEmpty) {
       if (CustomRoleDefinition.isReservedRoleName(resolvedCustomName)) {
-        _lastAuthError = 'Custom role name cannot use a reserved executive title.';
+        _lastAuthError =
+            'Custom role name cannot use a reserved executive title.';
         return false;
       }
       if (saveAsReusableRole && resolvedPerms != null) {
@@ -925,6 +1291,35 @@ class AuthProvider extends ChangeNotifier {
     return true;
   }
 
+  /// Reverts a recently approved non-Proprietor staff member back to Pending
+  /// Requests (Undo support if Proprietor accidentally tapped Approve Access).
+  bool revertApprovedToPending(
+    String userId, {
+    AppUser? originalPendingSnapshot,
+    int? index,
+  }) {
+    _lastAuthError = null;
+    if (!canManageTeam) return false;
+
+    final idx = _approvedUsers.indexWhere((u) => u.id == userId);
+    if (idx == -1) return false;
+    final target = _approvedUsers[idx];
+    if (target.role == UserRole.proprietor && !target.hasCustomAccess) {
+      return false;
+    }
+
+    _approvedUsers.removeAt(idx);
+    final restored = (originalPendingSnapshot ?? target).copyWith(
+      status: UserAccountStatus.pendingApproval,
+      seenByProprietor: true,
+    );
+    final insertIdx = (index ?? 0).clamp(0, _pendingUsers.length);
+    _pendingUsers.insert(insertIdx, restored);
+    _saveUsersToStorage();
+    notifyListeners();
+    return true;
+  }
+
   /// Updates the role or custom permissions of an existing approved team member.
   /// Strictly restricted to Master Proprietor; cannot modify Master Owner.
   bool updateApprovedUserAccess({
@@ -937,8 +1332,7 @@ class AuthProvider extends ChangeNotifier {
   }) {
     _lastAuthError = null;
     if (!canManageTeam) {
-      _lastAuthError =
-          'Security restriction: Only the Proprietor can update staff permissions.';
+      _lastAuthError = 'Security restriction: Only the Proprietor can update staff permissions.';
       return false;
     }
 
@@ -946,14 +1340,13 @@ class AuthProvider extends ChangeNotifier {
     if (idx == -1) return false;
     final target = _approvedUsers[idx];
 
-    // Safeguard: Master Proprietor cannot be reassigned
     if (target.role == UserRole.proprietor && !target.hasCustomAccess) {
       return false;
     }
 
     String? resolvedCustomId = customRoleId;
-    String? resolvedCustomName = customRoleName?.trim();
-    Set<AppPermissionKey>? resolvedPerms = customPermissions != null
+    final String? resolvedCustomName = customRoleName?.trim();
+    final Set<AppPermissionKey>? resolvedPerms = customPermissions != null
         ? Set<AppPermissionKey>.from(customPermissions)
         : null;
 
@@ -965,7 +1358,8 @@ class AuthProvider extends ChangeNotifier {
         resolvedCustomName != null &&
         resolvedCustomName.isNotEmpty) {
       if (CustomRoleDefinition.isReservedRoleName(resolvedCustomName)) {
-        _lastAuthError = 'Custom role name cannot use a reserved executive title.';
+        _lastAuthError =
+            'Custom role name cannot use a reserved executive title.';
         return false;
       }
       if (saveAsReusableRole && resolvedPerms != null) {
@@ -1002,10 +1396,7 @@ class AuthProvider extends ChangeNotifier {
             customRoleName: resolvedCustomName,
             customPermissions: resolvedPerms ?? const {},
           )
-        : target.copyWith(
-            role: safePreset,
-            clearCustomRole: true,
-          );
+        : target.copyWith(role: safePreset, clearCustomRole: true);
 
     _approvedUsers[idx] = updated;
     if (_currentUser?.id == userId) {
@@ -1016,31 +1407,130 @@ class AuthProvider extends ChangeNotifier {
     return true;
   }
 
-  void rejectUser(String userId) {
+  void rejectUser(String userId, {bool deleteFromCloud = true}) {
     if (!canManageTeam) return;
     _pendingUsers.removeWhere((u) => u.id == userId);
     _saveUsersToStorage();
-    BackendManager.instance.deleteDocument('users', userId);
+    if (deleteFromCloud) {
+      BackendManager.instance.deleteDocument('users', userId);
+    }
     notifyListeners();
   }
 
-  void dismissStaff(String userId) {
+  /// Restores a previously dismissed pending user registration (Undo support).
+  void restorePendingUser(AppUser user, {int? index}) {
+    if (!canManageTeam) return;
+    if (_pendingUsers.any((u) => u.id == user.id)) return;
+    final insertIdx = (index ?? _pendingUsers.length).clamp(
+      0,
+      _pendingUsers.length,
+    );
+    _pendingUsers.insert(insertIdx, user);
+    _saveUsersToStorage();
+    notifyListeners();
+  }
+
+  void dismissStaff(String userId, {bool deleteFromCloud = true}) {
     if (!canManageTeam) return;
     final index = _approvedUsers.indexWhere((u) => u.id == userId);
     if (index != -1) {
       final user = _approvedUsers[index];
-      // Safeguard: Proprietor owner cannot be dismissed
       if (user.role == UserRole.proprietor && !user.hasCustomAccess) return;
 
       _approvedUsers.removeAt(index);
       _saveUsersToStorage();
-      BackendManager.instance.deleteDocument('users', userId);
+      if (deleteFromCloud) {
+        BackendManager.instance.deleteDocument('users', userId);
+      }
 
       if (_currentUser?.id == userId) {
         _currentUser = null;
+        StorageService.saveCurrentUserId(null);
       }
       notifyListeners();
     }
+  }
+
+  /// Restores a previously dismissed staff member (Undo support).
+  void restoreApprovedStaff(AppUser user, {int? index}) {
+    if (!canManageTeam) return;
+    if (_approvedUsers.any((u) => u.id == user.id)) return;
+    final insertIdx = (index ?? _approvedUsers.length).clamp(
+      0,
+      _approvedUsers.length,
+    );
+    _approvedUsers.insert(insertIdx, user);
+    _saveUsersToStorage();
+    notifyListeners();
+  }
+
+  /// Permanently removes a user document from Firestore once an Undo window
+  /// expires without restoration.
+  void commitUserCloudDeletion(String userId) {
+    if (userId.isEmpty) return;
+    BackendManager.instance.deleteDocument('users', userId);
+  }
+
+  /// Allows any signed-in user to securely change their own password after
+  /// verifying their current password.
+  Future<bool> changeOwnPassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    _lastAuthError = null;
+    if (!isAuthenticated || _currentUser == null) {
+      _lastAuthError = 'You must be signed in to change your password.';
+      return false;
+    }
+
+    final user = _currentUser!;
+    if (user.passwordHash == null || user.passwordSalt == null) {
+      _lastAuthError = 'No local password configured. Ask the Proprietor to reset your password.';
+      return false;
+    }
+
+    if (!SecurityHash.verifyPassword(
+      currentPassword,
+      user.passwordSalt!,
+      user.passwordHash!,
+    )) {
+      _lastAuthError = 'Current password is incorrect.';
+      return false;
+    }
+
+    final cleanNew = newPassword.trim();
+    if (cleanNew.length < minPasswordLength) {
+      _lastAuthError =
+          'New password must be at least $minPasswordLength characters long.';
+      return false;
+    }
+    if (cleanNew == currentPassword) {
+      _lastAuthError =
+          'New password must be different from your current password.';
+      return false;
+    }
+
+    final salt = SecurityHash.generateSalt();
+    final hash = SecurityHash.hashPassword(cleanNew, salt);
+    final updated = user.copyWith(passwordHash: hash, passwordSalt: salt);
+
+    final idx = _approvedUsers.indexWhere((u) => u.id == user.id);
+    if (idx != -1) {
+      _approvedUsers[idx] = updated;
+    }
+    _currentUser = updated;
+    _saveUsersToStorage();
+
+    if (Firebase.apps.isNotEmpty && FirebaseAuth.instance.currentUser != null) {
+      try {
+        await FirebaseAuth.instance.currentUser!.updatePassword(cleanNew);
+      } catch (e) {
+        debugPrint('Firebase updatePassword note: $e');
+      }
+    }
+
+    notifyListeners();
+    return true;
   }
 
   /// Allows the Master Proprietor to set a new temporary or permanent password
@@ -1051,13 +1541,13 @@ class AuthProvider extends ChangeNotifier {
   }) {
     _lastAuthError = null;
     if (!canManageTeam) {
-      _lastAuthError =
-          'Security restriction: Only the Proprietor can reset staff passwords.';
+      _lastAuthError = 'Security restriction: Only the Proprietor can reset staff passwords.';
       return false;
     }
     final cleanPassword = newPassword.trim();
-    if (cleanPassword.length < 6) {
-      _lastAuthError = 'Password must be at least 6 characters long.';
+    if (cleanPassword.length < minPasswordLength) {
+      _lastAuthError =
+          'Password must be at least $minPasswordLength characters long.';
       return false;
     }
     final idx = _approvedUsers.indexWhere((u) => u.id == userId);
@@ -1083,11 +1573,11 @@ class AuthProvider extends ChangeNotifier {
   /// Sends a password reset email when Firebase Auth is connected.
   Future<String?> sendPasswordReset(String email) async {
     final cleanEmail = email.trim();
-    if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
-      return 'Enter your email address first so we can send a reset link.';
+    if (!isValidEmailFormat(cleanEmail)) {
+      return 'Enter a valid email address so we can send a reset link.';
     }
     if (Firebase.apps.isEmpty) {
-      return 'Password reset emails require an active Firebase connection. Ask the Proprietor or use Quick Demo Login below.';
+      return 'Email password reset requires an active cloud connection. Ask the Proprietor to reset your password in Team.';
     }
     try {
       await FirebaseAuth.instance.sendPasswordResetEmail(email: cleanEmail);
@@ -1104,6 +1594,7 @@ class AuthProvider extends ChangeNotifier {
     _currentUser = null;
     StorageService.saveCurrentUserId(null);
     BackendManager.instance.stopRealtimeSync();
+    BackendManager.setSyncState(CloudSyncState.offline);
     if (Firebase.apps.isNotEmpty) {
       FirebaseAuth.instance.signOut().catchError((_) {});
     }
@@ -1125,13 +1616,6 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setTextScaleFactor(double factor) {
-    final clamped = factor.clamp(0.95, 1.4).toDouble();
-    _textScaleFactor = clamped;
-    StorageService.saveTextScaleFactor(clamped);
-    notifyListeners();
-  }
-
   Future<void> setPhotoRetentionMonths(int months) async {
     if (!StorageService.supportedPhotoRetentionMonths.contains(months)) return;
     _photoRetentionMonths = months;
@@ -1143,6 +1627,92 @@ class AuthProvider extends ChangeNotifier {
     if (!StorageService.supportedCadRetentionMonths.contains(months)) return;
     _cadRetentionMonths = months;
     await StorageService.setCadRetentionMonths(months);
+    notifyListeners();
+  }
+
+  /// Strictly test-only session initializer for non-auth widget tests.
+  /// Never callable from production code (`invalid_use_of_visible_for_testing_member`).
+  @visibleForTesting
+  void establishTestSession({
+    UserRole role = UserRole.proprietor,
+    AppUser? user,
+    String password = 'TestPassword#123',
+    bool seedTeamDirectory = false,
+  }) {
+    _suppressOnboardingTips = true;
+    _clearLockoutState();
+    _lastAuthError = null;
+
+    if (seedTeamDirectory && _approvedUsers.isEmpty) {
+      final roles = UserRole.values;
+      for (int i = 0; i < roles.length; i++) {
+        final r = roles[i];
+        final salt = SecurityHash.generateSalt();
+        final hash = SecurityHash.hashPassword(password, salt);
+        _approvedUsers.add(
+          AppUser(
+            id: 'TEST-USR-${i + 1}',
+            fullName: 'Test ${r.title}',
+            email: '${r.name}@test.assistinteriors.in',
+            phone: '+91 98100 0000${i + 1}',
+            role: r,
+            status: UserAccountStatus.approved,
+            createdAt: DateTime(2026, 1, 1),
+            passwordHash: hash,
+            passwordSalt: salt,
+            seenByProprietor: true,
+          ),
+        );
+      }
+    }
+
+    AppUser activeUser;
+    if (user != null) {
+      if (user.passwordHash == null || user.passwordSalt == null) {
+        final salt = SecurityHash.generateSalt();
+        final hash = SecurityHash.hashPassword(password, salt);
+        activeUser = user.copyWith(
+          status: UserAccountStatus.approved,
+          passwordHash: hash,
+          passwordSalt: salt,
+        );
+      } else {
+        activeUser = user;
+      }
+      final idx = _approvedUsers.indexWhere((u) => u.id == activeUser.id);
+      if (idx == -1) {
+        _approvedUsers.add(activeUser);
+      } else {
+        _approvedUsers[idx] = activeUser;
+      }
+    } else {
+      final existing = _approvedUsers
+          .where((u) => u.role == role && !u.hasCustomAccess)
+          .toList();
+      if (existing.isNotEmpty) {
+        activeUser = existing.first;
+      } else {
+        final salt = SecurityHash.generateSalt();
+        final hash = SecurityHash.hashPassword(password, salt);
+        activeUser = AppUser(
+          id: 'TEST-${role.name.toUpperCase()}',
+          fullName: 'Test ${role.title}',
+          email: '${role.name}@test.assistinteriors.in',
+          phone: '+91 98100 99999',
+          role: role,
+          status: UserAccountStatus.approved,
+          createdAt: DateTime(2026, 1, 1),
+          passwordHash: hash,
+          passwordSalt: salt,
+          seenByProprietor: true,
+        );
+        _approvedUsers.add(activeUser);
+      }
+    }
+
+    _currentUser = activeUser;
+    StorageService.saveCurrentUserId(activeUser.id);
+    _saveUsersToStorage();
     notifyListeners();
   }
 }

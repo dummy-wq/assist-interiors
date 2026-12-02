@@ -191,8 +191,9 @@ class _ProprietorDashboardState extends State<ProprietorDashboard> {
         totalReceivables += amt;
       }
     }
-    final receivablesStr =
-        totalReceivables > 0 ? CurrencyUtils.formatInr(totalReceivables) : '₹ 0';
+    final receivablesStr = totalReceivables > 0
+        ? CurrencyUtils.formatInr(totalReceivables)
+        : '₹ 0';
 
     int totalDisbursed = 0;
     for (final exp in _expenses) {
@@ -200,234 +201,260 @@ class _ProprietorDashboardState extends State<ProprietorDashboard> {
     }
 
     final netCash = totalInvoiced - totalDisbursed;
-    final netCashStr =
-        netCash != 0 ? CurrencyUtils.formatInr(netCash) : '₹ 0';
+    final netCashStr = netCash != 0 ? CurrencyUtils.formatInr(netCash) : '₹ 0';
 
     return ScreenScrollView(
       children: [
-        const ScreenHeader(
-          'Executive Studio Hub',
-          subtitle:
-              'Live portfolio health, upcoming handovers, cash flow & studio operations',
-        ),
+        const ScreenHeader('Hub'),
         const SizedBox(height: ScreenLayout.headerGap),
 
-          if (_buildPrimaryRoleHeroButton(context, auth, isDark) case final heroBtn?) ...[
-            heroBtn,
-            const SizedBox(height: 14),
-          ],
-          if (isFieldStaff) ...[
-            _buildFieldQuickActions(isDark, isWide),
-            const SizedBox(height: 14),
-          ],
+        if (_buildPrimaryRoleHeroButton(context, auth, isDark)
+            case final heroBtn?) ...[
+          heroBtn,
+          const SizedBox(height: 14),
+        ],
+        if (isFieldStaff) ...[
+          _buildFieldQuickActions(isDark, isWide),
+          const SizedBox(height: 14),
+        ],
 
-          // Upper Area: Project Status Distribution Chart (50%) + 2x2 Compact Stat Tiles Grid (50%)
-          if (isWide) ...[
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    flex: 6,
-                    child: ProjectStatusDistributionChart(
-                      projects: _projects,
-                      onTap: () => MainDashboardScreen.navigateToTab(2),
-                    ),
+        // Upper Area: Project Status Distribution Chart (50%) + 2x2 Compact Stat Tiles Grid (50%)
+        if (isWide) ...[
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  flex: 6,
+                  child: ProjectStatusDistributionChart(
+                    projects: _projects,
+                    onTap: () => MainDashboardScreen.navigateToTab(2),
                   ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    flex: 6,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  flex: 6,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: CompactStatTile(
+                                title: 'Ongoing Projects',
+                                value: '${_projects.length} Active Sites',
+                                icon: Icons.apartment_rounded,
+                                accentColor: AppColors.brandPeach,
+                                onTap: () =>
+                                    MainDashboardScreen.navigateToTab(2),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: CompactStatTile(
+                                title: 'Upcoming Handovers',
+                                value: '${_projects.length} Scheduled',
+                                icon: Icons.key_rounded,
+                                accentColor: AppColors.brandPeach,
+                                onTap: () =>
+                                    MainDashboardScreen.navigateToTab(2),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (!isFieldStaff) ...[
+                        const SizedBox(height: 12),
                         Expanded(
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Expanded(
                                 child: CompactStatTile(
-                                  title: 'Ongoing Projects',
-                                  value: '${_projects.length} Active Sites',
-                                  icon: Icons.apartment_rounded,
+                                  title: 'Pending Receivables',
+                                  value: receivablesStr,
+                                  icon: Icons.account_balance_wallet_rounded,
                                   accentColor: AppColors.brandPeach,
                                   onTap: () =>
-                                      MainDashboardScreen.navigateToTab(2),
+                                      MainDashboardScreen.navigateToTab(6),
                                 ),
                               ),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: CompactStatTile(
-                                  title: 'Upcoming Handovers',
-                                  value: '${_projects.length} Scheduled',
-                                  icon: Icons.key_rounded,
-                                  accentColor: AppColors.brandPeach,
+                                  title: 'Net Cash Flow',
+                                  value: netCashStr,
+                                  trend: netCash >= 0 ? '+Surplus' : '-Deficit',
+                                  icon: Icons.swap_vert_rounded,
+                                  accentColor: netCash >= 0
+                                      ? AppColors.success
+                                      : AppColors.error,
                                   onTap: () =>
-                                      MainDashboardScreen.navigateToTab(2),
+                                      MainDashboardScreen.navigateToTab(6),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        if (!isFieldStaff) ...[
-                          const SizedBox(height: 12),
-                          Expanded(
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(
-                                  child: CompactStatTile(
-                                    title: 'Pending Receivables',
-                                    value: receivablesStr,
-                                    icon: Icons.account_balance_wallet_rounded,
-                                    accentColor: AppColors.brandPeach,
-                                    onTap: () =>
-                                        MainDashboardScreen.navigateToTab(6),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: CompactStatTile(
-                                    title: 'Net Cash Flow',
-                                    value: netCashStr,
-                                    trend:
-                                        netCash >= 0 ? '+Surplus' : '-Deficit',
-                                    icon: Icons.swap_vert_rounded,
-                                    accentColor: netCash >= 0
-                                        ? AppColors.success
-                                        : AppColors.error,
-                                    onTap: () =>
-                                        MainDashboardScreen.navigateToTab(6),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
                       ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // Row 2: Upcoming Handovers (Projects) & Cash Flow Snapshot (Accounts)
+          if (isFieldStaff) ...[
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: 6,
+                    child: UpcomingHandoversCard(
+                      projects: _projects,
+                      onTap: () => MainDashboardScreen.navigateToTab(2),
+                    ),
+                  ),
+                  const SizedBox(width: ScreenLayout.gridGap),
+                  Expanded(
+                    flex: 6,
+                    child: TasksSnapshotCard(
+                      tasks: _tasks,
+                      onTap: () => MainDashboardScreen.navigateToTab(5),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 14),
-
-            // Row 2: Upcoming Handovers (Projects) & Cash Flow Snapshot (Accounts)
-            if (isFieldStaff) ...[
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      flex: 6,
-                      child: UpcomingHandoversCard(
-                        projects: _projects,
-                        onTap: () => MainDashboardScreen.navigateToTab(2),
-                      ),
-                    ),
-                    const SizedBox(width: ScreenLayout.gridGap),
-                    Expanded(
-                      flex: 6,
-                      child: TasksSnapshotCard(
-                        tasks: _tasks,
-                        onTap: () => MainDashboardScreen.navigateToTab(5),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ] else ...[
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      flex: 6,
-                      child: UpcomingHandoversCard(
-                        projects: _projects,
-                        onTap: () => MainDashboardScreen.navigateToTab(2),
-                      ),
-                    ),
-                    const SizedBox(width: ScreenLayout.gridGap),
-                    Expanded(
-                      flex: 6,
-                      child: CashFlowSnapshotCard(
-                        projects: _projects,
-                        invoices: _invoices,
-                        expenses: _expenses,
-                        onTap: () => MainDashboardScreen.navigateToTab(6),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: ScreenLayout.gridGap),
-
-              // Row 3: Sales Pipeline (Sales - Tab 1) & Site Variations (Amendments - Tab 5)
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      flex: 6,
-                      child: SalesSnapshotCard(
-                        leads: _leads,
-                        onTap: () => MainDashboardScreen.navigateToTab(1),
-                      ),
-                    ),
-                    const SizedBox(width: ScreenLayout.gridGap),
-                    Expanded(
-                      flex: 6,
-                      child: TasksSnapshotCard(
-                        tasks: _tasks,
-                        onTap: () => MainDashboardScreen.navigateToTab(5),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: ScreenLayout.gridGap),
-
-              // Row 4: Materials & Indents (Tab 4) & Staff Governance (Team - Tab 7)
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      flex: 6,
-                      child: VendorsSnapshotCard(
-                        vendors: _vendors,
-                        onTap: () => MainDashboardScreen.navigateToTab(4),
-                      ),
-                    ),
-                    const SizedBox(width: ScreenLayout.gridGap),
-                    Expanded(
-                      flex: 6,
-                      child: TeamSnapshotCard(
-                        approvedUsers: auth.approvedUsers,
-                        pendingUsers: auth.pendingUsers,
-                        onTap: () => MainDashboardScreen.navigateToTab(7),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
           ] else ...[
-            // Compact / Mobile Layout
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: 6,
+                    child: UpcomingHandoversCard(
+                      projects: _projects,
+                      onTap: () => MainDashboardScreen.navigateToTab(2),
+                    ),
+                  ),
+                  const SizedBox(width: ScreenLayout.gridGap),
+                  Expanded(
+                    flex: 6,
+                    child: CashFlowSnapshotCard(
+                      projects: _projects,
+                      invoices: _invoices,
+                      expenses: _expenses,
+                      onTap: () => MainDashboardScreen.navigateToTab(6),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: ScreenLayout.gridGap),
+
+            // Row 3: Sales Pipeline (Sales - Tab 1) & Site Variations (Amendments - Tab 5)
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: 6,
+                    child: SalesSnapshotCard(
+                      leads: _leads,
+                      onTap: () => MainDashboardScreen.navigateToTab(1),
+                    ),
+                  ),
+                  const SizedBox(width: ScreenLayout.gridGap),
+                  Expanded(
+                    flex: 6,
+                    child: TasksSnapshotCard(
+                      tasks: _tasks,
+                      onTap: () => MainDashboardScreen.navigateToTab(5),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: ScreenLayout.gridGap),
+
+            // Row 4: Materials & Indents (Tab 4) & Staff Governance (Team - Tab 7)
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: 6,
+                    child: VendorsSnapshotCard(
+                      vendors: _vendors,
+                      onTap: () => MainDashboardScreen.navigateToTab(4),
+                    ),
+                  ),
+                  const SizedBox(width: ScreenLayout.gridGap),
+                  Expanded(
+                    flex: 6,
+                    child: TeamSnapshotCard(
+                      approvedUsers: auth.approvedUsers,
+                      pendingUsers: auth.pendingUsers,
+                      onTap: () => MainDashboardScreen.navigateToTab(7),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ] else ...[
+          // Compact / Mobile Layout
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: AppSizes.statCardHeightMobile,
+                      child: CompactStatTile(
+                        title: 'Ongoing Projects',
+                        value: '${_projects.length} Active Sites',
+                        icon: Icons.apartment_rounded,
+                        accentColor: AppColors.brandPeach,
+                        onTap: () => MainDashboardScreen.navigateToTab(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: SizedBox(
+                      height: AppSizes.statCardHeightMobile,
+                      child: CompactStatTile(
+                        title: 'Upcoming Handovers',
+                        value: '${_projects.length} Scheduled',
+                        icon: Icons.key_rounded,
+                        accentColor: AppColors.brandPeach,
+                        onTap: () => MainDashboardScreen.navigateToTab(2),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (!isFieldStaff) ...[
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(
                       child: SizedBox(
                         height: AppSizes.statCardHeightMobile,
                         child: CompactStatTile(
-                          title: 'Ongoing Projects',
-                          value: '${_projects.length} Active Sites',
-                          icon: Icons.apartment_rounded,
+                          title: 'Pending Receivables',
+                          value: receivablesStr,
+                          icon: Icons.account_balance_wallet_rounded,
                           accentColor: AppColors.brandPeach,
-                          onTap: () => MainDashboardScreen.navigateToTab(2),
+                          onTap: () => MainDashboardScreen.navigateToTab(6),
                         ),
                       ),
                     ),
@@ -436,112 +463,81 @@ class _ProprietorDashboardState extends State<ProprietorDashboard> {
                       child: SizedBox(
                         height: AppSizes.statCardHeightMobile,
                         child: CompactStatTile(
-                          title: 'Upcoming Handovers',
-                          value: '${_projects.length} Scheduled',
-                          icon: Icons.key_rounded,
-                          accentColor: AppColors.brandPeach,
-                          onTap: () => MainDashboardScreen.navigateToTab(2),
+                          title: 'Net Cash Flow',
+                          value: netCashStr,
+                          trend: netCash >= 0 ? '+Surplus' : '-Deficit',
+                          icon: Icons.swap_vert_rounded,
+                          accentColor: netCash >= 0
+                              ? AppColors.success
+                              : AppColors.error,
+                          onTap: () => MainDashboardScreen.navigateToTab(6),
                         ),
                       ),
                     ),
                   ],
                 ),
-                if (!isFieldStaff) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: SizedBox(
-                          height: AppSizes.statCardHeightMobile,
-                          child: CompactStatTile(
-                            title: 'Pending Receivables',
-                            value: receivablesStr,
-                            icon: Icons.account_balance_wallet_rounded,
-                            accentColor: AppColors.brandPeach,
-                            onTap: () => MainDashboardScreen.navigateToTab(6),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: SizedBox(
-                          height: AppSizes.statCardHeightMobile,
-                          child: CompactStatTile(
-                            title: 'Net Cash Flow',
-                            value: netCashStr,
-                            trend: netCash >= 0 ? '+Surplus' : '-Deficit',
-                            icon: Icons.swap_vert_rounded,
-                            accentColor: netCash >= 0
-                                ? AppColors.success
-                                : AppColors.error,
-                            onTap: () => MainDashboardScreen.navigateToTab(6),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
               ],
-            ),
-            const SizedBox(height: 14),
-
-            // Projects Screen Element 1: Status Distribution
-            ProjectStatusDistributionChart(
-              projects: _projects,
-              onTap: () => MainDashboardScreen.navigateToTab(2),
-            ),
-            const SizedBox(height: 14),
-
-            // Projects Screen Element 2: Upcoming Handovers
-            UpcomingHandoversCard(
-              projects: _projects,
-              onTap: () => MainDashboardScreen.navigateToTab(2),
-            ),
-            const SizedBox(height: 14),
-
-            if (!isFieldStaff) ...[
-              // Accounts Screen Element: Cash Flow Snapshot
-              CashFlowSnapshotCard(
-                projects: _projects,
-                invoices: _invoices,
-                expenses: _expenses,
-                onTap: () => MainDashboardScreen.navigateToTab(6),
-              ),
-              const SizedBox(height: 14),
-
-              // Sales Screen Element: Sales & Pipeline Snapshot
-              SalesSnapshotCard(
-                leads: _leads,
-                onTap: () => MainDashboardScreen.navigateToTab(1),
-              ),
-              const SizedBox(height: 14),
             ],
+          ),
+          const SizedBox(height: 14),
 
-            // Amendments Screen Element
-            TasksSnapshotCard(
-              tasks: _tasks,
-              onTap: () => MainDashboardScreen.navigateToTab(5),
+          // Projects Screen Element 1: Status Distribution
+          ProjectStatusDistributionChart(
+            projects: _projects,
+            onTap: () => MainDashboardScreen.navigateToTab(2),
+          ),
+          const SizedBox(height: 14),
+
+          // Projects Screen Element 2: Upcoming Handovers
+          UpcomingHandoversCard(
+            projects: _projects,
+            onTap: () => MainDashboardScreen.navigateToTab(2),
+          ),
+          const SizedBox(height: 14),
+
+          if (!isFieldStaff) ...[
+            // Accounts Screen Element: Cash Flow Snapshot
+            CashFlowSnapshotCard(
+              projects: _projects,
+              invoices: _invoices,
+              expenses: _expenses,
+              onTap: () => MainDashboardScreen.navigateToTab(6),
             ),
-            if (!isFieldStaff) ...[
-              const SizedBox(height: 14),
+            const SizedBox(height: 14),
 
-              // Materials Screen Element
-              VendorsSnapshotCard(
-                vendors: _vendors,
-                onTap: () => MainDashboardScreen.navigateToTab(4),
-              ),
-              const SizedBox(height: 14),
+            // Sales Screen Element: Sales & Pipeline Snapshot
+            SalesSnapshotCard(
+              leads: _leads,
+              onTap: () => MainDashboardScreen.navigateToTab(1),
+            ),
+            const SizedBox(height: 14),
+          ],
 
-              // Team Screen Element: Studio Team & Governance
-              TeamSnapshotCard(
-                approvedUsers: auth.approvedUsers,
-                pendingUsers: auth.pendingUsers,
-                onTap: () => MainDashboardScreen.navigateToTab(7),
-              ),
-            ],
+          // Amendments Screen Element
+          TasksSnapshotCard(
+            tasks: _tasks,
+            onTap: () => MainDashboardScreen.navigateToTab(5),
+          ),
+          if (!isFieldStaff) ...[
+            const SizedBox(height: 14),
+
+            // Materials Screen Element
+            VendorsSnapshotCard(
+              vendors: _vendors,
+              onTap: () => MainDashboardScreen.navigateToTab(4),
+            ),
+            const SizedBox(height: 14),
+
+            // Team Screen Element: Studio Team & Governance
+            TeamSnapshotCard(
+              approvedUsers: auth.approvedUsers,
+              pendingUsers: auth.pendingUsers,
+              onTap: () => MainDashboardScreen.navigateToTab(7),
+            ),
           ],
         ],
-      );
+      ],
+    );
   }
 
   Widget? _buildPrimaryRoleHeroButton(
@@ -562,31 +558,26 @@ class _ProprietorDashboardState extends State<ProprietorDashboard> {
         title = AppStrings.tr('Take Site Photo');
         subtitle = 'Capture & upload today\'s site progress photo';
         onPressed = () => TakeSitePhotoSheet.openQuickCapture(context);
-        break;
       case UserRole.designer:
         icon = Icons.cloud_upload_rounded;
         title = AppStrings.tr('Upload Drawing');
         subtitle = 'Share 2D plans, 3D renders & PDFs';
         onPressed = () => MobileActionSheets.showUploadRenderSheet(context);
-        break;
       case UserRole.accounts:
         icon = Icons.receipt_long_rounded;
         title = AppStrings.tr('New Invoice');
         subtitle = 'Create & send a client milestone bill';
         onPressed = () => MobileActionSheets.showCreateInvoiceSheet(context);
-        break;
       case UserRole.sales:
         icon = Icons.person_add_alt_1_rounded;
         title = AppStrings.tr('Add New Lead');
         subtitle = 'Record a new client inquiry & call reminder';
         onPressed = () => MobileActionSheets.showAddLeadSheet(context);
-        break;
       case UserRole.projectManager:
         icon = Icons.add_circle_outline_rounded;
         title = AppStrings.tr('Add Project');
         subtitle = 'Start a new interior site & milestone checklist';
         onPressed = () => MobileActionSheets.showCreateProjectSheet(context);
-        break;
       case UserRole.proprietor:
         return null;
     }
@@ -685,9 +676,7 @@ class _ProprietorDashboardState extends State<ProprietorDashboard> {
       decoration: BoxDecoration(
         color: isDark ? AppColors.darkCard : AppColors.lightCard,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: AppColors.brandPeach.withValues(alpha: 0.45),
-        ),
+        border: Border.all(color: AppColors.brandPeach.withValues(alpha: 0.45)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -703,9 +692,8 @@ class _ProprietorDashboardState extends State<ProprietorDashboard> {
               Expanded(
                 child: Text(
                   AppStrings.tr('Quick Actions — Tap What You Need'),
-                  style: AppTypography.titleMedium(isDark).copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: AppTypography.titleMedium(isDark)
+                      .copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
             ],
@@ -827,10 +815,8 @@ class _ProprietorDashboardState extends State<ProprietorDashboard> {
                 AppStrings.tr(title),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppTypography.titleMedium(isDark).copyWith(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: AppTypography.titleMedium(isDark)
+                    .copyWith(fontSize: 13.5, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 3),
               Text(

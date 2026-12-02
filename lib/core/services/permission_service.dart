@@ -8,6 +8,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../widgets/studio_dialog.dart';
 
 import '../utils/app_notification.dart';
+
 /// Centralized runtime permission helper for Camera, Photos/Gallery, and Files.
 /// Gracefully returns `true` on web, desktop, or headless widget tests where
 /// mobile runtime permission channels are unavailable.
@@ -23,8 +24,7 @@ class PermissionService {
       context,
       permission: Permission.camera,
       title: 'Camera Access Needed',
-      rationale:
-          'Assist Interiors needs camera access so you can take site progress photos and QR scans.',
+      rationale: 'Assist Interiors needs camera access so you can take site progress photos and QR scans.',
     );
   }
 
@@ -54,8 +54,7 @@ class PermissionService {
           await _showSettingsDialog(
             context,
             title: 'Photos & Files Access Needed',
-            rationale:
-                'Please allow Photos & Files access in Settings so you can attach images, CAD files, and save ZIP archives.',
+            rationale: 'Please allow Photos & Files access in Settings so you can attach images, CAD files, and save ZIP archives.',
           );
           return false;
         }
@@ -65,8 +64,7 @@ class PermissionService {
         await _showSettingsDialog(
           context,
           title: 'Photos & Files Access Needed',
-          rationale:
-              'Please allow Photos & Files access in Settings so you can attach images, CAD files, and save ZIP archives.',
+          rationale: 'Please allow Photos & Files access in Settings so you can attach images, CAD files, and save ZIP archives.',
         );
         return false;
       }

@@ -99,20 +99,21 @@ class _FlickDismissibleCardState extends State<FlickDismissibleCard>
   @override
   void initState() {
     super.initState();
-    _resetController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 160),
-    )..addListener(() {
-        if (mounted && !_isDismissed) {
-          setState(() {
-            _dragOffset = Offset.lerp(
-              _resetStartOffset,
-              Offset.zero,
-              _resetCurve.value,
-            )!;
-          });
-        }
-      });
+    _resetController =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 160),
+        )..addListener(() {
+          if (mounted && !_isDismissed) {
+            setState(() {
+              _dragOffset = Offset.lerp(
+                _resetStartOffset,
+                Offset.zero,
+                _resetCurve.value,
+              )!;
+            });
+          }
+        });
     _resetCurve = CurvedAnimation(
       parent: _resetController,
       curve: Curves.easeOutCubic,
@@ -239,8 +240,10 @@ class _FlickDismissibleCardState extends State<FlickDismissibleCard>
   @override
   Widget build(BuildContext context) {
     final double rotation = (_dragOffset.dx / 1800.0).clamp(-0.07, 0.07);
-    final double opacity =
-        (1.0 - (_dragOffset.distance / 520.0)).clamp(0.35, 1.0);
+    final double opacity = (1.0 - (_dragOffset.distance / 520.0)).clamp(
+      0.35,
+      1.0,
+    );
 
     return Listener(
       behavior: HitTestBehavior.translucent,
@@ -252,10 +255,7 @@ class _FlickDismissibleCardState extends State<FlickDismissibleCard>
         offset: _dragOffset,
         child: Transform.rotate(
           angle: rotation,
-          child: Opacity(
-            opacity: opacity,
-            child: widget.child,
-          ),
+          child: Opacity(opacity: opacity, child: widget.child),
         ),
       ),
     );
@@ -307,8 +307,8 @@ class _ExpandedDetailBoxScaffoldState
     final double targetWidth = size.width >= 600
         ? (size.width * 0.75).clamp(440.0, 900.0)
         : (size.width * 0.88).clamp(280.0, 520.0);
-    final double targetHeight =
-        ((size.height - viewInsets.bottom) * 0.75).clamp(260.0, 780.0);
+    final double targetHeight = ((size.height - viewInsets.bottom) * 0.75)
+        .clamp(260.0, 780.0);
 
     final effectiveBadgeColor = widget.badgeColor ?? widget.accentColor;
     final actions = widget.actionsBuilder?.call(context) ?? const <Widget>[];
@@ -339,8 +339,9 @@ class _ExpandedDetailBoxScaffoldState
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color:
-                          Colors.black.withValues(alpha: isDark ? 0.55 : 0.22),
+                      color: Colors.black.withValues(
+                        alpha: isDark ? 0.55 : 0.22,
+                      ),
                       blurRadius: 28,
                       offset: const Offset(0, 12),
                     ),
@@ -361,10 +362,11 @@ class _ExpandedDetailBoxScaffoldState
                         ),
                         border: Border(
                           bottom: BorderSide(
-                            color: (isDark
-                                    ? AppColors.darkBorder
-                                    : AppColors.lightBorder)
-                                .withValues(alpha: 0.7),
+                            color:
+                                (isDark
+                                        ? AppColors.darkBorder
+                                        : AppColors.lightBorder)
+                                    .withValues(alpha: 0.7),
                             width: 0.8,
                           ),
                         ),
@@ -377,10 +379,11 @@ class _ExpandedDetailBoxScaffoldState
                             height: 3.5,
                             margin: const EdgeInsets.only(bottom: 8),
                             decoration: BoxDecoration(
-                              color: (isDark
-                                      ? AppColors.textLightMuted
-                                      : AppColors.textDarkMuted)
-                                  .withValues(alpha: 0.35),
+                              color:
+                                  (isDark
+                                          ? AppColors.textLightMuted
+                                          : AppColors.textDarkMuted)
+                                      .withValues(alpha: 0.35),
                               borderRadius: BorderRadius.circular(2.0),
                             ),
                           ),
@@ -391,12 +394,14 @@ class _ExpandedDetailBoxScaffoldState
                                 Container(
                                   padding: const EdgeInsets.all(9),
                                   decoration: BoxDecoration(
-                                    color: widget.accentColor
-                                        .withValues(alpha: 0.16),
+                                    color: widget.accentColor.withValues(
+                                      alpha: 0.16,
+                                    ),
                                     borderRadius: BorderRadius.circular(6.0),
                                     border: Border.all(
-                                      color: widget.accentColor
-                                          .withValues(alpha: 0.35),
+                                      color: widget.accentColor.withValues(
+                                        alpha: 0.35,
+                                      ),
                                       width: 0.8,
                                     ),
                                   ),
@@ -417,12 +422,11 @@ class _ExpandedDetailBoxScaffoldState
                                       widget.title,
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
-                                      style: AppTypography.titleLarge(
-                                        isDark,
-                                      ).copyWith(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w700,
-                                      ),
+                                      style: AppTypography.titleLarge(isDark)
+                                          .copyWith(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                     ),
                                     if (widget.subtitle != null &&
                                         widget.subtitle!.trim().isNotEmpty) ...[
@@ -460,21 +464,23 @@ class _ExpandedDetailBoxScaffoldState
                                   ),
                                   child: Text(
                                     widget.badgeLabel!,
-                                    style: AppTypography.labelSmall(
-                                      isDark,
-                                    ).copyWith(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: effectiveBadgeColor,
-                                    ),
+                                    style: AppTypography.labelSmall(isDark)
+                                        .copyWith(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: effectiveBadgeColor,
+                                        ),
                                   ),
                                 ),
                               ],
                               const SizedBox(width: 4),
                               IconButton(
                                 key: const Key('expanded_detail_close_btn'),
-                                icon:
-                                    const Icon(Icons.close_rounded, size: 20),
+                                constraints: const BoxConstraints(
+                                  minWidth: 40,
+                                  minHeight: 40,
+                                ),
+                                icon: const Icon(Icons.close_rounded, size: 22),
                                 tooltip: 'Close',
                                 onPressed: () => Navigator.of(context).pop(),
                               ),
@@ -494,10 +500,10 @@ class _ExpandedDetailBoxScaffoldState
                       ),
                     ),
 
-                    // Footer Actions Bar (equal width & equal 40px height buttons)
+                    // Footer Actions Bar (equal width & equal 44px height buttons)
                     if (actions.isNotEmpty)
                       Container(
-                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
                         decoration: BoxDecoration(
                           color: isDark
                               ? AppColors.darkCardElevated
@@ -507,10 +513,11 @@ class _ExpandedDetailBoxScaffoldState
                           ),
                           border: Border(
                             top: BorderSide(
-                              color: (isDark
-                                      ? AppColors.darkBorder
-                                      : AppColors.lightBorder)
-                                  .withValues(alpha: 0.7),
+                              color:
+                                  (isDark
+                                          ? AppColors.darkBorder
+                                          : AppColors.lightBorder)
+                                      .withValues(alpha: 0.7),
                               width: 0.8,
                             ),
                           ),
@@ -522,7 +529,7 @@ class _ExpandedDetailBoxScaffoldState
                               Expanded(
                                 child: SizedBox(
                                   width: double.infinity,
-                                  height: 40,
+                                  height: 44,
                                   child: actions[i],
                                 ),
                               ),
@@ -620,7 +627,8 @@ class DetailMetricGrid extends StatelessWidget {
   }
 
   Widget _buildTile(DetailMetric m) {
-    final valueColor = m.color ??
+    final valueColor =
+        m.color ??
         (isDark ? AppColors.textLightPrimary : AppColors.textDarkPrimary);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
@@ -639,11 +647,7 @@ class DetailMetricGrid extends StatelessWidget {
           Row(
             children: [
               if (m.icon != null) ...[
-                Icon(
-                  m.icon,
-                  size: 12,
-                  color: m.color ?? AppColors.brandPeach,
-                ),
+                Icon(m.icon, size: 12, color: m.color ?? AppColors.brandPeach),
                 const SizedBox(width: 4),
               ],
               Expanded(
@@ -709,9 +713,7 @@ class DetailInfoRow extends StatelessWidget {
           Icon(
             icon,
             size: 15,
-            color: isDark
-                ? AppColors.textLightMuted
-                : AppColors.textDarkMuted,
+            color: isDark ? AppColors.textLightMuted : AppColors.textDarkMuted,
           ),
           const SizedBox(width: 8),
           SizedBox(
@@ -733,7 +735,8 @@ class DetailInfoRow extends StatelessWidget {
               style: AppTypography.bodyMedium(isDark).copyWith(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: valueColor ??
+                color:
+                    valueColor ??
                     (isDark
                         ? AppColors.textLightPrimary
                         : AppColors.textDarkPrimary),

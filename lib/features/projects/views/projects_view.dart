@@ -56,20 +56,15 @@ class _ProjectsViewState extends State<ProjectsView> {
       case UserRole.supervisor:
       case UserRole.siteEngineer:
         tabs = ['progress', 'photos', 'files'];
-        break;
       case UserRole.designer:
         tabs = ['progress', 'files', 'photos'];
-        break;
       case UserRole.accounts:
         tabs = ['billing', 'progress', 'files'];
-        break;
       case UserRole.sales:
         tabs = ['progress', 'files', 'photos'];
-        break;
       case UserRole.projectManager:
       case UserRole.proprietor:
         tabs = ['progress', 'photos', 'files', 'billing'];
-        break;
     }
     if (!tabs.contains('photos') &&
         AppPermissions.canAddProjectPhotos(role, user: user)) {
@@ -179,7 +174,7 @@ class _ProjectsViewState extends State<ProjectsView> {
   TextEditingController _getController(int projectIndex) {
     return _newStageControllers.putIfAbsent(
       projectIndex,
-      () => TextEditingController(),
+      TextEditingController.new,
     );
   }
 
@@ -282,16 +277,48 @@ class _ProjectsViewState extends State<ProjectsView> {
       );
       return;
     }
+    final projectKey =
+        _projects[projectIndex]['id'] ?? _projects[projectIndex]['name'];
+    final previousManualStatus = _projects[projectIndex]['manualStatus'];
+    Map<String, dynamic>? removedStage;
+
     setState(() {
       _projects[projectIndex].remove('manualStatus');
       final stages =
           _projects[projectIndex]['stages'] as List<Map<String, dynamic>>;
       if (stageIndex >= 0 && stageIndex < stages.length) {
-        stages.removeAt(stageIndex);
+        removedStage = Map<String, dynamic>.from(stages.removeAt(stageIndex));
       }
       StorageService.syncProjectProgressAndStatus(_projects[projectIndex]);
     });
     _persistAndNotifyProject(projectIndex);
+
+    if (removedStage == null) return;
+    final stageToRestore = removedStage!;
+    final stageTitle = (stageToRestore['title'] ?? 'Stage').toString();
+
+    AppNotification.showUndo(
+      context,
+      message: 'Removed stage "$stageTitle".',
+      onUndo: () {
+        if (!mounted) return;
+        final pIdx = _projects.indexWhere(
+          (pr) => (pr['id'] ?? pr['name']) == projectKey,
+        );
+        if (pIdx == -1) return;
+        setState(() {
+          final stages =
+              _projects[pIdx]['stages'] as List<Map<String, dynamic>>;
+          final insertIdx = stageIndex.clamp(0, stages.length);
+          stages.insert(insertIdx, stageToRestore);
+          if (previousManualStatus != null) {
+            _projects[pIdx]['manualStatus'] = previousManualStatus;
+          }
+          StorageService.syncProjectProgressAndStatus(_projects[pIdx]);
+        });
+        _persistAndNotifyProject(pIdx);
+      },
+    );
   }
 
   void _takeSitePhoto(int projectIndex) {
@@ -328,42 +355,6 @@ class _ProjectsViewState extends State<ProjectsView> {
     );
   }
 
-  void _uploadSitePhoto(int projectIndex) {
-    final auth = Provider.of<AuthProvider>(context, listen: false);
-    if (!AppPermissions.canAddProjectPhotos(
-      auth.currentRole,
-      user: auth.currentUser,
-    )) {
-      AppNotification.show(
-        context,
-        message:
-            'Photo upload restricted: Only Site Supervisors, Designers, and Project Managers can capture site photos.',
-      );
-      return;
-    }
-    TakeSitePhotoSheet.show(
-      context,
-      project: _projects[projectIndex],
-      initialUploadMode: true,
-      onPhotoAdded: (photo) {
-        setState(() {
-          final photosRaw = (_projects[projectIndex]['photos'] as List?) ?? [];
-          final list = photosRaw
-              .map((p) => Map<String, dynamic>.from(p as Map))
-              .toList();
-          list.insert(0, photo);
-          _projects[projectIndex]['photos'] = list;
-        });
-        StorageService.saveProjects(_projects);
-        AppNotification.show(
-          context,
-          message:
-              'Site inspection photo uploaded to ${_projects[projectIndex]['name']}',
-        );
-      },
-    );
-  }
-
   void _deleteSitePhoto(int projectIndex, int photoIndex) {
     final auth = Provider.of<AuthProvider>(context, listen: false);
     if (!AppPermissions.canAddProjectPhotos(
@@ -379,7 +370,8 @@ class _ProjectsViewState extends State<ProjectsView> {
     Map<String, dynamic>? removedPhoto;
     Map<String, dynamic>? removedSitePhoto;
     int? removedSitePhotoIndex;
-    final projectKey = _projects[projectIndex]['id'] ?? _projects[projectIndex]['name'];
+    final projectKey =
+        _projects[projectIndex]['id'] ?? _projects[projectIndex]['name'];
 
     setState(() {
       final photosRaw = (_projects[projectIndex]['photos'] as List?) ?? [];
@@ -398,7 +390,7 @@ class _ProjectsViewState extends State<ProjectsView> {
             removedPhoto!['downloadUrl'] ?? removedPhoto!['imageUrl'];
         final siteList = List<Map<String, dynamic>>.from(
           (_projects[projectIndex]['sitePhotos'] as List).whereType<Map>().map(
-            (m) => Map<String, dynamic>.from(m),
+            Map<String, dynamic>.from,
           ),
         );
         final sIdx = siteList.indexWhere(
@@ -423,70 +415,67 @@ class _ProjectsViewState extends State<ProjectsView> {
     final sitePhotoToRestore = removedSitePhoto;
     final restoreSiteIdx = removedSitePhotoIndex;
 
-    final controller = AppNotification.show(
+    AppNotification.showUndo(
       context,
       message: AppStrings.tr('Photo removed'),
-      action: SnackBarAction(
-        label: AppStrings.tr('Undo'),
-        onPressed: () {
-          if (!mounted) return;
-          final pIdx = _projects.indexWhere(
-            (pr) => (pr['id'] ?? pr['name']) == projectKey,
-          );
-          if (pIdx == -1) return;
-          setState(() {
-            final curPhotos = ((_projects[pIdx]['photos'] as List?) ?? [])
-                .map((p) => Map<String, dynamic>.from(p as Map))
+      onUndo: () {
+        if (!mounted) return;
+        final pIdx = _projects.indexWhere(
+          (pr) => (pr['id'] ?? pr['name']) == projectKey,
+        );
+        if (pIdx == -1) return;
+        setState(() {
+          final curPhotos = ((_projects[pIdx]['photos'] as List?) ?? [])
+              .map((p) => Map<String, dynamic>.from(p as Map))
+              .toList();
+          final insertIdx = photoIndex.clamp(0, curPhotos.length);
+          curPhotos.insert(insertIdx, photoToDelete);
+          _projects[pIdx]['photos'] = curPhotos;
+
+          if (sitePhotoToRestore != null &&
+              _projects[pIdx]['sitePhotos'] is List) {
+            final curSite = (_projects[pIdx]['sitePhotos'] as List)
+                .whereType<Map>()
+                .map(Map<String, dynamic>.from)
                 .toList();
-            final insertIdx = photoIndex.clamp(0, curPhotos.length);
-            curPhotos.insert(insertIdx, photoToDelete);
-            _projects[pIdx]['photos'] = curPhotos;
+            final sInsert = (restoreSiteIdx ?? curSite.length).clamp(
+              0,
+              curSite.length,
+            );
+            curSite.insert(sInsert, sitePhotoToRestore);
+            _projects[pIdx]['sitePhotos'] = curSite;
+          }
+        });
+        StorageService.saveProjects(_projects);
+      },
+      onCommit: () {
+        final storagePath = photoToDelete['storagePath']?.toString();
+        final downloadUrl =
+            (photoToDelete['downloadUrl'] ?? photoToDelete['imageUrl'])
+                ?.toString();
+        CloudStorageService.deleteFile(
+          storagePath: storagePath,
+          downloadUrl: downloadUrl,
+        );
 
-            if (sitePhotoToRestore != null &&
-                _projects[pIdx]['sitePhotos'] is List) {
-              final curSite = (_projects[pIdx]['sitePhotos'] as List)
-                  .whereType<Map>()
-                  .map((m) => Map<String, dynamic>.from(m))
-                  .toList();
-              final sInsert = (restoreSiteIdx ?? curSite.length)
-                  .clamp(0, curSite.length);
-              curSite.insert(sInsert, sitePhotoToRestore);
-              _projects[pIdx]['sitePhotos'] = curSite;
+        if (!kIsWeb) {
+          for (final key in const ['localPath', 'imageUrl', 'path']) {
+            final p = photoToDelete[key]?.toString().trim() ?? '';
+            if (p.isNotEmpty &&
+                !p.startsWith('http://') &&
+                !p.startsWith('https://') &&
+                !p.startsWith('assets/')) {
+              try {
+                final f = File(p);
+                if (f.existsSync()) {
+                  f.deleteSync();
+                }
+              } catch (_) {}
             }
-          });
-          StorageService.saveProjects(_projects);
-        },
-      ),
-    );
-
-    controller?.closed.then((reason) {
-      if (reason == SnackBarClosedReason.action) return;
-      final storagePath = photoToDelete['storagePath']?.toString();
-      final downloadUrl =
-          (photoToDelete['downloadUrl'] ?? photoToDelete['imageUrl'])
-              ?.toString();
-      CloudStorageService.deleteFile(
-        storagePath: storagePath,
-        downloadUrl: downloadUrl,
-      );
-
-      if (!kIsWeb) {
-        for (final key in const ['localPath', 'imageUrl', 'path']) {
-          final p = photoToDelete[key]?.toString().trim() ?? '';
-          if (p.isNotEmpty &&
-              !p.startsWith('http://') &&
-              !p.startsWith('https://') &&
-              !p.startsWith('assets/')) {
-            try {
-              final f = File(p);
-              if (f.existsSync()) {
-                f.deleteSync();
-              }
-            } catch (_) {}
           }
         }
-      }
-    });
+      },
+    );
   }
 
   void _openUploadDesignAsset(int projectIndex, {String? initialType}) {
@@ -540,12 +529,15 @@ class _ProjectsViewState extends State<ProjectsView> {
 
     final embedded = ((p['designAssets'] as List?) ?? [])
         .whereType<Map>()
-        .map((a) => Map<String, dynamic>.from(a))
+        .map(Map<String, dynamic>.from)
         .toList();
 
     final globalItems = StorageService.getDesignItems().where((item) {
       final itemProjId = (item['projectId'] ?? '').toString().trim();
-      final itemProjName = (item['project'] ?? '').toString().trim().toLowerCase();
+      final itemProjName = (item['project'] ?? '')
+          .toString()
+          .trim()
+          .toLowerCase();
       if (projId.isNotEmpty && itemProjId.isNotEmpty && itemProjId == projId) {
         return true;
       }
@@ -615,7 +607,9 @@ class _ProjectsViewState extends State<ProjectsView> {
           .map((a) => Map<String, dynamic>.from(a as Map))
           .toList();
       if (targetId != null && targetId.isNotEmpty) {
-        final foundIdx = list.indexWhere((a) => a['id']?.toString() == targetId);
+        final foundIdx = list.indexWhere(
+          (a) => a['id']?.toString() == targetId,
+        );
         if (foundIdx != -1) {
           removedAsset = list.removeAt(foundIdx);
         } else {
@@ -640,45 +634,39 @@ class _ProjectsViewState extends State<ProjectsView> {
       }
     }
 
-    final controller = AppNotification.show(
+    AppNotification.showUndo(
       context,
       message: AppStrings.tr('File removed'),
-      action: SnackBarAction(
-        label: AppStrings.tr('Undo'),
-        onPressed: () {
-          if (!mounted) return;
-          final pIdx = _projects.indexWhere(
-            (pr) => (pr['id'] ?? pr['name']) == projectKey,
-          );
-          if (pIdx == -1) return;
-          setState(() {
-            final curAssets =
-                ((_projects[pIdx]['designAssets'] as List?) ?? [])
-                    .map((a) => Map<String, dynamic>.from(a as Map))
-                    .toList();
-            final insertIdx = assetIndex.clamp(0, curAssets.length);
-            curAssets.insert(insertIdx, assetToDelete);
-            _projects[pIdx]['designAssets'] = curAssets;
-          });
-          StorageService.saveProjects(_projects);
-          final designItems = StorageService.getDesignItems();
-          if (!designItems.any((d) => d['id'] == assetToDelete['id'])) {
-            designItems.insert(0, assetToDelete);
-            StorageService.saveDesignItems(designItems);
-          }
-        },
-      ),
+      onUndo: () {
+        if (!mounted) return;
+        final pIdx = _projects.indexWhere(
+          (pr) => (pr['id'] ?? pr['name']) == projectKey,
+        );
+        if (pIdx == -1) return;
+        setState(() {
+          final curAssets = ((_projects[pIdx]['designAssets'] as List?) ?? [])
+              .map((a) => Map<String, dynamic>.from(a as Map))
+              .toList();
+          final insertIdx = assetIndex.clamp(0, curAssets.length);
+          curAssets.insert(insertIdx, assetToDelete);
+          _projects[pIdx]['designAssets'] = curAssets;
+        });
+        StorageService.saveProjects(_projects);
+        final designItems = StorageService.getDesignItems();
+        if (!designItems.any((d) => d['id'] == assetToDelete['id'])) {
+          designItems.insert(0, assetToDelete);
+          StorageService.saveDesignItems(designItems);
+        }
+      },
+      onCommit: () {
+        CloudStorageService.deleteFile(
+          storagePath: assetToDelete['storagePath']?.toString(),
+          downloadUrl:
+              (assetToDelete['downloadUrl'] ?? assetToDelete['fileUrl'])
+                  ?.toString(),
+        );
+      },
     );
-
-    controller?.closed.then((reason) {
-      if (reason == SnackBarClosedReason.action) return;
-      CloudStorageService.deleteFile(
-        storagePath: assetToDelete['storagePath']?.toString(),
-        downloadUrl:
-            (assetToDelete['downloadUrl'] ?? assetToDelete['fileUrl'])
-                ?.toString(),
-      );
-    });
   }
 
   void _updateDesignAssetStatus(
@@ -695,7 +683,9 @@ class _ProjectsViewState extends State<ProjectsView> {
           .map((a) => Map<String, dynamic>.from(a as Map))
           .toList();
       if (targetId != null && targetId.isNotEmpty) {
-        final foundIdx = list.indexWhere((a) => a['id']?.toString() == targetId);
+        final foundIdx = list.indexWhere(
+          (a) => a['id']?.toString() == targetId,
+        );
         if (foundIdx != -1) {
           list[foundIdx]['status'] = newStatus;
         } else if (asset != null) {
@@ -709,7 +699,9 @@ class _ProjectsViewState extends State<ProjectsView> {
     StorageService.saveProjects(_projects);
     if (targetId != null && targetId.isNotEmpty) {
       final designItems = StorageService.getDesignItems();
-      final idx = designItems.indexWhere((d) => d['id']?.toString() == targetId);
+      final idx = designItems.indexWhere(
+        (d) => d['id']?.toString() == targetId,
+      );
       if (idx != -1) {
         designItems[idx]['status'] = newStatus;
         StorageService.saveDesignItems(designItems);
@@ -744,10 +736,7 @@ class _ProjectsViewState extends State<ProjectsView> {
     }
     final rawStages = project['stages'];
     final stages = rawStages is List
-        ? rawStages
-              .whereType<Map>()
-              .map((s) => Map<String, dynamic>.from(s))
-              .toList()
+        ? rawStages.whereType<Map>().map(Map<String, dynamic>.from).toList()
         : <Map<String, dynamic>>[];
     final explicitStatus = (project['status'] ?? '').toString().trim();
     if (stages.isEmpty) {
@@ -771,11 +760,15 @@ class _ProjectsViewState extends State<ProjectsView> {
 
   void _setManualProjectStatus(int projectIndex, String newStatus) {
     if (projectIndex < 0 || projectIndex >= _projects.length) return;
+    final p = _projects[projectIndex];
+    final projectKey = p['id'] ?? p['name'];
+    final prevManualStatus = p['manualStatus'];
+    final prevStatus = p['status'];
+    final prevIsDelayed = p['isDelayed'];
     final normalized = newStatus == 'Design & Planning'
         ? 'Design and Planning'
         : newStatus;
     setState(() {
-      final p = _projects[projectIndex];
       p['manualStatus'] = normalized;
       p['status'] = normalized;
       p['isDelayed'] = normalized == 'Delayed';
@@ -783,10 +776,77 @@ class _ProjectsViewState extends State<ProjectsView> {
     });
     _persistAndNotifyProject(projectIndex);
     if (mounted) {
-      AppNotification.show(
+      AppNotification.showUndo(
         context,
         message: 'Project status updated to "${_getStatusLabel(normalized)}".',
         backgroundColor: AppColors.success,
+        onUndo: () {
+          if (!mounted) return;
+          final idx = _projects.indexWhere(
+            (pr) => (pr['id'] ?? pr['name']) == projectKey,
+          );
+          if (idx == -1) return;
+          setState(() {
+            final target = _projects[idx];
+            if (prevManualStatus == null) {
+              target.remove('manualStatus');
+            } else {
+              target['manualStatus'] = prevManualStatus;
+            }
+            if (prevStatus != null) {
+              target['status'] = prevStatus;
+            }
+            target['isDelayed'] = prevIsDelayed == true;
+            StorageService.syncProjectProgressAndStatus(target);
+          });
+          _persistAndNotifyProject(idx);
+        },
+      );
+    }
+  }
+
+  void _toggleProjectDelayed(int projectIndex) {
+    if (projectIndex < 0 || projectIndex >= _projects.length) return;
+    final p = _projects[projectIndex];
+    final projectKey = p['id'] ?? p['name'];
+    final prevManualStatus = p['manualStatus'];
+    final prevStatus = p['status'];
+    final prevIsDelayed = p['isDelayed'] == true;
+    final nextDelayed = !prevIsDelayed;
+    setState(() {
+      p.remove('manualStatus');
+      p['isDelayed'] = nextDelayed;
+      StorageService.syncProjectProgressAndStatus(p);
+    });
+    _persistAndNotifyProject(projectIndex);
+    if (mounted) {
+      AppNotification.showUndo(
+        context,
+        message: nextDelayed
+            ? '"${p['name']}" marked as Delayed.'
+            : '"${p['name']}" reverted to On Track.',
+        backgroundColor: nextDelayed ? AppColors.error : AppColors.success,
+        onUndo: () {
+          if (!mounted) return;
+          final idx = _projects.indexWhere(
+            (pr) => (pr['id'] ?? pr['name']) == projectKey,
+          );
+          if (idx == -1) return;
+          setState(() {
+            final target = _projects[idx];
+            if (prevManualStatus == null) {
+              target.remove('manualStatus');
+            } else {
+              target['manualStatus'] = prevManualStatus;
+            }
+            if (prevStatus != null) {
+              target['status'] = prevStatus;
+            }
+            target['isDelayed'] = prevIsDelayed;
+            StorageService.syncProjectProgressAndStatus(target);
+          });
+          _persistAndNotifyProject(idx);
+        },
       );
     }
   }
@@ -860,42 +920,47 @@ class _ProjectsViewState extends State<ProjectsView> {
     ];
 
     final badgeChild = ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 145),
+      constraints: const BoxConstraints(maxWidth: 230),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+        height: AppSizes.inlineActionHeight,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: statusColor.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(6.0),
+          borderRadius: AppSizes.borderRadiusMd,
           border: Border.all(
-            color: statusColor.withValues(alpha: 0.4),
-            width: 0.8,
+            color: statusColor.withValues(alpha: 0.45),
+            width: AppSizes.borderWidth,
           ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: statusColor,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 8),
             Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  _getStatusLabel(currentStatus),
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontSize: 11.0,
-                    fontWeight: FontWeight.w700,
-                    color: statusColor,
-                    letterSpacing: 0.2,
-                  ),
+              child: Text(
+                _getStatusLabel(currentStatus),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: AppSizes.inlineActionFontSize,
+                  fontWeight: FontWeight.w700,
+                  color: statusColor,
+                  letterSpacing: 0.2,
                 ),
               ),
             ),
             if (canChangeStatus) ...[
-              const SizedBox(width: 2),
-              Icon(
-                Icons.arrow_drop_down_rounded,
-                size: 16,
-                color: statusColor,
-              ),
+              const SizedBox(width: 4),
+              Icon(Icons.arrow_drop_down_rounded, size: 18, color: statusColor),
             ],
           ],
         ),
@@ -909,12 +974,13 @@ class _ProjectsViewState extends State<ProjectsView> {
     return Theme(
       data: Theme.of(context).copyWith(
         popupMenuTheme: PopupMenuThemeData(
-          color: isDark ? AppColors.darkCard : AppColors.lightCard,
+          color: isDark ? AppColors.darkCardElevated : AppColors.lightCard,
+          surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(6.0),
+            borderRadius: AppSizes.menuBorderRadius,
             side: BorderSide(
               color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-              width: 0.8,
+              width: 1.0,
             ),
           ),
         ),
@@ -923,6 +989,7 @@ class _ProjectsViewState extends State<ProjectsView> {
         key: ValueKey('project_status_dropdown_$rawIndex'),
         tooltip: 'Change Project Status',
         padding: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
         position: PopupMenuPosition.under,
         onSelected: (selected) {
           if (selected == '__custom__') {
@@ -1097,7 +1164,7 @@ class _ProjectsViewState extends State<ProjectsView> {
       totalContractValue += CurrencyUtils.parseBudget(p['budget']);
       final rawStages = p['stages'];
       final stages = rawStages is List
-          ? rawStages.whereType<Map>().map((s) => Map<String, dynamic>.from(s)).toList()
+          ? rawStages.whereType<Map>().map(Map<String, dynamic>.from).toList()
           : <Map<String, dynamic>>[];
       totalProgressSum += stages.isNotEmpty
           ? _calculateProgress(stages)
@@ -1117,11 +1184,7 @@ class _ProjectsViewState extends State<ProjectsView> {
 
     return ScreenScrollView(
       children: [
-        const ScreenHeader(
-          AppStrings.projectsPortfolio,
-          subtitle:
-              'Track site progress, stage checklists, inspection photos, files & billing',
-        ),
+        const ScreenHeader(AppStrings.projectsPortfolio),
         const SizedBox(height: ScreenLayout.headerGap),
 
         // High-level Metrics (Compact StatStrip)
@@ -1295,7 +1358,7 @@ class _ProjectsViewState extends State<ProjectsView> {
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: filteredProjects.length,
                   separatorBuilder: (context, index) =>
-                      const SizedBox(height: ScreenLayout.itemGap),
+                      const SizedBox(height: 18.0),
                   itemBuilder: (context, index) {
                     final p = filteredProjects[index];
                     final rawIndex = _projects.indexOf(p);
@@ -1318,9 +1381,6 @@ class _ProjectsViewState extends State<ProjectsView> {
                                   p['color'] != AppColors.error.toARGB32()
                               ? Color(p['color'] as int)
                               : swatchInfo['color'] as Color);
-                    final String swatchName =
-                        (p['swatchName'] as String?) ??
-                        swatchInfo['name'] as String;
 
                     final stages = p['stages'] as List<Map<String, dynamic>>;
                     final bool isChecklistOpen =
@@ -1340,12 +1400,12 @@ class _ProjectsViewState extends State<ProjectsView> {
                     final String? storedTab = _selectedProjectTabs[projectKey];
                     final String activeTab =
                         (storedTab != null && visibleTabs.contains(storedTab))
-                            ? storedTab
-                            : visibleTabs.first;
+                        ? storedTab
+                        : visibleTabs.first;
                     final int tabPhotoCount =
                         ((p['photos'] as List?) ?? []).length;
-                    final int tabFileCount =
-                        _mergedDesignAssetsForProject(p).length;
+                    final int tabFileCount = _mergedDesignAssetsForProject(p)
+                        .length;
 
                     final double progress = _calculateProgress(stages);
                     final int progressPercent = (progress * 100).round();
@@ -1361,2963 +1421,602 @@ class _ProjectsViewState extends State<ProjectsView> {
                       alignment: Alignment.topCenter,
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(6.0),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(6.0),
-                          onTap: () => _showProjectExpandedBox(
-                            context,
-                            p,
-                            projectAccent,
-                            statusColor,
-                            currentStatus,
-                            isDark,
-                          ),
-                          child: Container(
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? AppColors.darkCard
-                              : AppColors.lightCard,
-                          borderRadius: BorderRadius.circular(6.0),
-                          border: Border.all(
-                            color: isDark
-                                ? AppColors.darkBorder.withValues(alpha: 0.7)
-                                : AppColors.lightBorder.withValues(alpha: 0.8),
-                            width: 0.8,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(
-                                alpha: isDark ? 0.25 : 0.04,
-                              ),
-                              blurRadius: 14,
-                              offset: const Offset(0, 4),
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(6.0),
+                            onTap: () => _showProjectExpandedBox(
+                              context,
+                              p,
+                              projectAccent,
+                              statusColor,
+                              currentStatus,
+                              isDark,
                             ),
-                          ],
-                        ),
-                        child: Stack(
-                          children: [
-                            // Main Card Body
-                            Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                25,
-                                isExpanded ? 22 : 14,
-                                20,
-                                isExpanded ? 22 : 14,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? AppColors.darkCard
+                                    : AppColors.lightCard,
+                                borderRadius: BorderRadius.circular(6.0),
+                                border: Border.all(
+                                  color: isDark
+                                      ? AppColors.darkBorder.withValues(
+                                          alpha: 0.7,
+                                        )
+                                      : AppColors.lightBorder.withValues(
+                                          alpha: 0.8,
+                                        ),
+                                  width: 0.8,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(
+                                      alpha: isDark ? 0.25 : 0.04,
+                                    ),
+                                    blurRadius: 14,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                              child: Stack(
                                 children: [
-                                  // Top Row: Project Title with Material Swatch, Location & Status Badge
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Expanded(
-                                        child: Column(
+                                  // Main Card Body
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      24,
+                                      22,
+                                      20,
+                                      22,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        // Top Row: Material Swatch, Project Title, Expand Arrow & Far-Right 3-Dots Menu
+                                        Row(
                                           crossAxisAlignment:
-                                              CrossAxisAlignment.start,
+                                              CrossAxisAlignment.center,
                                           children: [
-                                            Row(
-                                              children: [
-                                                // Material Swatch Indicator
-                                                Container(
-                                                  width: 12,
-                                                  height: 12,
-                                                  margin: const EdgeInsets.only(
-                                                    right: 9,
+                                            // Material Swatch Indicator
+                                            Container(
+                                              width: 12,
+                                              height: 12,
+                                              margin: const EdgeInsets.only(
+                                                right: 10,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: projectAccent,
+                                                borderRadius:
+                                                    BorderRadius.circular(3),
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color: projectAccent
+                                                        .withValues(
+                                                          alpha: 0.45,
+                                                        ),
+                                                    blurRadius: 5,
+                                                    offset: const Offset(0, 1),
                                                   ),
-                                                  decoration: BoxDecoration(
-                                                    color: projectAccent,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          3,
-                                                        ),
-                                                    boxShadow: [
-                                                      BoxShadow(
-                                                        color: projectAccent
-                                                            .withValues(
-                                                              alpha: 0.45,
-                                                            ),
-                                                        blurRadius: 5,
-                                                        offset: const Offset(
-                                                          0,
-                                                          1,
-                                                        ),
+                                                ],
+                                              ),
+                                            ),
+                                            Expanded(
+                                              child: InkWell(
+                                                borderRadius:
+                                                    BorderRadius.circular(4),
+                                                onTap: () {
+                                                  HapticFeedback.selectionClick();
+                                                  setState(() {
+                                                    if (isExpanded) {
+                                                      _expandedProjects.remove(
+                                                        projectKey,
+                                                      );
+                                                    } else {
+                                                      _expandedProjects.add(
+                                                        projectKey,
+                                                      );
+                                                    }
+                                                  });
+                                                },
+                                                child: Text(
+                                                  p['name'] as String,
+                                                  style:
+                                                      AppTypography.titleLarge(
+                                                        isDark,
+                                                      ).copyWith(
+                                                        fontWeight:
+                                                            FontWeight.w700,
                                                       ),
-                                                    ],
-                                                  ),
                                                 ),
-                                                Expanded(
-                                                  child: InkWell(
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          4,
-                                                        ),
-                                                    onTap: () {
-                                                      HapticFeedback
-                                                          .selectionClick();
-                                                      setState(() {
-                                                        if (isExpanded) {
-                                                          _expandedProjects
-                                                              .remove(
-                                                                projectKey,
-                                                              );
-                                                        } else {
-                                                          _expandedProjects
-                                                              .add(projectKey);
-                                                        }
-                                                      });
-                                                    },
-                                                    child: Text(
-                                                      p['name'] as String,
-                                                      style:
-                                                          AppTypography.titleLarge(
-                                                            isDark,
-                                                          ).copyWith(
-                                                            fontWeight:
-                                                                FontWeight.w700,
-                                                          ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            SizedBox(
+                                              width: 38,
+                                              height: 38,
+                                              child: IconButton(
+                                                key: ValueKey(
+                                                  'expand_arrow_$rawIndex',
+                                                ),
+                                                tooltip: isExpanded
+                                                    ? 'Collapse Project'
+                                                    : 'Expand Project',
+                                                padding: EdgeInsets.zero,
+                                                style: IconButton.styleFrom(
+                                                  tapTargetSize:
+                                                      MaterialTapTargetSize
+                                                          .shrinkWrap,
+                                                  padding: EdgeInsets.zero,
+                                                ),
+                                                constraints:
+                                                    const BoxConstraints(
+                                                      minWidth: 36,
+                                                      minHeight: 36,
+                                                    ),
+                                                icon: Icon(
+                                                  isExpanded
+                                                      ? Icons
+                                                            .keyboard_arrow_up_rounded
+                                                      : Icons
+                                                            .keyboard_arrow_down_rounded,
+                                                  color: isDark
+                                                      ? AppColors
+                                                            .textLightSecondary
+                                                      : AppColors
+                                                            .textDarkSecondary,
+                                                  size: 22,
+                                                ),
+                                                onPressed: () {
+                                                  HapticFeedback.selectionClick();
+                                                  setState(() {
+                                                    if (isExpanded) {
+                                                      _expandedProjects.remove(
+                                                        projectKey,
+                                                      );
+                                                    } else {
+                                                      _expandedProjects.add(
+                                                        projectKey,
+                                                      );
+                                                    }
+                                                  });
+                                                },
+                                              ),
+                                            ),
+                                            // Far-right 3-dots Menu for Edit / Mark Delayed
+                                            if (canEditProject) ...[
+                                              const SizedBox(width: 2),
+                                              Theme(
+                                                data: Theme.of(context).copyWith(
+                                                  popupMenuTheme: PopupMenuThemeData(
+                                                    color: isDark
+                                                        ? AppColors
+                                                              .darkCardElevated
+                                                        : AppColors.lightCard,
+                                                    surfaceTintColor:
+                                                        Colors.transparent,
+                                                    shape: RoundedRectangleBorder(
+                                                      borderRadius: AppSizes
+                                                          .menuBorderRadius,
+                                                      side: BorderSide(
+                                                        color: isDark
+                                                            ? AppColors
+                                                                  .darkBorder
+                                                            : AppColors
+                                                                  .lightBorder,
+                                                        width: 1.0,
+                                                      ),
                                                     ),
                                                   ),
                                                 ),
-                                                // 3-dots Menu for Edit / Manage Project or Read-Only Pill
-                                                if (canEditProject ||
-                                                    canAddPhotos ||
-                                                    canManageDesignAssets)
-                                                  SizedBox(
-                                                    width: 24,
-                                                    height: 24,
-                                                    child: Theme(
-                                                      data: Theme.of(context).copyWith(
-                                                        popupMenuTheme: PopupMenuThemeData(
-                                                          color: isDark
-                                                              ? AppColors
-                                                                    .darkCard
-                                                              : AppColors
-                                                                    .lightCard,
-                                                          shape: RoundedRectangleBorder(
-                                                            borderRadius:
-                                                                BorderRadius.circular(
-                                                                  6.0,
-                                                                ),
-                                                            side: BorderSide(
-                                                              color: isDark
-                                                                  ? AppColors
-                                                                        .darkBorder
-                                                                  : AppColors
-                                                                        .lightBorder,
-                                                              width: 0.8,
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                      child: PopupMenuButton<String>(
-                                                        tooltip: AppStrings.tr(
-                                                          'Project Options',
-                                                        ),
-                                                        icon: Icon(
-                                                          Icons
-                                                              .more_vert_rounded,
-                                                          size: 18,
-                                                          color: isDark
-                                                              ? AppColors
-                                                                    .textLightMuted
-                                                              : AppColors
-                                                                    .textDarkMuted,
-                                                        ),
-                                                        padding:
-                                                            EdgeInsets.zero,
-                                                        iconSize: 18,
-                                                        elevation: 4,
-                                                        onSelected: (val) {
-                                                          if (val == 'photo') {
-                                                            _takeSitePhoto(
-                                                              rawIndex,
-                                                            );
-                                                          } else if (val ==
-                                                              'upload_photo') {
-                                                            _uploadSitePhoto(
-                                                              rawIndex,
-                                                            );
-                                                          } else if (val ==
-                                                              'edit') {
-                                                            EditProjectSheet.show(
-                                                              context,
-                                                              project: p,
-                                                              onProjectUpdated: (updated) {
-                                                                setState(() {
-                                                                  if (rawIndex >=
-                                                                          0 &&
-                                                                      rawIndex <
-                                                                          _projects
-                                                                              .length) {
-                                                                    _projects[rawIndex] =
-                                                                        updated;
-                                                                  }
-                                                                  if (rawIndex >=
-                                                                          0 &&
-                                                                      rawIndex <
-                                                                          _projects
-                                                                              .length) {
-                                                                    StorageService
-                                                                        .syncProjectProgressAndStatus(
-                                                                      _projects[rawIndex],
-                                                                    );
-                                                                  }
-                                                                });
-                                                                _persistAndNotifyProject(
-                                                                  rawIndex,
-                                                                );
-                                                              },
-                                                            );
-                                                          } else if (val ==
-                                                              'delay') {
-                                                            setState(() {
-                                                              p.remove('manualStatus');
-                                                              p['isDelayed'] =
-                                                                  !isDelayed;
-                                                              StorageService
-                                                                  .syncProjectProgressAndStatus(
-                                                                p,
+                                                child: PopupMenuButton<String>(
+                                                  tooltip: AppStrings.tr(
+                                                    'Project Options',
+                                                  ),
+                                                  padding: EdgeInsets.zero,
+                                                  clipBehavior: Clip.antiAlias,
+                                                  elevation: 8,
+                                                  onSelected: (val) {
+                                                    if (val == 'edit') {
+                                                      final previousName =
+                                                          (p['name'] ?? '')
+                                                              .toString();
+                                                      final projId = p['id']
+                                                          ?.toString();
+                                                      final originLeadId =
+                                                          p['originLeadId']
+                                                              ?.toString();
+                                                      EditProjectSheet.show(
+                                                        context,
+                                                        project: p,
+                                                        onProjectUpdated: (updated) {
+                                                          final newName =
+                                                              (updated['name'] ??
+                                                                      '')
+                                                                  .toString();
+                                                          setState(() {
+                                                            if (rawIndex >= 0 &&
+                                                                rawIndex <
+                                                                    _projects
+                                                                        .length) {
+                                                              _projects[rawIndex] =
+                                                                  updated;
+                                                            }
+                                                            if (rawIndex >= 0 &&
+                                                                rawIndex <
+                                                                    _projects
+                                                                        .length) {
+                                                              StorageService.syncProjectProgressAndStatus(
+                                                                _projects[rawIndex],
                                                               );
-                                                            });
-                                                            _persistAndNotifyProject(
-                                                              rawIndex,
-                                                            );
-                                                          } else if (val ==
-                                                              'upload_asset') {
-                                                            _openUploadDesignAsset(
-                                                              rawIndex,
-                                                            );
-                                                          } else if (val ==
-                                                              'timeline') {
-                                                            ProjectTimelineSheetDialog.show(
-                                                              context,
-                                                              project: p,
-                                                              projectAccent: projectAccent,
-                                                              onSheetUpdated: (updated) async {
-                                                                final allProjects = StorageService.getProjects();
-                                                                final pIdx = allProjects.indexWhere(
-                                                                  (proj) => proj['id'] == p['id'] || proj['name'] == p['name'],
-                                                                );
-                                                                if (pIdx != -1) {
-                                                                  allProjects[pIdx]['timelineSpreadsheet'] = p['timelineSpreadsheet'];
-                                                                  await StorageService.saveProjects(allProjects);
-                                                                }
-                                                                if (mounted) setState(() {});
-                                                              },
-                                                              onSheetRemoved: () async {
-                                                                p['timelineSpreadsheet'] = {'removed': true};
-                                                                final allProjects = StorageService.getProjects();
-                                                                final pIdx = allProjects.indexWhere(
-                                                                  (proj) => proj['id'] == p['id'] || proj['name'] == p['name'],
-                                                                );
-                                                                if (pIdx != -1) {
-                                                                  allProjects[pIdx]['timelineSpreadsheet'] = {'removed': true};
-                                                                  await StorageService.saveProjects(allProjects);
-                                                                }
-                                                                if (mounted) setState(() {});
-                                                              },
+                                                            }
+                                                          });
+                                                          _persistAndNotifyProject(
+                                                            rawIndex,
+                                                          );
+                                                          if (previousName
+                                                                  .trim()
+                                                                  .isNotEmpty &&
+                                                              newName
+                                                                  .trim()
+                                                                  .isNotEmpty &&
+                                                              previousName
+                                                                      .trim() !=
+                                                                  newName
+                                                                      .trim()) {
+                                                            if (MobileActionSheets
+                                                                    .projectFilterNotifier
+                                                                    .value ==
+                                                                previousName) {
+                                                              MobileActionSheets
+                                                                      .projectFilterNotifier
+                                                                      .value =
+                                                                  newName;
+                                                            }
+                                                            StorageService.cascadeProjectRename(
+                                                              oldName:
+                                                                  previousName,
+                                                              newName: newName,
+                                                              projectId: projId,
+                                                              originLeadId:
+                                                                  originLeadId,
                                                             );
                                                           }
                                                         },
-                                                        itemBuilder: (context) => [
-                                                          PopupMenuItem<String>(
-                                                            value: 'timeline',
-                                                            height: 40,
-                                                            child: Row(
-                                                              children: [
-                                                                const Icon(
-                                                                  Icons.table_chart_rounded,
-                                                                  size: 16,
-                                                                  color: Color(0xFF107C41),
-                                                                ),
-                                                                const SizedBox(width: 10),
-                                                                Text(
-                                                                  'Excel Timeline Sheet',
-                                                                  style: TextStyle(
-                                                                    fontSize: 13,
-                                                                    fontWeight: FontWeight.w600,
-                                                                    color: isDark
-                                                                        ? AppColors.textLightPrimary
-                                                                        : AppColors.textDarkPrimary,
-                                                                  ),
-                                                                ),
-                                                              ],
+                                                      );
+                                                    } else if (val == 'delay') {
+                                                      _toggleProjectDelayed(
+                                                        rawIndex,
+                                                      );
+                                                    }
+                                                  },
+                                                  itemBuilder: (context) => [
+                                                    PopupMenuItem<String>(
+                                                      value: 'edit',
+                                                      height: 40,
+                                                      child: Row(
+                                                        children: [
+                                                          const Icon(
+                                                            Icons.edit_outlined,
+                                                            size: 16,
+                                                            color: AppColors
+                                                                .brandPeach,
+                                                          ),
+                                                          const SizedBox(
+                                                            width: 10,
+                                                          ),
+                                                          Flexible(
+                                                            child: Text(
+                                                              AppStrings.tr(
+                                                                'Edit Project Details',
+                                                              ),
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style: TextStyle(
+                                                                fontSize: 13,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w600,
+                                                                color: isDark
+                                                                    ? AppColors
+                                                                          .textLightPrimary
+                                                                    : AppColors
+                                                                          .textDarkPrimary,
+                                                              ),
                                                             ),
                                                           ),
-                                                          const PopupMenuDivider(height: 1),
-                                                          if (canAddPhotos) ...[
-                                                            PopupMenuItem<
-                                                              String
-                                                            >(
-                                                              value: 'photo',
-                                                              height: 40,
-                                                              child: Row(
-                                                                children: [
-                                                                  const Icon(
-                                                                    Icons
-                                                                        .add_a_photo_outlined,
-                                                                    size: 16,
-                                                                    color: AppColors
-                                                                        .brandPeach,
-                                                                  ),
-                                                                  const SizedBox(
-                                                                    width: 10,
-                                                                  ),
-                                                                  Text(
-                                                                    'Add Site Photo',
-                                                                    style: TextStyle(
-                                                                      fontSize:
-                                                                          13,
-                                                                      fontWeight:
-                                                                          FontWeight
-                                                                              .w600,
-                                                                      color:
-                                                                          isDark
-                                                                          ? AppColors.textLightPrimary
-                                                                          : AppColors.textDarkPrimary,
-                                                                    ),
-                                                                  ),
-                                                                ],
-                                                              ),
-                                                            ),
-                                                          ],
-                                                          if (canManageDesignAssets)
-                                                            PopupMenuItem<
-                                                              String
-                                                            >(
-                                                              value: 'upload_asset',
-                                                              height: 40,
-                                                              child: Row(
-                                                                children: [
-                                                                  Icon(
-                                                                    Icons
-                                                                        .architecture_rounded,
-                                                                    size: 16,
-                                                                    color:
-                                                                        projectAccent,
-                                                                  ),
-                                                                  const SizedBox(
-                                                                    width: 10,
-                                                                  ),
-                                                                  Text(
-                                                                    'Add Deliverable (CAD/3D)',
-                                                                    style: TextStyle(
-                                                                      fontSize:
-                                                                          13,
-                                                                      fontWeight:
-                                                                          FontWeight
-                                                                              .w600,
-                                                                      color:
-                                                                          isDark
-                                                                          ? AppColors.textLightPrimary
-                                                                          : AppColors.textDarkPrimary,
-                                                                    ),
-                                                                  ),
-                                                                ],
-                                                              ),
-                                                            ),
-                                                          if ((canAddPhotos ||
-                                                                  canManageDesignAssets) &&
-                                                              canEditProject)
-                                                            const PopupMenuDivider(
-                                                              height: 1,
-                                                            ),
-                                                          if (canEditProject) ...[
-                                                            PopupMenuItem<
-                                                              String
-                                                            >(
-                                                              value: 'edit',
-                                                              height: 40,
-                                                              child: Row(
-                                                                children: [
-                                                                  const Icon(
-                                                                    Icons
-                                                                        .edit_outlined,
-                                                                    size: 16,
-                                                                    color: AppColors
-                                                                        .brandPeach,
-                                                                  ),
-                                                                  const SizedBox(
-                                                                    width: 10,
-                                                                  ),
-                                                                  Text(
-                                                                    AppStrings.tr(
-                                                                      'Edit Project Details',
-                                                                    ),
-                                                                    style: TextStyle(
-                                                                      fontSize:
-                                                                          13,
-                                                                      fontWeight:
-                                                                          FontWeight
-                                                                              .w600,
-                                                                      color:
-                                                                          isDark
-                                                                          ? AppColors.textLightPrimary
-                                                                          : AppColors.textDarkPrimary,
-                                                                    ),
-                                                                  ),
-                                                                ],
-                                                              ),
-                                                            ),
-                                                            const PopupMenuDivider(
-                                                              height: 1,
-                                                            ),
-                                                            PopupMenuItem<
-                                                              String
-                                                            >(
-                                                              value: 'delay',
-                                                              height: 40,
-                                                              child: Row(
-                                                                children: [
-                                                                  Icon(
-                                                                    isDelayed
-                                                                        ? Icons
-                                                                              .check_circle_outline_rounded
-                                                                        : Icons
-                                                                              .warning_amber_rounded,
-                                                                    size: 16,
-                                                                    color:
-                                                                        isDelayed
-                                                                        ? AppColors
-                                                                              .success
-                                                                        : AppColors
-                                                                              .error,
-                                                                  ),
-                                                                  const SizedBox(
-                                                                    width: 10,
-                                                                  ),
-                                                                  Text(
-                                                                    isDelayed
-                                                                        ? AppStrings
-                                                                              .revertToOnTrack
-                                                                        : AppStrings
-                                                                              .markAsDelayed,
-                                                                    style: TextStyle(
-                                                                      fontSize:
-                                                                          13,
-                                                                      fontWeight:
-                                                                          FontWeight
-                                                                              .w600,
-                                                                      color:
-                                                                          isDelayed
-                                                                          ? AppColors.success
-                                                                          : AppColors.error,
-                                                                    ),
-                                                                  ),
-                                                                ],
-                                                              ),
-                                                            ),
-                                                          ],
                                                         ],
                                                       ),
                                                     ),
-                                                  )
-                                                else
-                                                  Container(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 7,
-                                                          vertical: 3.5,
-                                                        ),
-                                                    decoration: BoxDecoration(
-                                                      color:
-                                                          (isDark
-                                                                  ? Colors.white
-                                                                  : Colors
-                                                                        .black)
-                                                              .withValues(
-                                                                alpha: 0.05,
-                                                              ),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            4.0,
+                                                    const PopupMenuDivider(
+                                                      height: 1,
+                                                    ),
+                                                    PopupMenuItem<String>(
+                                                      value: 'delay',
+                                                      height: 40,
+                                                      child: Row(
+                                                        children: [
+                                                          Icon(
+                                                            isDelayed
+                                                                ? Icons
+                                                                      .check_circle_outline_rounded
+                                                                : Icons
+                                                                      .warning_amber_rounded,
+                                                            size: 16,
+                                                            color: isDelayed
+                                                                ? AppColors
+                                                                      .success
+                                                                : AppColors
+                                                                      .error,
                                                           ),
-                                                      border: Border.all(
-                                                        color: (isDark
-                                                            ? Colors.white24
-                                                            : Colors.black12),
-                                                        width: 0.6,
+                                                          const SizedBox(
+                                                            width: 10,
+                                                          ),
+                                                          Flexible(
+                                                            child: Text(
+                                                              isDelayed
+                                                                  ? AppStrings
+                                                                        .revertToOnTrack
+                                                                  : AppStrings
+                                                                        .markAsDelayed,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style: TextStyle(
+                                                                fontSize: 13,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w600,
+                                                                color: isDelayed
+                                                                    ? AppColors
+                                                                          .success
+                                                                    : AppColors
+                                                                          .error,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ],
                                                       ),
                                                     ),
-                                                    child: Row(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
-                                                      children: [
-                                                        Icon(
-                                                          Icons
-                                                              .lock_outline_rounded,
-                                                          size: 11,
-                                                          color: isDark
-                                                              ? AppColors
-                                                                    .textLightMuted
-                                                              : AppColors
-                                                                    .textDarkMuted,
-                                                        ),
-                                                        const SizedBox(
-                                                          width: 4,
-                                                        ),
-                                                        Text(
-                                                          'Read-Only',
-                                                          style: TextStyle(
-                                                            fontSize: 10,
-                                                            fontWeight:
-                                                                FontWeight.w600,
-                                                            color: isDark
-                                                                ? AppColors
-                                                                      .textLightMuted
-                                                                : AppColors
-                                                                      .textDarkMuted,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 6),
-                                            Wrap(
-                                              spacing: 8,
-                                              runSpacing: 4,
-                                              crossAxisAlignment:
-                                                  WrapCrossAlignment.center,
-                                              children: [
-                                                Text(
-                                                  '${p['location']} • ${p['type']}',
-                                                  style:
-                                                      AppTypography.bodySmall(
-                                                        isDark,
-                                                      ).copyWith(
+                                                  ],
+                                                  child: SizedBox(
+                                                    width: 36,
+                                                    height: 36,
+                                                    child: Center(
+                                                      child: Icon(
+                                                        Icons.more_vert_rounded,
+                                                        size: 20,
                                                         color: isDark
                                                             ? AppColors
                                                                   .textLightMuted
                                                             : AppColors
                                                                   .textDarkMuted,
                                                       ),
-                                                ),
-                                                ConstrainedBox(
-                                                  constraints:
-                                                      const BoxConstraints(
-                                                        minWidth: 32,
-                                                        maxWidth: 160,
-                                                      ),
-                                                  child: Container(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 7,
-                                                          vertical: 2.5,
-                                                        ),
-                                                    decoration: BoxDecoration(
-                                                      color: projectAccent
-                                                          .withValues(
-                                                            alpha: isDark
-                                                                ? 0.22
-                                                                : 0.14,
-                                                          ),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            4.0,
-                                                          ),
-                                                      border: Border.all(
-                                                        color: projectAccent
-                                                            .withValues(
-                                                              alpha: isDark
-                                                                  ? 0.45
-                                                                  : 0.35,
-                                                            ),
-                                                        width: 0.8,
-                                                      ),
-                                                    ),
-                                                    child: Row(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
-                                                      children: [
-                                                        Container(
-                                                          width: 6,
-                                                          height: 6,
-                                                          margin:
-                                                              const EdgeInsets.only(
-                                                                right: 4.5,
-                                                              ),
-                                                          decoration:
-                                                              BoxDecoration(
-                                                                color:
-                                                                    projectAccent,
-                                                                shape: BoxShape
-                                                                    .circle,
-                                                              ),
-                                                        ),
-                                                        Flexible(
-                                                          child: Text(
-                                                            swatchName,
-                                                            maxLines: 1,
-                                                            overflow:
-                                                                TextOverflow
-                                                                    .ellipsis,
-                                                            style: TextStyle(
-                                                              fontSize: 10.5,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w700,
-                                                              color:
-                                                                  projectAccent,
-                                                              letterSpacing:
-                                                                  0.2,
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ],
                                                     ),
                                                   ),
-                                                ),
-                                                InstantPressFeedback(
-                                                  child: InkWell(
-                                                    borderRadius:
-                                                        BorderRadius.circular(4.0),
-                                                    onTap: () {
-                                                      HapticFeedback
-                                                          .selectionClick();
-                                                      ProjectTimelineSheetDialog
-                                                          .show(
-                                                        context,
-                                                        project: p,
-                                                        projectAccent:
-                                                            projectAccent,
-                                                        onSheetUpdated:
-                                                            (updated) async {
-                                                          final allProjects =
-                                                              StorageService
-                                                                  .getProjects();
-                                                          final pIdx =
-                                                              allProjects
-                                                                  .indexWhere(
-                                                            (proj) =>
-                                                                proj['id'] ==
-                                                                    p['id'] ||
-                                                                proj['name'] ==
-                                                                    p['name'],
-                                                          );
-                                                          if (pIdx != -1) {
-                                                            allProjects[pIdx][
-                                                                    'timelineSpreadsheet'] =
-                                                                p['timelineSpreadsheet'];
-                                                            await StorageService
-                                                                .saveProjects(
-                                                                    allProjects);
-                                                          }
-                                                          if (mounted) {
-                                                            setState(() {});
-                                                          }
-                                                        },
-                                                        onSheetRemoved: () async {
-                                                          p['timelineSpreadsheet'] =
-                                                              {'removed': true};
-                                                          final allProjects =
-                                                              StorageService
-                                                                  .getProjects();
-                                                          final pIdx =
-                                                              allProjects
-                                                                  .indexWhere(
-                                                            (proj) =>
-                                                                proj['id'] ==
-                                                                    p['id'] ||
-                                                                proj['name'] ==
-                                                                    p['name'],
-                                                          );
-                                                          if (pIdx != -1) {
-                                                            allProjects[pIdx][
-                                                                    'timelineSpreadsheet'] =
-                                                                {'removed': true};
-                                                            await StorageService
-                                                                .saveProjects(
-                                                                    allProjects);
-                                                          }
-                                                          if (mounted) {
-                                                            setState(() {});
-                                                          }
-                                                        },
-                                                      );
-                                                    },
-                                                    child: Container(
-                                                      padding: const EdgeInsets
-                                                          .symmetric(
-                                                        horizontal: 7,
-                                                        vertical: 2.5,
-                                                      ),
-                                                      decoration: BoxDecoration(
-                                                        color: const Color(
-                                                                0xFF107C41)
-                                                            .withValues(
-                                                          alpha: isDark
-                                                              ? 0.22
-                                                              : 0.12,
-                                                        ),
-                                                        borderRadius:
-                                                            BorderRadius
-                                                                .circular(4.0),
-                                                        border: Border.all(
-                                                          color: const Color(
-                                                                  0xFF107C41)
-                                                              .withValues(
-                                                            alpha: 0.5,
-                                                          ),
-                                                          width: 0.8,
-                                                        ),
-                                                      ),
-                                                      child: Row(
-                                                        mainAxisSize:
-                                                            MainAxisSize.min,
-                                                        children: [
-                                                          const Icon(
-                                                            Icons
-                                                                .table_chart_rounded,
-                                                            size: 11,
-                                                            color: Color(
-                                                                0xFF107C41),
-                                                          ),
-                                                          const SizedBox(width: 4),
-                                                          Flexible(
-                                                            child: Text(
-                                                              'Excel Timeline Schedule',
-                                                              maxLines: 1,
-                                                              overflow:
-                                                                  TextOverflow
-                                                                      .ellipsis,
-                                                              style: const TextStyle(
-                                                                fontSize: 10.5,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w700,
-                                                                color: Color(
-                                                                    0xFF107C41),
-                                                              ),
-                                                            ),
-                                                          ),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      _buildProjectStatusDropdown(
-                                        rawIndex: rawIndex,
-                                        currentStatus: currentStatus,
-                                        statusColor: statusColor,
-                                        isDark: isDark,
-                                        canChangeStatus:
-                                            canEditProject || canModifyStages,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      IconButton(
-                                        key: ValueKey('expand_arrow_$rawIndex'),
-                                        tooltip: isExpanded
-                                            ? 'Collapse Project'
-                                            : 'Expand Project',
-                                        padding: EdgeInsets.zero,
-                                        constraints: const BoxConstraints(
-                                          minWidth: 28,
-                                          minHeight: 28,
-                                        ),
-                                        visualDensity: VisualDensity.compact,
-                                        icon: Icon(
-                                          isExpanded
-                                              ? Icons.keyboard_arrow_up_rounded
-                                              : Icons
-                                                    .keyboard_arrow_down_rounded,
-                                          color: isDark
-                                              ? AppColors.textLightSecondary
-                                              : AppColors.textDarkSecondary,
-                                          size: 22,
-                                        ),
-                                        onPressed: () {
-                                          HapticFeedback.selectionClick();
-                                          setState(() {
-                                            if (isExpanded) {
-                                              _expandedProjects.remove(
-                                                projectKey,
-                                              );
-                                            } else {
-                                              _expandedProjects.add(projectKey);
-                                            }
-                                          });
-                                        },
-                                      ),
-                                    ],
-                                  ),
-                                  if (!isExpanded) ...[
-                                    const SizedBox(height: 12),
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Row(
-                                            children: [
-                                              Icon(
-                                                Icons.calendar_today_outlined,
-                                                size: 13,
-                                                color: isDark
-                                                    ? AppColors.textLightMuted
-                                                    : AppColors.textDarkMuted,
-                                              ),
-                                              const SizedBox(width: 5),
-                                              Flexible(
-                                                child: Text(
-                                                  'Handover: ${p['handover']}',
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: isDark
-                                                        ? AppColors
-                                                              .textLightMuted
-                                                        : AppColors
-                                                              .textDarkMuted,
-                                                  ),
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
                                                 ),
                                               ),
                                             ],
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          '$progressPercent% Complete',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                            color: projectAccent,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 8),
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(2.0),
-                                      child: TweenAnimationBuilder<double>(
-                                        duration: const Duration(
-                                          milliseconds: 220,
-                                        ),
-                                        curve: Curves.easeOutCubic,
-                                        tween: Tween<double>(
-                                          end: progress.clamp(0.0, 1.0),
-                                        ),
-                                        builder: (context, val, _) {
-                                          return LinearProgressIndicator(
-                                            value: val,
-                                            minHeight: 3.5,
-                                            backgroundColor: isDark
-                                                ? AppColors.darkBorder
-                                                : AppColors.lightBorder,
-                                            valueColor:
-                                                AlwaysStoppedAnimation<Color>(
-                                                  projectAccent,
-                                                ),
-                                          );
-                                        },
-                                      ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    InkWell(
-                                      borderRadius: BorderRadius.circular(4.0),
-                                      onTap: () {
-                                        HapticFeedback.selectionClick();
-                                        setState(() {
-                                          _expandedProjects.add(projectKey);
-                                        });
-                                      },
-                                      child: Container(
-                                        width: double.infinity,
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 6,
-                                          horizontal: 8,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: (isDark
-                                                  ? Colors.white
-                                                  : Colors.black)
-                                              .withValues(alpha: 0.03),
-                                          borderRadius:
-                                              BorderRadius.circular(4.0),
-                                          border: Border.all(
-                                            color: (isDark
-                                                    ? AppColors.darkBorder
-                                                    : AppColors.lightBorder)
-                                                .withValues(alpha: 0.4),
-                                            width: 0.6,
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
-                                            Flexible(
-                                              child: Text(
-                                                'Tap to view Progress, Photos & Files',
-                                                style: TextStyle(
-                                                  fontSize: 12.0,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: isDark
-                                                      ? AppColors.textLightSecondary
-                                                      : AppColors.textDarkSecondary,
-                                                ),
-                                                overflow: TextOverflow.ellipsis,
-                                                maxLines: 1,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Icon(
-                                              Icons.arrow_drop_down_rounded,
-                                              size: 18,
-                                              color: projectAccent,
-                                            ),
                                           ],
                                         ),
-                                      ),
-                                    ),
-                                  ],
-                                  if (isExpanded) ...[
-                                    const SizedBox(height: 12),
-                                    // Role-filtered Project Sub-Tabs
-                                    Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.all(4),
-                                      decoration: BoxDecoration(
-                                        color: isDark
-                                            ? AppColors.darkCardElevated
-                                            : AppColors.lightBackground,
-                                        borderRadius: BorderRadius.circular(
-                                          8.0,
+                                        const SizedBox(height: 10),
+                                        _buildProjectStatusDropdown(
+                                          rawIndex: rawIndex,
+                                          currentStatus: currentStatus,
+                                          statusColor: statusColor,
+                                          isDark: isDark,
+                                          canChangeStatus:
+                                              canEditProject || canModifyStages,
                                         ),
-                                        border: Border.all(
-                                          color: (isDark
-                                                  ? AppColors.darkBorder
-                                                  : AppColors.lightBorder)
-                                              .withValues(alpha: 0.7),
-                                          width: 0.8,
-                                        ),
-                                      ),
-                                      child: SingleChildScrollView(
-                                        scrollDirection: Axis.horizontal,
-                                        child: Row(
-                                          children: visibleTabs.map((tabKey) {
-                                            final bool isSelected =
-                                                tabKey == activeTab;
-                                            final String badge =
-                                                tabKey == 'photos'
-                                                    ? (tabPhotoCount > 0
-                                                        ? ' ($tabPhotoCount)'
-                                                        : '')
-                                                    : (tabKey == 'files' &&
-                                                            tabFileCount > 0
-                                                        ? ' ($tabFileCount)'
-                                                        : '');
-                                            return Padding(
-                                              padding: const EdgeInsets.only(
-                                                right: 4,
-                                              ),
-                                              child: Material(
-                                                color: Colors.transparent,
-                                                child: InkWell(
-                                                  borderRadius:
-                                                      BorderRadius.circular(
-                                                        6.0,
-                                                      ),
-                                                  onTap: () {
-                                                    HapticFeedback.selectionClick();
-                                                    setState(() {
-                                                      _selectedProjectTabs[
-                                                              projectKey] =
-                                                          tabKey;
-                                                    });
-                                                  },
-                                                  child: AnimatedContainer(
-                                                    duration: const Duration(
-                                                      milliseconds: 140,
-                                                    ),
-                                                    curve: Curves.easeOut,
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 12,
-                                                          vertical: 8,
-                                                        ),
-                                                    decoration: BoxDecoration(
-                                                      color: isSelected
-                                                          ? AppColors.brandPeach
-                                                          : Colors.transparent,
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            6.0,
-                                                          ),
-                                                    ),
-                                                    child: Row(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
-                                                      children: [
-                                                        Icon(
-                                                          _projectTabIcon(
-                                                            tabKey,
-                                                          ),
-                                                          size: 15,
-                                                          color: isSelected
-                                                              ? Colors.black
-                                                              : (isDark
-                                                                    ? AppColors
-                                                                          .textLightSecondary
-                                                                    : AppColors
-                                                                          .textDarkSecondary),
-                                                        ),
-                                                        const SizedBox(width: 6),
-                                                        Text(
-                                                          '${_projectTabLabel(tabKey)}$badge',
-                                                          style: TextStyle(
-                                                            fontSize: 12,
-                                                            fontWeight: isSelected
-                                                                ? FontWeight
-                                                                      .w800
-                                                                : FontWeight
-                                                                      .w600,
-                                                            color: isSelected
-                                                                ? Colors.black
-                                                                : (isDark
-                                                                      ? AppColors
-                                                                            .textLightPrimary
-                                                                      : AppColors
-                                                                            .textDarkPrimary),
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            );
-                                          }).toList(),
-                                        ),
-                                      ),
-                                    ),
-                                    AnimatedSwitcher(
-                                      duration: const Duration(
-                                        milliseconds: 160,
-                                      ),
-                                      switchInCurve: Curves.easeOutCubic,
-                                      switchOutCurve: Curves.easeInCubic,
-                                      layoutBuilder:
-                                          (currentChild, previousChildren) =>
-                                              Stack(
-                                                alignment: Alignment.topCenter,
-                                                children: [
-                                                  ...previousChildren,
-                                                  ?currentChild,
-                                                ],
-                                              ),
-                                      child: Column(
-                                        key: ValueKey(
-                                          '${projectKey}_$activeTab',
-                                        ),
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                    if (activeTab == 'progress' &&
-                                        canModifyStatus) ...[
-                                      const SizedBox(height: 10),
-                                      Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: InstantPressFeedback(
-                                          child: OutlinedButton.icon(
-                                            onPressed: () {
-                                              setState(() {
-                                                p.remove('manualStatus');
-                                                p['isDelayed'] = !isDelayed;
-                                                StorageService
-                                                    .syncProjectProgressAndStatus(
-                                                  p,
-                                                );
-                                              });
-                                              _persistAndNotifyProject(
-                                                rawIndex,
-                                              );
-                                            },
-                                            icon: Icon(
-                                              isDelayed
-                                                  ? Icons.warning_amber_rounded
-                                                  : Icons.schedule_rounded,
-                                              size: 14,
-                                              color: isDelayed
-                                                  ? AppColors.error
-                                                  : (isDark
-                                                        ? AppColors
-                                                              .textLightMuted
-                                                        : AppColors
-                                                              .textDarkMuted),
-                                            ),
-                                            label: Text(
-                                              isDelayed
-                                                  ? AppStrings.revertToOnTrack
-                                                  : AppStrings.markAsDelayed,
-                                              style: TextStyle(
-                                                fontSize: AppSizes
-                                                    .compactButtonFontSize,
-                                                fontWeight: FontWeight.w700,
-                                                color: isDelayed
-                                                    ? AppColors.error
-                                                    : (isDark
-                                                          ? AppColors
-                                                                .textLightPrimary
-                                                          : AppColors
-                                                                .textDarkPrimary),
-                                              ),
-                                            ),
-                                            style: AppSizes.compactOutlinedStyle(
-                                              foregroundColor: isDelayed
-                                                  ? AppColors.error
-                                                  : (isDark
-                                                        ? AppColors
-                                                              .textLightPrimary
-                                                        : AppColors
-                                                              .textDarkPrimary),
-                                              borderColor: isDelayed
-                                                  ? AppColors.error
-                                                        .withValues(
-                                                          alpha: 0.8,
-                                                        )
-                                                  : (isDark
-                                                        ? AppColors.darkBorder
-                                                        : AppColors
-                                                              .lightBorder),
-                                              backgroundColor: isDelayed
-                                                  ? AppColors.error.withValues(
-                                                      alpha: 0.12,
-                                                    )
-                                                  : Colors.transparent,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                    const SizedBox(height: 14),
-
-                                    if (activeTab == 'billing') ...[
-                                      // Financial & Team Leads Strip
-                                      Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 12,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: isDark
-                                            ? AppColors.darkCardElevated
-                                            : AppColors.lightBackground,
-                                        borderRadius: BorderRadius.circular(
-                                          4.0,
-                                        ),
-                                        border: Border.all(
-                                          color:
-                                              (isDark
-                                                      ? AppColors.darkBorder
-                                                      : AppColors.lightBorder)
-                                                  .withValues(alpha: 0.6),
-                                          width: 0.8,
-                                        ),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  AppStrings
-                                                      .financialCommitment,
-                                                  style: TextStyle(
-                                                    fontSize: 9.5,
-                                                    letterSpacing: 0.8,
-                                                    fontWeight: FontWeight.w700,
+                                        SizedBox(height: isExpanded ? 12 : 14),
+                                        Wrap(
+                                          spacing: 10,
+                                          runSpacing: 8,
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
+                                          children: [
+                                            Text(
+                                              '${p['location']} • ${p['type']}',
+                                              style:
+                                                  AppTypography.bodySmall(
+                                                    isDark,
+                                                  ).copyWith(
                                                     color: isDark
                                                         ? AppColors
                                                               .textLightMuted
                                                         : AppColors
                                                               .textDarkMuted,
                                                   ),
-                                                ),
-                                                const SizedBox(height: 3),
-                                                Text(
-                                                  '${p['spent']} / ${p['budget']}',
-                                                  style: TextStyle(
-                                                    fontSize: 13,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: isDark
-                                                        ? AppColors
-                                                              .textLightPrimary
-                                                        : AppColors
-                                                              .textDarkPrimary,
-                                                  ),
-                                                ),
-                                              ],
                                             ),
-                                          ),
-                                          Container(
-                                            height: 28,
-                                            width: 0.8,
-                                            color: isDark
-                                                ? AppColors.darkBorder
-                                                : AppColors.lightBorder,
-                                          ),
-                                          const SizedBox(width: 14),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  'PROJECT LEAD & SITE',
-                                                  style: TextStyle(
-                                                    fontSize: 9.5,
-                                                    letterSpacing: 0.8,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: isDark
-                                                        ? AppColors
-                                                              .textLightMuted
-                                                        : AppColors
-                                                              .textDarkMuted,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 3),
-                                                Text(
-                                                  '${p['pm']} • ${p['supervisor']}',
-                                                  style:
-                                                      AppTypography.bodySmall(
-                                                        isDark,
-                                                      ).copyWith(
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                      ),
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    // Project Billing & Invoices (QR Payment Mapped)
-                                    Builder(
-                                      builder: (context) {
-                                        final projId =
-                                            p['id']?.toString() ?? '';
-                                        final allInvoices =
-                                            StorageService.getInvoices();
-                                        final mappedInvoices =
-                                            allInvoices.where((inv) {
-                                          if (projId.isNotEmpty &&
-                                              inv['projectId'] == projId) {
-                                            return true;
-                                          }
-                                          if (inv['project'] != null &&
-                                              inv['project']
-                                                      .toString()
-                                                      .toLowerCase() ==
-                                                  projectName.toLowerCase()) {
-                                            return true;
-                                          }
-                                          return false;
-                                        }).toList();
-
-                                        if (mappedInvoices.isEmpty) {
-                                          final canManageBilling =
-                                              AppPermissions.canManageAccounts(
-                                            currentRole,
-                                            user: currentUser,
-                                          );
-                                          return Padding(
-                                            padding: const EdgeInsets.only(
-                                              top: 12,
-                                              bottom: 8,
-                                            ),
-                                            child: Container(
-                                              width: double.infinity,
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 14,
-                                                vertical: 16,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: isDark
-                                                    ? AppColors.darkCardElevated
-                                                    : AppColors.lightBackground,
-                                                borderRadius:
-                                                    BorderRadius.circular(6.0),
-                                                border: Border.all(
-                                                  color: (isDark
-                                                          ? AppColors.darkBorder
-                                                          : AppColors
-                                                              .lightBorder)
-                                                      .withValues(alpha: 0.6),
-                                                  width: 0.8,
-                                                ),
-                                              ),
-                                              child: Column(
-                                                children: [
-                                                  Icon(
-                                                    Icons.receipt_long_outlined,
-                                                    size: 24,
-                                                    color: isDark
-                                                        ? AppColors
-                                                            .textLightMuted
-                                                        : AppColors
-                                                            .textDarkMuted,
-                                                  ),
-                                                  const SizedBox(height: 8),
-                                                  Text(
-                                                    AppStrings.tr(
-                                                      'No bills or invoices linked yet.',
-                                                    ),
-                                                    textAlign: TextAlign.center,
-                                                    style: TextStyle(
-                                                      fontSize: 12.5,
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                      color: isDark
-                                                          ? AppColors
-                                                              .textLightSecondary
-                                                          : AppColors
-                                                              .textDarkSecondary,
-                                                    ),
-                                                  ),
-                                                  if (canManageBilling) ...[
-                                                    const SizedBox(height: 12),
-                                                    FilledButton.icon(
-                                                      onPressed: () =>
-                                                          MobileActionSheets
-                                                              .showCreateInvoiceSheet(
-                                                        context,
-                                                      ),
-                                                      style: AppSizes
-                                                          .compactElevatedStyle(
-                                                        backgroundColor:
-                                                            AppColors
-                                                                .brandPeach,
-                                                        foregroundColor:
-                                                            Colors.black,
-                                                      ),
-                                                      icon: const Icon(
-                                                        Icons.add_rounded,
-                                                        size: 18,
-                                                      ),
-                                                      label: Text(
-                                                        AppStrings.tr(
-                                                          'New Invoice',
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ],
-                                              ),
-                                            ),
-                                          );
-                                        }
-
-                                        final latestInv =
-                                            mappedInvoices.first;
-                                        final invStatus =
-                                            latestInv['status'] as String? ??
-                                                'Pending';
-                                        final isSettled =
-                                            invStatus.toLowerCase() ==
-                                                    'settled' ||
-                                                invStatus.toLowerCase() ==
-                                                    'paid';
-                                        final statusColor = isSettled
-                                            ? AppColors.success
-                                            : AppColors.warning;
-                                        final invAmount =
-                                            latestInv['amount'] as String? ??
-                                                '';
-                                        final invTitle =
-                                            latestInv['title'] as String? ??
-                                                'Milestone Billing';
-
-                                        return Padding(
-                                          padding: const EdgeInsets.only(
-                                            bottom: 12,
-                                          ),
-                                          child: Container(
-                                            padding:
-                                                const EdgeInsets.symmetric(
-                                              horizontal: 12,
-                                              vertical: 9,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: isDark
-                                                  ? AppColors.darkCardElevated
-                                                  : AppColors.lightBackground,
-                                              borderRadius:
-                                                  BorderRadius.circular(4.0),
-                                              border: Border.all(
-                                                color: (isDark
-                                                        ? AppColors.darkBorder
-                                                        : AppColors
-                                                            .lightBorder)
-                                                    .withValues(alpha: 0.7),
-                                                width: 0.8,
-                                              ),
-                                            ),
-                                            child: Row(
-                                              children: [
-                                                const Icon(
-                                                  Icons.receipt_long_rounded,
-                                                  size: 16,
-                                                  color: AppColors.brandPeach,
-                                                ),
-                                                const SizedBox(width: 8),
-                                                Expanded(
-                                                  child: Column(
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment
-                                                            .start,
-                                                    children: [
-                                                      Text(
-                                                        invTitle,
-                                                        style:
-                                                            const TextStyle(
-                                                          fontSize: 12,
-                                                          fontWeight:
-                                                              FontWeight.w700,
-                                                        ),
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
-                                                      ),
-                                                      const SizedBox(
-                                                        height: 2,
-                                                      ),
-                                                      Text(
-                                                        '$invAmount • Status: $invStatus',
-                                                        style: TextStyle(
-                                                          fontSize: 10.5,
-                                                          fontWeight:
-                                                              FontWeight.w600,
-                                                          color: statusColor,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                    ],
-                                    // Site Photos & Inspection Gallery
-                                    if (activeTab == 'photos')
-                                      Builder(
-                                      builder: (context) {
-                                        final photosRaw =
-                                            (p['photos'] as List?) ?? [];
-                                        final photos = photosRaw
-                                            .map(
-                                              (ph) => Map<String, dynamic>.from(
-                                                ph as Map,
-                                              ),
-                                            )
-                                            .toList();
-
-                                        return Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            SizedBox(
-                                              width: double.infinity,
-                                              child: Wrap(
-                                                alignment:
-                                                    WrapAlignment.spaceBetween,
-                                                crossAxisAlignment:
-                                                    WrapCrossAlignment.center,
-                                                spacing: 8,
-                                                runSpacing: 6,
-                                                children: [
-                                                  Row(
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    children: [
-                                                      const Icon(
-                                                        Icons
-                                                            .photo_camera_rounded,
-                                                        size: 14,
-                                                        color: AppColors
-                                                            .brandPeach,
-                                                      ),
-                                                      const SizedBox(width: 6),
-                                                      Text(
-                                                        'SITE PHOTOS',
-                                                        style: TextStyle(
-                                                          fontSize: 11.5,
-                                                          letterSpacing: 0.8,
-                                                          fontWeight:
-                                                              FontWeight.w700,
-                                                          color: isDark
-                                                              ? AppColors
-                                                                    .textLightMuted
-                                                              : AppColors
-                                                                    .textDarkMuted,
-                                                        ),
-                                                      ),
-                                                      const SizedBox(width: 8),
-                                                      Container(
-                                                        padding:
-                                                            const EdgeInsets.symmetric(
-                                                              horizontal: 6,
-                                                              vertical: 1.5,
-                                                            ),
-                                                        decoration: BoxDecoration(
-                                                          color: AppColors
-                                                              .brandPeach
-                                                              .withValues(
-                                                                alpha: isDark
-                                                                    ? 0.22
-                                                                    : 0.14,
-                                                              ),
-                                                          borderRadius:
-                                                              BorderRadius.circular(
-                                                                4.0,
-                                                              ),
-                                                        ),
-                                                        child: Text(
-                                                          '${photos.length}',
-                                                          style:
-                                                              const TextStyle(
-                                                                fontSize: 10,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w700,
-                                                                color: AppColors
-                                                                    .brandPeach,
-                                                              ),
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                  if (canAddPhotos)
-                                                    InstantPressFeedback(
-                                                      child: FilledButton.icon(
-                                                        onPressed: () =>
-                                                            _takeSitePhoto(
-                                                          rawIndex,
-                                                        ),
-                                                        icon: const Icon(
-                                                          Icons
-                                                              .add_a_photo_outlined,
-                                                          size: 16,
-                                                        ),
-                                                        label: Text(
-                                                          AppStrings.tr(
-                                                            'Take Site Photo',
-                                                          ),
-                                                          style:
-                                                              const TextStyle(
-                                                            fontSize: 12.5,
-                                                            fontWeight:
-                                                                FontWeight.w700,
-                                                          ),
-                                                        ),
-                                                        style: AppSizes
-                                                            .compactElevatedStyle(
-                                                          backgroundColor:
-                                                              AppColors
-                                                                  .brandPeach,
-                                                          foregroundColor:
-                                                              Colors.black,
-                                                          padding:
-                                                              const EdgeInsets
-                                                                  .symmetric(
-                                                            horizontal: 14,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                ],
-                                              ),
-                                            ),
-                                            const SizedBox(height: 8),
-                                            if (photos.isNotEmpty)
-                                              SizedBox(
-                                                height: 76,
-                                                child: ListView.separated(
-                                                  scrollDirection:
-                                                      Axis.horizontal,
-                                                  itemCount: photos.length,
-                                                  separatorBuilder: (
-                                                    context,
-                                                    idx,
-                                                  ) => const SizedBox(width: 8),
-                                                  itemBuilder: (context, photoIdx) {
-                                                    final photo =
-                                                        photos[photoIdx];
-                                                    final title =
-                                                        (photo['title']
-                                                            as String?) ??
-                                                        'Site Photo';
-                                                    final tag =
-                                                        (photo['tag']
-                                                            as String?) ??
-                                                        'Site';
-                                                    final time =
-                                                        (photo['timestamp']
-                                                            as String?) ??
-                                                        '';
-
-                                                    return InstantPressFeedback(
-                                                      child: InkWell(
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              4.0,
-                                                            ),
-                                                        onTap: () {
-                                                          ProjectPhotoViewerDialog.show(
-                                                            context,
-                                                            photo: photo,
-                                                            projectName:
-                                                                projectName,
-                                                            projectAccent:
-                                                                projectAccent,
-                                                            canDelete:
-                                                                canAddPhotos,
-                                                            onDelete: () =>
-                                                                _deleteSitePhoto(
-                                                                  rawIndex,
-                                                                  photoIdx,
-                                                                ),
-                                                          );
-                                                        },
-                                                        child: Container(
-                                                          width: 175,
-                                                          padding:
-                                                              const EdgeInsets.all(
-                                                                8,
-                                                              ),
-                                                          decoration: BoxDecoration(
-                                                            color: isDark
-                                                                ? AppColors
-                                                                      .darkCardElevated
-                                                                : AppColors
-                                                                      .lightBackground,
-                                                            borderRadius:
-                                                                BorderRadius.circular(
-                                                                  4.0,
-                                                                ),
-                                                            border: Border.all(
-                                                              color:
-                                                                  (isDark
-                                                                          ? AppColors.darkBorder
-                                                                          : AppColors.lightBorder)
-                                                                      .withValues(
-                                                                        alpha:
-                                                                            0.8,
-                                                                      ),
-                                                              width: 0.8,
-                                                            ),
-                                                          ),
-                                                          child: Row(
-                                                            children: [
-                                                              Container(
-                                                                width: 36,
-                                                                height: double
-                                                                    .infinity,
-                                                                decoration: BoxDecoration(
-                                                                  color: projectAccent
-                                                                      .withValues(
-                                                                        alpha:
-                                                                            isDark
-                                                                            ? 0.2
-                                                                            : 0.12,
-                                                                      ),
-                                                                  borderRadius:
-                                                                      BorderRadius.circular(
-                                                                        3.0,
-                                                                      ),
-                                                                  border: Border.all(
-                                                                    color: projectAccent
-                                                                        .withValues(
-                                                                          alpha:
-                                                                              0.4,
-                                                                        ),
-                                                                    width: 0.6,
-                                                                  ),
-                                                                ),
-                                                                child:
-                                                                    (photo['imagePath'] !=
-                                                                            null &&
-                                                                        !kIsWeb &&
-                                                                        File(
-                                                                          photo['imagePath']
-                                                                              as String,
-                                                                        ).existsSync())
-                                                                    ? ClipRRect(
-                                                                        borderRadius:
-                                                                            BorderRadius.circular(
-                                                                              3.0,
-                                                                            ),
-                                                                        child: Image.file(
-                                                                          File(
-                                                                            photo['imagePath']
-                                                                                as String,
-                                                                          ),
-                                                                          width:
-                                                                              36,
-                                                                          height:
-                                                                              double.infinity,
-                                                                          fit: BoxFit
-                                                                              .cover,
-                                                                        ),
-                                                                      )
-                                                                    : (((photo['downloadUrl'] ??
-                                                                                photo['imageUrl']) !=
-                                                                            null &&
-                                                                        ((photo['downloadUrl'] ??
-                                                                                photo['imageUrl'])
-                                                                                as String)
-                                                                            .isNotEmpty))
-                                                                    ? ClipRRect(
-                                                                        borderRadius:
-                                                                            BorderRadius.circular(
-                                                                              3.0,
-                                                                            ),
-                                                                        child: CloudNetworkImage(
-                                                                          url: (photo['downloadUrl'] ??
-                                                                                  photo['imageUrl'])
-                                                                              as String,
-                                                                          width:
-                                                                              36,
-                                                                          height:
-                                                                              double.infinity,
-                                                                          fit: BoxFit
-                                                                              .cover,
-                                                                          errorBuilder:
-                                                                              (
-                                                                                _,
-                                                                                _,
-                                                                                _,
-                                                                              ) => Icon(
-                                                                                Icons.camera_alt_rounded,
-                                                                                size: 16,
-                                                                                color: projectAccent,
-                                                                              ),
-                                                                        ),
-                                                                      )
-                                                                    : Icon(
-                                                                        Icons
-                                                                            .camera_alt_rounded,
-                                                                        size:
-                                                                            16,
-                                                                        color:
-                                                                            projectAccent,
-                                                                      ),
-                                                              ),
-                                                              const SizedBox(
-                                                                width: 8,
-                                                              ),
-                                                              Expanded(
-                                                                child: Column(
-                                                                  crossAxisAlignment:
-                                                                      CrossAxisAlignment
-                                                                          .start,
-                                                                  mainAxisAlignment:
-                                                                      MainAxisAlignment
-                                                                          .center,
-                                                                  children: [
-                                                                    Text(
-                                                                      tag.toUpperCase(),
-                                                                      style: TextStyle(
-                                                                        fontSize:
-                                                                            9,
-                                                                        fontWeight:
-                                                                            FontWeight.w700,
-                                                                        color:
-                                                                            projectAccent,
-                                                                        letterSpacing:
-                                                                            0.4,
-                                                                      ),
-                                                                      maxLines:
-                                                                          1,
-                                                                      overflow:
-                                                                          TextOverflow
-                                                                              .ellipsis,
-                                                                    ),
-                                                                    const SizedBox(
-                                                                      height: 2,
-                                                                    ),
-                                                                    Text(
-                                                                      title,
-                                                                      style: TextStyle(
-                                                                        fontSize:
-                                                                            11,
-                                                                        fontWeight:
-                                                                            FontWeight.w600,
-                                                                        color:
-                                                                            isDark
-                                                                            ? AppColors.textLightPrimary
-                                                                            : AppColors.textDarkPrimary,
-                                                                      ),
-                                                                      maxLines:
-                                                                          1,
-                                                                      overflow:
-                                                                          TextOverflow
-                                                                              .ellipsis,
-                                                                    ),
-                                                                    if (time
-                                                                        .isNotEmpty) ...[
-                                                                      const SizedBox(
-                                                                        height:
-                                                                            2,
-                                                                      ),
-                                                                      Text(
-                                                                        time,
-                                                                        style: TextStyle(
-                                                                          fontSize: 9.5,
-                                                                          fontWeight: FontWeight.w600,
-                                                                          color:
-                                                                              isDark
-                                                                              ? AppColors.textLightMuted
-                                                                              : AppColors.textDarkMuted,
-                                                                        ),
-                                                                        maxLines:
-                                                                            1,
-                                                                        overflow:
-                                                                            TextOverflow.ellipsis,
-                                                                      ),
-                                                                    ],
-                                                                  ],
-                                                                ),
-                                                              ),
-                                                            ],
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    );
-                                                  },
-                                                ),
-                                              )
-                                            else
+                                            if (!canEditProject &&
+                                                !canAddPhotos &&
+                                                !canManageDesignAssets)
                                               Container(
-                                                width: double.infinity,
                                                 padding:
                                                     const EdgeInsets.symmetric(
-                                                      horizontal: 12,
-                                                      vertical: 10,
+                                                      horizontal: 7,
+                                                      vertical: 2.5,
                                                     ),
                                                 decoration: BoxDecoration(
-                                                  color: isDark
-                                                      ? AppColors
-                                                            .darkCardElevated
-                                                            .withValues(
-                                                              alpha: 0.5,
-                                                            )
-                                                      : AppColors
-                                                            .lightBackground
-                                                            .withValues(
-                                                              alpha: 0.5,
-                                                            ),
+                                                  color:
+                                                      (isDark
+                                                              ? Colors.white
+                                                              : Colors.black)
+                                                          .withValues(
+                                                            alpha: 0.05,
+                                                          ),
                                                   borderRadius:
                                                       BorderRadius.circular(
                                                         4.0,
                                                       ),
                                                   border: Border.all(
-                                                    color:
-                                                        (isDark
-                                                                ? AppColors
-                                                                      .darkBorder
-                                                                : AppColors
-                                                                      .lightBorder)
-                                                            .withValues(
-                                                              alpha: 0.5,
-                                                            ),
-                                                    width: 0.8,
+                                                    color: isDark
+                                                        ? Colors.white24
+                                                        : Colors.black12,
+                                                    width: 0.6,
                                                   ),
                                                 ),
-                                                child: canAddPhotos
-                                                    ? InkWell(
-                                                        onTap: () =>
-                                                            _takeSitePhoto(
-                                                              rawIndex,
-                                                            ),
-                                                        child: Row(
-                                                          mainAxisAlignment:
-                                                              MainAxisAlignment
-                                                                  .center,
-                                                          children: [
-                                                            const Icon(
-                                                              Icons
-                                                                  .add_a_photo_outlined,
-                                                              size: 14,
-                                                              color: AppColors
-                                                                  .brandPeach,
-                                                            ),
-                                                            const SizedBox(
-                                                              width: 8,
-                                                            ),
-                                                            Flexible(
-                                                              child: Text(
-                                                                AppStrings.tr(
-                                                                  'No photos yet. Tap below to take your first site photo.',
-                                                                ),
-                                                                maxLines: 2,
-                                                                overflow:
-                                                                    TextOverflow
-                                                                        .ellipsis,
-                                                                style: const TextStyle(
-                                                                  fontSize: 12,
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .w600,
-                                                                  color: AppColors
-                                                                      .brandPeach,
-                                                                ),
-                                                              ),
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      )
-                                                    : Row(
-                                                        children: [
-                                                          Icon(
-                                                            Icons
-                                                                .photo_camera_outlined,
-                                                            size: 13,
-                                                            color: isDark
-                                                                ? AppColors
-                                                                      .textLightMuted
-                                                                : AppColors
-                                                                      .textDarkMuted,
-                                                          ),
-                                                          const SizedBox(
-                                                            width: 8,
-                                                          ),
-                                                          Flexible(
-                                                            child: Text(
-                                                              'No site inspection photos recorded yet.',
-                                                              maxLines: 2,
-                                                              overflow:
-                                                                  TextOverflow
-                                                                      .ellipsis,
-                                                              style: TextStyle(
-                                                                fontSize: 11,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w500,
-                                                                fontStyle:
-                                                                    FontStyle
-                                                                        .italic,
-                                                                color: isDark
-                                                                    ? AppColors
-                                                                          .textLightMuted
-                                                                    : AppColors
-                                                                          .textDarkMuted,
-                                                              ),
-                                                            ),
-                                                          ),
-                                                        ],
-                                                      ),
-                                              ),
-                                          ],
-                                        );
-                                      },
-                                    ),
-                                    // Architectural Design Deliverables (CAD, 3D Renders, BOQ, Mood Boards)
-                                    if (activeTab == 'files')
-                                      Builder(
-                                      builder: (context) {
-                                        final assets =
-                                            _mergedDesignAssetsForProject(p);
-
-                                        return Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            SizedBox(
-                                              width: double.infinity,
-                                              child: Wrap(
-                                                alignment:
-                                                    WrapAlignment.spaceBetween,
-                                                crossAxisAlignment:
-                                                    WrapCrossAlignment.center,
-                                                spacing: 8,
-                                                runSpacing: 6,
-                                                children: [
-                                                  Row(
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    children: [
-                                                      Icon(
-                                                        Icons
-                                                            .architecture_rounded,
-                                                        size: 14,
-                                                        color: projectAccent,
-                                                      ),
-                                                      const SizedBox(width: 6),
-                                                      Flexible(
-                                                        child: Column(
-                                                          crossAxisAlignment:
-                                                              CrossAxisAlignment
-                                                                  .start,
-                                                          mainAxisSize:
-                                                              MainAxisSize.min,
-                                                          children: [
-                                                            Text(
-                                                              AppStrings.tr(
-                                                                'Drawings & Renders',
-                                                              ).toUpperCase(),
-                                                              maxLines: 1,
-                                                              overflow:
-                                                                  TextOverflow
-                                                                      .ellipsis,
-                                                              style: TextStyle(
-                                                                fontSize: 11.5,
-                                                                letterSpacing:
-                                                                    0.6,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w700,
-                                                                color: isDark
-                                                                    ? AppColors
-                                                                          .textLightMuted
-                                                                    : AppColors
-                                                                          .textDarkMuted,
-                                                              ),
-                                                            ),
-                                                            Text(
-                                                              AppStrings.tr(
-                                                                'Drawings, 3D views & PDFs',
-                                                              ),
-                                                              maxLines: 1,
-                                                              overflow:
-                                                                  TextOverflow
-                                                                      .ellipsis,
-                                                              style: TextStyle(
-                                                                fontSize: 11,
-                                                                color: isDark
-                                                                    ? AppColors
-                                                                          .textLightSecondary
-                                                                    : AppColors
-                                                                          .textDarkSecondary,
-                                                              ),
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      ),
-                                                      const SizedBox(width: 8),
-                                                      Container(
-                                                        padding:
-                                                            const EdgeInsets.symmetric(
-                                                              horizontal: 6,
-                                                              vertical: 1.5,
-                                                            ),
-                                                        decoration: BoxDecoration(
-                                                          color: projectAccent
-                                                              .withValues(
-                                                                alpha: isDark
-                                                                    ? 0.22
-                                                                    : 0.14,
-                                                              ),
-                                                          borderRadius:
-                                                              BorderRadius.circular(
-                                                                4.0,
-                                                              ),
-                                                        ),
-                                                        child: Text(
-                                                          '${assets.length}',
-                                                          style: TextStyle(
-                                                            fontSize: 10,
-                                                            fontWeight:
-                                                                FontWeight.w700,
-                                                            color:
-                                                                projectAccent,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                  if (canManageDesignAssets)
-                                                    Wrap(
-                                                      spacing: 6,
-                                                      runSpacing: 6,
-                                                      children: [
-                                                        InstantPressFeedback(
-                                                          child: OutlinedButton.icon(
-                                                            onPressed: () =>
-                                                                _openUploadDesignAsset(
-                                                              rawIndex,
-                                                            ),
-                                                            icon: const Icon(
-                                                              Icons
-                                                                  .cloud_upload_outlined,
-                                                              size: 14,
-                                                              color: AppColors
-                                                                  .brandPeach,
-                                                            ),
-                                                            label: Text(
-                                                              AppStrings.tr(
-                                                                'Upload Drawing',
-                                                              ),
-                                                              style: TextStyle(
-                                                                fontSize: AppSizes
-                                                                    .compactButtonFontSize,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w700,
-                                                                color: AppColors
-                                                                    .brandPeach,
-                                                              ),
-                                                            ),
-                                                            style: AppSizes
-                                                                .compactOutlinedStyle(
-                                                              foregroundColor:
-                                                                  AppColors
-                                                                      .brandPeach,
-                                                              borderColor: AppColors
-                                                                  .brandPeach
-                                                                  .withValues(
-                                                                    alpha: 0.7,
-                                                                  ),
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                ],
-                                              ),
-                                            ),
-                                            const SizedBox(height: 8),
-                                            if (assets.isNotEmpty)
-                                              SizedBox(
-                                                height: 82,
-                                                child: ListView.separated(
-                                                  scrollDirection:
-                                                      Axis.horizontal,
-                                                  itemCount: assets.length,
-                                                  separatorBuilder:
-                                                      (context, idx) =>
-                                                          const SizedBox(
-                                                            width: 10,
-                                                          ),
-                                                  itemBuilder: (context, assetIdx) {
-                                                    final asset =
-                                                        assets[assetIdx];
-                                                    final assetTitle =
-                                                        (asset['title']
-                                                            as String?) ??
-                                                        'Design Asset';
-                                                    final assetType =
-                                                        (asset['type']
-                                                            as String?) ??
-                                                        'CAD Drawing';
-                                                    final assetFormat =
-                                                        (asset['format']
-                                                            as String?) ??
-                                                        '.DWG';
-                                                    final assetVersion =
-                                                        (asset['version']
-                                                            as String?) ??
-                                                        'v1.0';
-                                                    final assetStatus =
-                                                        (asset['status']
-                                                            as String?) ??
-                                                        'Under Client Review';
-
-                                                    IconData typeIcon = Icons
-                                                        .architecture_rounded;
-                                                    final lowerType = assetType
-                                                        .toLowerCase();
-                                                    if (lowerType.contains(
-                                                          'render',
-                                                        ) ||
-                                                        lowerType.contains(
-                                                          '3d',
-                                                        ) ||
-                                                        lowerType.contains(
-                                                          'max',
-                                                        )) {
-                                                      typeIcon = Icons
-                                                          .view_in_ar_rounded;
-                                                    } else if (lowerType
-                                                            .contains('boq') ||
-                                                        lowerType.contains(
-                                                          'material',
-                                                        ) ||
-                                                        lowerType.contains(
-                                                          'spec',
-                                                        )) {
-                                                      typeIcon = Icons
-                                                          .table_chart_rounded;
-                                                    } else if (lowerType
-                                                            .contains('mood') ||
-                                                        lowerType.contains(
-                                                          'board',
-                                                        )) {
-                                                      typeIcon =
-                                                          Icons.palette_rounded;
-                                                    }
-
-                                                    Color statusColor =
-                                                        AppColors.brandPeach;
-                                                    if (assetStatus
-                                                        .toLowerCase()
-                                                        .contains('approv')) {
-                                                      statusColor =
-                                                          AppColors.success;
-                                                    } else if (assetStatus
-                                                        .toLowerCase()
-                                                        .contains('revis')) {
-                                                      statusColor =
-                                                          AppColors.error;
-                                                    }
-
-                                                    return InstantPressFeedback(
-                                                      child: InkWell(
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              4.0,
-                                                            ),
-                                                        onTap: () {
-                                                          DesignAssetViewerDialog.show(
-                                                            context,
-                                                            asset: asset,
-                                                            projectName:
-                                                                projectName,
-                                                            projectAccent:
-                                                                projectAccent,
-                                                            canManage:
-                                                                canManageDesignAssets,
-                                                            canDelete:
-                                                                canManageDesignAssets,
-                                                            onDelete: () =>
-                                                                _deleteDesignAsset(
-                                                                  rawIndex,
-                                                                  assetIdx,
-                                                                  asset: asset,
-                                                                ),
-                                                            onStatusChanged:
-                                                                (newSt) =>
-                                                                    _updateDesignAssetStatus(
-                                                                      rawIndex,
-                                                                      assetIdx,
-                                                                      newSt,
-                                                                      asset: asset,
-                                                                    ),
-                                                          );
-                                                        },
-                                                        child: Container(
-                                                          width: 205,
-                                                          padding:
-                                                              const EdgeInsets.all(
-                                                                9,
-                                                              ),
-                                                          decoration: BoxDecoration(
-                                                            color: isDark
-                                                                ? AppColors
-                                                                      .darkCardElevated
-                                                                : AppColors
-                                                                      .lightBackground,
-                                                            borderRadius:
-                                                                BorderRadius.circular(
-                                                                  4.0,
-                                                                ),
-                                                            border: Border.all(
-                                                              color:
-                                                                  (isDark
-                                                                          ? AppColors.darkBorder
-                                                                          : AppColors.lightBorder)
-                                                                      .withValues(
-                                                                        alpha:
-                                                                            0.8,
-                                                                      ),
-                                                              width: 0.8,
-                                                            ),
-                                                          ),
-                                                          child: Row(
-                                                            children: [
-                                                              Container(
-                                                                width: 38,
-                                                                height: double
-                                                                    .infinity,
-                                                                decoration: BoxDecoration(
-                                                                  color: projectAccent
-                                                                      .withValues(
-                                                                        alpha:
-                                                                            isDark
-                                                                            ? 0.2
-                                                                            : 0.12,
-                                                                      ),
-                                                                  borderRadius:
-                                                                      BorderRadius.circular(
-                                                                        3.0,
-                                                                      ),
-                                                                  border: Border.all(
-                                                                    color: projectAccent
-                                                                        .withValues(
-                                                                          alpha:
-                                                                              0.4,
-                                                                        ),
-                                                                    width: 0.6,
-                                                                  ),
-                                                                ),
-                                                                child: Center(
-                                                                  child: Icon(
-                                                                    typeIcon,
-                                                                    size: 18,
-                                                                    color:
-                                                                        projectAccent,
-                                                                  ),
-                                                                ),
-                                                              ),
-                                                              const SizedBox(
-                                                                width: 8,
-                                                              ),
-                                                              Expanded(
-                                                                child: Column(
-                                                                  crossAxisAlignment:
-                                                                      CrossAxisAlignment
-                                                                          .start,
-                                                                  mainAxisAlignment:
-                                                                      MainAxisAlignment
-                                                                          .center,
-                                                                  children: [
-                                                                    Row(
-                                                                      children: [
-                                                                        Flexible(
-                                                                          child: Container(
-                                                                            padding: const EdgeInsets.symmetric(
-                                                                              horizontal: 4,
-                                                                              vertical: 1,
-                                                                            ),
-                                                                            decoration: BoxDecoration(
-                                                                              color: projectAccent.withValues(
-                                                                                alpha: isDark ? 0.25 : 0.15,
-                                                                              ),
-                                                                              borderRadius: BorderRadius.circular(
-                                                                                2,
-                                                                              ),
-                                                                            ),
-                                                                            child: Text(
-                                                                              assetFormat,
-                                                                              maxLines: 1,
-                                                                              overflow: TextOverflow.ellipsis,
-                                                                              style: TextStyle(
-                                                                                fontSize: 8.5,
-                                                                                fontWeight: FontWeight.w800,
-                                                                                color: projectAccent,
-                                                                                letterSpacing: 0.4,
-                                                                              ),
-                                                                            ),
-                                                                          ),
-                                                                        ),
-                                                                        const SizedBox(
-                                                                          width:
-                                                                              4,
-                                                                        ),
-                                                                        Text(
-                                                                          assetVersion,
-                                                                          style: TextStyle(
-                                                                            fontSize:
-                                                                                8.5,
-                                                                            fontWeight:
-                                                                                FontWeight.w600,
-                                                                            color:
-                                                                                isDark
-                                                                                ? AppColors.textLightMuted
-                                                                                : AppColors.textDarkMuted,
-                                                                          ),
-                                                                        ),
-                                                                      ],
-                                                                    ),
-                                                                    const SizedBox(
-                                                                      height: 2,
-                                                                    ),
-                                                                    Text(
-                                                                      assetTitle,
-                                                                      style: TextStyle(
-                                                                        fontSize:
-                                                                            11,
-                                                                        fontWeight:
-                                                                            FontWeight.w600,
-                                                                        color:
-                                                                            isDark
-                                                                            ? AppColors.textLightPrimary
-                                                                            : AppColors.textDarkPrimary,
-                                                                      ),
-                                                                      maxLines:
-                                                                          1,
-                                                                      overflow:
-                                                                          TextOverflow
-                                                                              .ellipsis,
-                                                                    ),
-                                                                    const SizedBox(
-                                                                      height: 2,
-                                                                    ),
-                                                                    Row(
-                                                                      children: [
-                                                                        Container(
-                                                                          width:
-                                                                              5,
-                                                                          height:
-                                                                              5,
-                                                                          decoration: BoxDecoration(
-                                                                            color:
-                                                                                statusColor,
-                                                                            shape:
-                                                                                BoxShape.circle,
-                                                                          ),
-                                                                        ),
-                                                                        const SizedBox(
-                                                                          width:
-                                                                              4,
-                                                                        ),
-                                                                        Expanded(
-                                                                          child: Text(
-                                                                            assetStatus,
-                                                                            style: TextStyle(
-                                                                              fontSize: 9.5,
-                                                                              fontWeight: FontWeight.w600,
-                                                                              color: statusColor,
-                                                                            ),
-                                                                            maxLines:
-                                                                                1,
-                                                                            overflow:
-                                                                                TextOverflow.ellipsis,
-                                                                          ),
-                                                                        ),
-                                                                      ],
-                                                                    ),
-                                                                  ],
-                                                                ),
-                                                              ),
-                                                            ],
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    );
-                                                  },
-                                                ),
-                                              )
-                                            else
-                                              Container(
-                                                width: double.infinity,
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      vertical: 10,
-                                                      horizontal: 12,
-                                                    ),
-                                                decoration: BoxDecoration(
-                                                  color: isDark
-                                                      ? AppColors
-                                                            .darkCardElevated
-                                                      : AppColors
-                                                            .lightBackground,
-                                                  borderRadius:
-                                                      BorderRadius.circular(
-                                                        4.0,
-                                                      ),
-                                                  border: Border.all(
-                                                    color:
-                                                        (isDark
-                                                                ? AppColors
-                                                                      .darkBorder
-                                                                : AppColors
-                                                                      .lightBorder)
-                                                            .withValues(
-                                                              alpha: 0.5,
-                                                            ),
-                                                    width: 0.8,
-                                                  ),
-                                                ),
-                                                child: canManageDesignAssets
-                                                    ? InkWell(
-                                                        onTap: () =>
-                                                            _openUploadDesignAsset(
-                                                              rawIndex,
-                                                            ),
-                                                        child: Row(
-                                                          mainAxisAlignment:
-                                                              MainAxisAlignment
-                                                                  .center,
-                                                          children: [
-                                                            const Icon(
-                                                              Icons
-                                                                  .cloud_upload_outlined,
-                                                              size: 14,
-                                                              color: AppColors
-                                                                  .brandPeach,
-                                                            ),
-                                                            const SizedBox(
-                                                              width: 8,
-                                                            ),
-                                                            Flexible(
-                                                              child: Text(
-                                                                AppStrings.tr(
-                                                                  'No drawings or 3D renders yet. Tap below to upload one.',
-                                                                ),
-                                                                maxLines: 2,
-                                                                overflow:
-                                                                    TextOverflow
-                                                                        .ellipsis,
-                                                                style: const TextStyle(
-                                                                  fontSize: 12,
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .w600,
-                                                                  color: AppColors
-                                                                      .brandPeach,
-                                                                ),
-                                                              ),
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      )
-                                                    : Row(
-                                                        children: [
-                                                          Icon(
-                                                            Icons
-                                                                .architecture_rounded,
-                                                            size: 13,
-                                                            color: isDark
-                                                                ? AppColors
-                                                                      .textLightMuted
-                                                                : AppColors
-                                                                      .textDarkMuted,
-                                                          ),
-                                                          const SizedBox(
-                                                            width: 8,
-                                                          ),
-                                                          Flexible(
-                                                            child: Text(
-                                                              'No CAD drawings or 3D renders attached yet.',
-                                                              maxLines: 2,
-                                                              overflow:
-                                                                  TextOverflow
-                                                                      .ellipsis,
-                                                              style: TextStyle(
-                                                                fontSize: 11,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w500,
-                                                                fontStyle:
-                                                                    FontStyle
-                                                                        .italic,
-                                                                color: isDark
-                                                                    ? AppColors
-                                                                          .textLightMuted
-                                                                    : AppColors
-                                                                          .textDarkMuted,
-                                                              ),
-                                                            ),
-                                                          ),
-                                                        ],
-                                                      ),
-                                              ),
-                                          ],
-                                        );
-                                      },
-                                    ),
-                                    if (activeTab == 'progress') ...[
-                                      // Adaptive Progress Bar & Counter
-                                      Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.center,
-                                      children: [
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Wrap(
-                                                crossAxisAlignment:
-                                                    WrapCrossAlignment.center,
-                                                spacing: 8,
-                                                runSpacing: 2,
-                                                children: [
-                                                  Text(
-                                                    '$progressPercent% ${AppStrings.complete}',
-                                                    style: TextStyle(
-                                                      fontSize: 13,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      color: projectAccent,
-                                                      letterSpacing: 0.5,
-                                                    ),
-                                                  ),
-                                                  Text(
-                                                    '($doneCount of $totalCount Stages Done)',
-                                                    style: TextStyle(
-                                                      fontSize: 11,
-                                                      fontWeight:
-                                                          FontWeight.w600,
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      Icons
+                                                          .lock_outline_rounded,
+                                                      size: 11,
                                                       color: isDark
                                                           ? AppColors
                                                                 .textLightMuted
                                                           : AppColors
                                                                 .textDarkMuted,
                                                     ),
-                                                  ),
-                                                ],
-                                              ),
-                                              const SizedBox(height: 4),
-                                              Text(
-                                                totalCount == 0
-                                                    ? 'Design & Planning phase — 0 stages added'
-                                                    : doneCount == totalCount
-                                                    ? 'All milestone stages completed'
-                                                    : 'Current Stage: $activeStage',
-                                                style:
-                                                    AppTypography.bodySmall(
-                                                      isDark,
-                                                    ).copyWith(
-                                                      color:
-                                                          doneCount ==
-                                                                  totalCount &&
-                                                              totalCount > 0
-                                                          ? AppColors.success
-                                                          : null,
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                    ),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        // Update Progress Button (Toggles stage checklist)
-                                        InstantPressFeedback(
-                                          child: OutlinedButton.icon(
-                                            onPressed: () {
-                                              setState(() {
-                                                _projects[rawIndex]['isChecklistOpen'] =
-                                                    !isChecklistOpen;
-                                              });
-                                            },
-                                            icon: Icon(
-                                              isChecklistOpen
-                                                  ? Icons
-                                                        .keyboard_arrow_up_rounded
-                                                  : Icons.checklist_rtl_rounded,
-                                              size: 16,
-                                              color: isChecklistOpen
-                                                  ? AppColors.brandPeach
-                                                  : (isDark
-                                                        ? AppColors
-                                                              .textLightPrimary
-                                                        : AppColors
-                                                              .textDarkPrimary),
-                                            ),
-                                            label: Text(
-                                              isChecklistOpen
-                                                  ? AppStrings.hideStages
-                                                  : AppStrings.updateProgress,
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w700,
-                                                color: isChecklistOpen
-                                                    ? AppColors.brandPeach
-                                                    : (isDark
-                                                          ? AppColors
-                                                                .textLightPrimary
-                                                          : AppColors
-                                                                .textDarkPrimary),
-                                              ),
-                                            ),
-                                            style: OutlinedButton.styleFrom(
-                                              side: BorderSide(
-                                                color: isChecklistOpen
-                                                    ? AppColors.brandPeach
-                                                    : (isDark
-                                                          ? AppColors.darkBorder
-                                                          : AppColors
-                                                                .lightBorder),
-                                                width: 0.8,
-                                              ),
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 12,
-                                                    vertical: 8,
-                                                  ),
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius:
-                                                    BorderRadius.circular(4.0),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 10),
-
-                                    // Adaptive Linear Progress Indicator
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(4.0),
-                                      child: TweenAnimationBuilder<double>(
-                                        duration: const Duration(
-                                          milliseconds: 220,
-                                        ),
-                                        curve: Curves.easeOutCubic,
-                                        tween: Tween<double>(
-                                          begin: 0.0,
-                                          end: progress,
-                                        ),
-                                        builder: (context, val, _) {
-                                          return LinearProgressIndicator(
-                                            value: val,
-                                            minHeight: 6,
-                                            backgroundColor: isDark
-                                                ? AppColors.darkBorder
-                                                : AppColors.lightBorder,
-                                            valueColor:
-                                                AlwaysStoppedAnimation<Color>(
-                                                  projectAccent,
-                                                ),
-                                          );
-                                        },
-                                      ),
-                                    ),
-
-                                    // Expandable Stage Checklist with 3-Line Reorder Handles
-                                    if (isChecklistOpen) ...[
-                                      const SizedBox(height: 18),
-                                      Container(
-                                        padding: const EdgeInsets.all(16),
-                                        decoration: BoxDecoration(
-                                          color: isDark
-                                              ? AppColors.darkCardElevated
-                                              : AppColors.lightBackground,
-                                          borderRadius: BorderRadius.circular(
-                                            4.0,
-                                          ),
-                                          border: Border.all(
-                                            color:
-                                                (isDark
-                                                        ? AppColors.darkBorder
-                                                        : AppColors.lightBorder)
-                                                    .withValues(alpha: 0.8),
-                                            width: 0.8,
-                                          ),
-                                        ),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Wrap(
-                                              alignment:
-                                                  WrapAlignment.spaceBetween,
-                                              crossAxisAlignment:
-                                                  WrapCrossAlignment.center,
-                                              spacing: 8,
-                                              runSpacing: 4,
-                                              children: [
-                                                Text(
-                                                  'PROJECT EXECUTION STAGES',
-                                                  style: TextStyle(
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w700,
-                                                    letterSpacing: 1.0,
-                                                    color: AppColors.brandPeach,
-                                                  ),
-                                                ),
-                                                if (stages.isNotEmpty)
-                                                  Row(
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    children: [
-                                                      Icon(
-                                                        Icons.reorder_rounded,
-                                                        size: 13,
+                                                    const SizedBox(width: 4),
+                                                    Text(
+                                                      'Read-Only',
+                                                      style: TextStyle(
+                                                        fontSize: 10,
+                                                        fontWeight:
+                                                            FontWeight.w600,
                                                         color: isDark
                                                             ? AppColors
                                                                   .textLightMuted
                                                             : AppColors
                                                                   .textDarkMuted,
                                                       ),
-                                                      const SizedBox(width: 4),
-                                                      Text(
-                                                        'Drag 3-lines to reorder',
-                                                        style: TextStyle(
-                                                          fontSize: 10,
-                                                          fontWeight:
-                                                              FontWeight.w600,
-                                                          color: isDark
-                                                              ? AppColors
-                                                                    .textLightMuted
-                                                              : AppColors
-                                                                    .textDarkMuted,
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            InstantPressFeedback(
+                                              child: InkWell(
+                                                borderRadius:
+                                                    BorderRadius.circular(4.0),
+                                                onTap: () {
+                                                  HapticFeedback.selectionClick();
+                                                  ProjectTimelineSheetDialog.show(
+                                                    context,
+                                                    project: p,
+                                                    projectAccent:
+                                                        projectAccent,
+                                                    onSheetUpdated: (updated) async {
+                                                      final allProjects =
+                                                          StorageService.getProjects();
+                                                      final pIdx = allProjects
+                                                          .indexWhere(
+                                                            (proj) =>
+                                                                proj['id'] ==
+                                                                    p['id'] ||
+                                                                proj['name'] ==
+                                                                    p['name'],
+                                                          );
+                                                      if (pIdx != -1) {
+                                                        allProjects[pIdx]['timelineSpreadsheet'] =
+                                                            p['timelineSpreadsheet'];
+                                                        await StorageService.saveProjects(
+                                                          allProjects,
+                                                        );
+                                                      }
+                                                      if (mounted) {
+                                                        setState(() {});
+                                                      }
+                                                    },
+                                                    onSheetRemoved: () async {
+                                                      p['timelineSpreadsheet'] =
+                                                          {'removed': true};
+                                                      final allProjects =
+                                                          StorageService.getProjects();
+                                                      final pIdx = allProjects
+                                                          .indexWhere(
+                                                            (proj) =>
+                                                                proj['id'] ==
+                                                                    p['id'] ||
+                                                                proj['name'] ==
+                                                                    p['name'],
+                                                          );
+                                                      if (pIdx != -1) {
+                                                        allProjects[pIdx]['timelineSpreadsheet'] =
+                                                            {'removed': true};
+                                                        await StorageService.saveProjects(
+                                                          allProjects,
+                                                        );
+                                                      }
+                                                      if (mounted) {
+                                                        setState(() {});
+                                                      }
+                                                    },
+                                                  );
+                                                },
+                                                child: Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 10,
+                                                        vertical: 5,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color:
+                                                        const Color(0xFF107C41)
+                                                            .withValues(
+                                                              alpha: isDark
+                                                                  ? 0.22
+                                                                  : 0.12,
+                                                            ),
+                                                    borderRadius:
+                                                        AppSizes.borderRadiusMd,
+                                                    border: Border.all(
+                                                      color: const Color(
+                                                        0xFF107C41,
+                                                      ).withValues(alpha: 0.5),
+                                                      width: 0.8,
+                                                    ),
+                                                  ),
+                                                  child: const Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      Icon(
+                                                        Icons
+                                                            .table_chart_rounded,
+                                                        size: 14,
+                                                        color: Color(
+                                                          0xFF107C41,
+                                                        ),
+                                                      ),
+                                                      SizedBox(width: 6),
+                                                      Flexible(
+                                                        child: Text(
+                                                          'Excel Timeline Schedule',
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: TextStyle(
+                                                            fontSize: 11.5,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            color: Color(
+                                                              0xFF107C41,
+                                                            ),
+                                                          ),
                                                         ),
                                                       ),
                                                     ],
                                                   ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 12),
-
-                                            // Reorderable List of Stages or Empty State
-                                            if (stages.isEmpty)
-                                              Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      vertical: 12,
-                                                    ),
-                                                child: Center(
-                                                  child: Text(
-                                                    'No execution stages listed yet.\nAdd custom stages below to begin tracking execution progress.',
-                                                    textAlign: TextAlign.center,
-                                                    style:
-                                                        AppTypography.bodySmall(
-                                                          isDark,
-                                                        ).copyWith(
-                                                          color: isDark
-                                                              ? AppColors
-                                                                    .textLightMuted
-                                                              : AppColors
-                                                                    .textDarkMuted,
-                                                          height: 1.4,
-                                                        ),
-                                                  ),
                                                 ),
-                                              )
-                                            else
-                                              SnappyReorderableStagesList(
-                                                stages: stages,
-                                                color: projectAccent,
-                                                isDark: isDark,
-                                                isReadOnly: !canModifyStages,
-                                                onToggleStage: (stageIdx) =>
-                                                    _toggleStage(
-                                                      rawIndex,
-                                                      stageIdx,
-                                                    ),
-                                                onRemoveStage: (stageIdx) =>
-                                                    _removeStage(
-                                                      rawIndex,
-                                                      stageIdx,
-                                                    ),
-                                                onReorderStage:
-                                                    (oldIdx, newIdx) =>
-                                                        _reorderStage(
-                                                          rawIndex,
-                                                          oldIdx,
-                                                          newIdx,
-                                                        ),
                                               ),
-                                            const SizedBox(height: 14),
-
-                                            if (canModifyStages)
-                                              // Inline "+ Add Stage" Input Field
-                                              Row(
-                                                children: [
-                                                  Expanded(
-                                                    child: TextField(
-                                                      controller:
-                                                          _getController(
-                                                            rawIndex,
-                                                          ),
-                                                      keyboardType:
-                                                          TextInputType.text,
-                                                      textCapitalization:
-                                                          TextCapitalization
-                                                              .sentences,
-                                                      style: const TextStyle(
-                                                        fontSize: 12.5,
-                                                      ),
-                                                      decoration: InputDecoration(
-                                                        hintText: '+ Add custom milestone stage...',
-                                                        hintStyle: TextStyle(
-                                                          fontSize: 12,
-                                                          color: isDark
-                                                              ? AppColors
-                                                                    .textLightMuted
-                                                              : AppColors
-                                                                    .textDarkMuted,
-                                                        ),
-                                                        isDense: true,
-                                                        contentPadding:
-                                                            const EdgeInsets.symmetric(
-                                                              horizontal: 12,
-                                                              vertical: 13,
-                                                            ),
-                                                        border: OutlineInputBorder(
-                                                          borderRadius:
-                                                              BorderRadius.circular(
-                                                                4.0,
-                                                              ),
-                                                          borderSide: BorderSide(
-                                                            color: isDark
-                                                                ? AppColors
-                                                                      .darkBorder
-                                                                : AppColors
-                                                                      .lightBorder,
-                                                            width: 0.8,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                      onSubmitted: (_) =>
-                                                          _addNewStage(
-                                                            rawIndex,
-                                                          ),
-                                                    ),
-                                                  ),
-                                                  const SizedBox(width: 8),
-                                                  InstantPressFeedback(
-                                                    child: ElevatedButton(
-                                                      style: ElevatedButton.styleFrom(
-                                                        backgroundColor:
-                                                            projectAccent,
-                                                        foregroundColor:
-                                                            Colors.black,
-                                                        padding:
-                                                            const EdgeInsets.symmetric(
-                                                              horizontal: 14,
-                                                              vertical: 13,
-                                                            ),
-                                                        shape: RoundedRectangleBorder(
-                                                          borderRadius:
-                                                              BorderRadius.circular(
-                                                                4.0,
-                                                              ),
-                                                        ),
-                                                      ),
-                                                      onPressed: () =>
-                                                          _addNewStage(
-                                                            rawIndex,
-                                                          ),
-                                                      child: Text(
-                                                        AppStrings.addStage,
-                                                        style: const TextStyle(
-                                                          fontSize: 12,
-                                                          fontWeight:
-                                                              FontWeight.w700,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            if (!canModifyStages)
-                                              Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      vertical: 4,
-                                                    ),
+                                            ),
+                                          ],
+                                        ),
+                                        if (!isExpanded) ...[
+                                          const SizedBox(height: 18),
+                                          Row(
+                                            children: [
+                                              Expanded(
                                                 child: Row(
                                                   children: [
                                                     Icon(
-                                                      Icons.lock_clock_outlined,
-                                                      size: 13,
+                                                      Icons
+                                                          .calendar_today_outlined,
+                                                      size: 14,
                                                       color: isDark
                                                           ? AppColors
                                                                 .textLightMuted
@@ -4325,139 +2024,2452 @@ class _ProjectsViewState extends State<ProjectsView> {
                                                                 .textDarkMuted,
                                                     ),
                                                     const SizedBox(width: 6),
-                                                    Expanded(
+                                                    Flexible(
                                                       child: Text(
-                                                        'Milestone stages managed by Site Supervisors, Designers & PMs.',
+                                                        'Handover: ${p['handover']}',
                                                         style: TextStyle(
-                                                          fontSize: 11,
-                                                          fontStyle:
-                                                              FontStyle.italic,
+                                                          fontSize: 12.5,
+                                                          fontWeight:
+                                                              FontWeight.w600,
                                                           color: isDark
                                                               ? AppColors
                                                                     .textLightMuted
                                                               : AppColors
                                                                     .textDarkMuted,
                                                         ),
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
                                                       ),
                                                     ),
                                                   ],
                                                 ),
                                               ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-
-                                    const SizedBox(height: 12),
-                                    // Bottom info bar: Handover Target
-                                    SizedBox(
-                                      width: double.infinity,
-                                      child: Wrap(
-                                        alignment: WrapAlignment.spaceBetween,
-                                        crossAxisAlignment:
-                                            WrapCrossAlignment.center,
-                                        spacing: 8,
-                                        runSpacing: 4,
-                                        children: [
-                                          Text(
-                                            'Handover: ${p['handover']}',
-                                            style: AppTypography.bodySmall(isDark),
+                                              const SizedBox(width: 8),
+                                              Text(
+                                                '$progressPercent% Complete',
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: projectAccent,
+                                                ),
+                                              ),
+                                            ],
                                           ),
-                                          Text(
-                                            totalCount == 0
-                                              ? '0 execution stages'
-                                              : '${totalCount - doneCount} stages remaining',
-                                            style: AppTypography.bodySmall(isDark).copyWith(
-                                              color: projectAccent,
+                                          const SizedBox(height: 10),
+                                          ClipRRect(
+                                            borderRadius: BorderRadius.circular(
+                                              3.0,
+                                            ),
+                                            child: TweenAnimationBuilder<double>(
+                                              duration: const Duration(
+                                                milliseconds: 220,
+                                              ),
+                                              curve: Curves.easeOutCubic,
+                                              tween: Tween<double>(
+                                                end: progress.clamp(0.0, 1.0),
+                                              ),
+                                              builder: (context, val, _) {
+                                                return LinearProgressIndicator(
+                                                  value: val,
+                                                  minHeight: 5.0,
+                                                  backgroundColor: isDark
+                                                      ? AppColors.darkBorder
+                                                      : AppColors.lightBorder,
+                                                  valueColor:
+                                                      AlwaysStoppedAnimation<
+                                                        Color
+                                                      >(projectAccent),
+                                                );
+                                              },
                                             ),
                                           ),
-                                        ],
-                                      ),
-                                    ),
-                                    ],
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    InkWell(
-                                      borderRadius: BorderRadius.circular(4.0),
-                                      onTap: () {
-                                        HapticFeedback.selectionClick();
-                                        setState(() {
-                                          _expandedProjects.remove(projectKey);
-                                        });
-                                      },
-                                      child: Container(
-                                        width: double.infinity,
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 6,
-                                          horizontal: 8,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: (isDark
-                                                  ? Colors.white
-                                                  : Colors.black)
-                                              .withValues(alpha: 0.03),
-                                          borderRadius:
-                                              BorderRadius.circular(4.0),
-                                          border: Border.all(
-                                            color: (isDark
-                                                    ? AppColors.darkBorder
-                                                    : AppColors.lightBorder)
-                                                .withValues(alpha: 0.4),
-                                            width: 0.6,
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
-                                            Flexible(
-                                              child: Text(
-                                                'Collapse Project Details',
-                                                style: TextStyle(
-                                                  fontSize: 11.0,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: isDark
-                                                      ? AppColors.textLightMuted
-                                                      : AppColors.textDarkMuted,
+                                          const SizedBox(height: 16),
+                                          InkWell(
+                                            borderRadius:
+                                                AppSizes.borderRadiusMd,
+                                            onTap: () {
+                                              HapticFeedback.selectionClick();
+                                              setState(() {
+                                                _expandedProjects.add(
+                                                  projectKey,
+                                                );
+                                              });
+                                            },
+                                            child: Container(
+                                              width: double.infinity,
+                                              constraints: const BoxConstraints(
+                                                minHeight: AppSizes
+                                                    .compactButtonHeight,
+                                              ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    vertical: 10,
+                                                    horizontal: 14,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color:
+                                                    (isDark
+                                                            ? Colors.white
+                                                            : Colors.black)
+                                                        .withValues(
+                                                          alpha: 0.04,
+                                                        ),
+                                                borderRadius:
+                                                    AppSizes.borderRadiusMd,
+                                                border: Border.all(
+                                                  color:
+                                                      (isDark
+                                                              ? AppColors
+                                                                    .darkBorder
+                                                              : AppColors
+                                                                    .lightBorder)
+                                                          .withValues(
+                                                            alpha: 0.55,
+                                                          ),
+                                                  width: 0.8,
                                                 ),
-                                                overflow: TextOverflow.ellipsis,
-                                                maxLines: 1,
+                                              ),
+                                              child: Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                children: [
+                                                  Flexible(
+                                                    child: Text(
+                                                      'Tap to view Progress, Photos & Files',
+                                                      style: TextStyle(
+                                                        fontSize: 12.5,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color: isDark
+                                                            ? AppColors
+                                                                  .textLightSecondary
+                                                            : AppColors
+                                                                  .textDarkSecondary,
+                                                      ),
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      maxLines: 1,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  Icon(
+                                                    Icons
+                                                        .arrow_drop_down_rounded,
+                                                    size: 20,
+                                                    color: projectAccent,
+                                                  ),
+                                                ],
                                               ),
                                             ),
-                                            const SizedBox(width: 4),
-                                            Icon(
-                                              Icons.arrow_drop_up_rounded,
-                                              size: 18,
+                                          ),
+                                        ],
+                                        if (isExpanded) ...[
+                                          const SizedBox(height: 12),
+                                          // Role-filtered Project Sub-Tabs
+                                          Container(
+                                            width: double.infinity,
+                                            padding: const EdgeInsets.all(4),
+                                            decoration: BoxDecoration(
                                               color: isDark
-                                                  ? AppColors.textLightMuted
-                                                  : AppColors.textDarkMuted,
+                                                  ? AppColors.darkCardElevated
+                                                  : AppColors.lightBackground,
+                                              borderRadius:
+                                                  BorderRadius.circular(8.0),
+                                              border: Border.all(
+                                                color:
+                                                    (isDark
+                                                            ? AppColors
+                                                                  .darkBorder
+                                                            : AppColors
+                                                                  .lightBorder)
+                                                        .withValues(alpha: 0.7),
+                                                width: 0.8,
+                                              ),
                                             ),
-                                          ],
-                                        ),
-                                      ),
+                                            child: LayoutBuilder(
+                                              builder: (context, tabConstraints) {
+                                                final bool fitEvenly =
+                                                    tabConstraints.maxWidth <
+                                                        460 &&
+                                                    visibleTabs.length <= 4;
+                                                Widget buildTabChip(
+                                                  String tabKey,
+                                                ) {
+                                                  final bool isSelected =
+                                                      tabKey == activeTab;
+                                                  final String badge =
+                                                      tabKey == 'photos'
+                                                      ? (tabPhotoCount > 0
+                                                            ? ' ($tabPhotoCount)'
+                                                            : '')
+                                                      : (tabKey == 'files' &&
+                                                                tabFileCount > 0
+                                                            ? ' ($tabFileCount)'
+                                                            : '');
+                                                  return Material(
+                                                    color: Colors.transparent,
+                                                    child: InkWell(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            6.0,
+                                                          ),
+                                                      onTap: () {
+                                                        HapticFeedback.selectionClick();
+                                                        setState(() {
+                                                          _selectedProjectTabs[projectKey] =
+                                                              tabKey;
+                                                        });
+                                                      },
+                                                      child: AnimatedContainer(
+                                                        duration:
+                                                            const Duration(
+                                                              milliseconds: 140,
+                                                            ),
+                                                        curve: Curves.easeOut,
+                                                        constraints:
+                                                            const BoxConstraints(
+                                                              minHeight: AppSizes
+                                                                  .segmentedTabHeight,
+                                                            ),
+                                                        padding:
+                                                            EdgeInsets.symmetric(
+                                                              horizontal:
+                                                                  fitEvenly
+                                                                  ? 6
+                                                                  : 14,
+                                                              vertical: 9,
+                                                            ),
+                                                        decoration: BoxDecoration(
+                                                          color: isSelected
+                                                              ? AppColors
+                                                                    .brandPeach
+                                                              : Colors
+                                                                    .transparent,
+                                                          borderRadius:
+                                                              BorderRadius.circular(
+                                                                6.0,
+                                                              ),
+                                                        ),
+                                                        child: FittedBox(
+                                                          fit: BoxFit.scaleDown,
+                                                          child: Row(
+                                                            mainAxisSize:
+                                                                MainAxisSize
+                                                                    .min,
+                                                            mainAxisAlignment:
+                                                                MainAxisAlignment
+                                                                    .center,
+                                                            children: [
+                                                              Icon(
+                                                                _projectTabIcon(
+                                                                  tabKey,
+                                                                ),
+                                                                size: fitEvenly
+                                                                    ? 15
+                                                                    : 16,
+                                                                color:
+                                                                    isSelected
+                                                                    ? Colors
+                                                                          .black
+                                                                    : (isDark
+                                                                          ? AppColors.textLightSecondary
+                                                                          : AppColors.textDarkSecondary),
+                                                              ),
+                                                              SizedBox(
+                                                                width: fitEvenly
+                                                                    ? 5
+                                                                    : 6,
+                                                              ),
+                                                              Text(
+                                                                '${_projectTabLabel(tabKey)}$badge',
+                                                                style: TextStyle(
+                                                                  fontSize:
+                                                                      fitEvenly
+                                                                      ? 12
+                                                                      : 12.5,
+                                                                  fontWeight:
+                                                                      isSelected
+                                                                      ? FontWeight
+                                                                            .w800
+                                                                      : FontWeight
+                                                                            .w600,
+                                                                  color:
+                                                                      isSelected
+                                                                      ? Colors
+                                                                            .black
+                                                                      : (isDark
+                                                                            ? AppColors.textLightPrimary
+                                                                            : AppColors.textDarkPrimary),
+                                                                ),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  );
+                                                }
+
+                                                if (fitEvenly) {
+                                                  return Row(
+                                                    children: [
+                                                      for (
+                                                        int tIdx = 0;
+                                                        tIdx <
+                                                            visibleTabs.length;
+                                                        tIdx++
+                                                      ) ...[
+                                                        if (tIdx > 0)
+                                                          const SizedBox(
+                                                            width: 3,
+                                                          ),
+                                                        Expanded(
+                                                          child: buildTabChip(
+                                                            visibleTabs[tIdx],
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ],
+                                                  );
+                                                }
+
+                                                return SingleChildScrollView(
+                                                  scrollDirection:
+                                                      Axis.horizontal,
+                                                  child: Row(
+                                                    children: visibleTabs
+                                                        .map(
+                                                          (tabKey) => Padding(
+                                                            padding:
+                                                                const EdgeInsets.only(
+                                                                  right: 4,
+                                                                ),
+                                                            child: buildTabChip(
+                                                              tabKey,
+                                                            ),
+                                                          ),
+                                                        )
+                                                        .toList(),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          ),
+                                          AnimatedSwitcher(
+                                            duration: const Duration(
+                                              milliseconds: 160,
+                                            ),
+                                            switchInCurve: Curves.easeOutCubic,
+                                            switchOutCurve: Curves.easeInCubic,
+                                            layoutBuilder:
+                                                (
+                                                  currentChild,
+                                                  previousChildren,
+                                                ) => Stack(
+                                                  alignment:
+                                                      Alignment.topCenter,
+                                                  children: [
+                                                    ...previousChildren,
+                                                    ?currentChild,
+                                                  ],
+                                                ),
+                                            child: Column(
+                                              key: ValueKey(
+                                                '${projectKey}_$activeTab',
+                                              ),
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.stretch,
+                                              children: [
+                                                if (activeTab == 'progress' &&
+                                                    canModifyStatus) ...[
+                                                  const SizedBox(height: 10),
+                                                  Align(
+                                                    alignment:
+                                                        Alignment.centerLeft,
+                                                    child: InstantPressFeedback(
+                                                      child: OutlinedButton.icon(
+                                                        onPressed: () =>
+                                                            _toggleProjectDelayed(
+                                                              rawIndex,
+                                                            ),
+                                                        icon: Icon(
+                                                          isDelayed
+                                                              ? Icons
+                                                                    .warning_amber_rounded
+                                                              : Icons
+                                                                    .schedule_rounded,
+                                                          size: 14,
+                                                          color: isDelayed
+                                                              ? AppColors.error
+                                                              : (isDark
+                                                                    ? AppColors
+                                                                          .textLightMuted
+                                                                    : AppColors
+                                                                          .textDarkMuted),
+                                                        ),
+                                                        label: Text(
+                                                          isDelayed
+                                                              ? AppStrings
+                                                                    .revertToOnTrack
+                                                              : AppStrings
+                                                                    .markAsDelayed,
+                                                          style: TextStyle(
+                                                            fontSize: AppSizes
+                                                                .compactButtonFontSize,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            color: isDelayed
+                                                                ? AppColors
+                                                                      .error
+                                                                : (isDark
+                                                                      ? AppColors
+                                                                            .textLightPrimary
+                                                                      : AppColors
+                                                                            .textDarkPrimary),
+                                                          ),
+                                                        ),
+                                                        style: AppSizes.compactOutlinedStyle(
+                                                          foregroundColor:
+                                                              isDelayed
+                                                              ? AppColors.error
+                                                              : (isDark
+                                                                    ? AppColors
+                                                                          .textLightPrimary
+                                                                    : AppColors
+                                                                          .textDarkPrimary),
+                                                          borderColor: isDelayed
+                                                              ? AppColors.error
+                                                                    .withValues(
+                                                                      alpha:
+                                                                          0.8,
+                                                                    )
+                                                              : (isDark
+                                                                    ? AppColors
+                                                                          .darkBorder
+                                                                    : AppColors
+                                                                          .lightBorder),
+                                                          backgroundColor:
+                                                              isDelayed
+                                                              ? AppColors.error
+                                                                    .withValues(
+                                                                      alpha:
+                                                                          0.12,
+                                                                    )
+                                                              : Colors
+                                                                    .transparent,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                                const SizedBox(height: 14),
+
+                                                if (activeTab == 'billing') ...[
+                                                  // Financial & Team Leads Strip
+                                                  Container(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 14,
+                                                          vertical: 12,
+                                                        ),
+                                                    decoration: BoxDecoration(
+                                                      color: isDark
+                                                          ? AppColors
+                                                                .darkCardElevated
+                                                          : AppColors
+                                                                .lightBackground,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            4.0,
+                                                          ),
+                                                      border: Border.all(
+                                                        color:
+                                                            (isDark
+                                                                    ? AppColors
+                                                                          .darkBorder
+                                                                    : AppColors
+                                                                          .lightBorder)
+                                                                .withValues(
+                                                                  alpha: 0.6,
+                                                                ),
+                                                        width: 0.8,
+                                                      ),
+                                                    ),
+                                                    child: Row(
+                                                      children: [
+                                                        Expanded(
+                                                          child: Column(
+                                                            crossAxisAlignment:
+                                                                CrossAxisAlignment
+                                                                    .start,
+                                                            children: [
+                                                              Text(
+                                                                AppStrings
+                                                                    .financialCommitment,
+                                                                style: TextStyle(
+                                                                  fontSize: 9.5,
+                                                                  letterSpacing:
+                                                                      0.8,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w700,
+                                                                  color: isDark
+                                                                      ? AppColors
+                                                                            .textLightMuted
+                                                                      : AppColors
+                                                                            .textDarkMuted,
+                                                                ),
+                                                              ),
+                                                              const SizedBox(
+                                                                height: 3,
+                                                              ),
+                                                              Text(
+                                                                '${p['spent']} / ${p['budget']}',
+                                                                style: TextStyle(
+                                                                  fontSize: 13,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w700,
+                                                                  color: isDark
+                                                                      ? AppColors
+                                                                            .textLightPrimary
+                                                                      : AppColors
+                                                                            .textDarkPrimary,
+                                                                ),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                        Container(
+                                                          height: 28,
+                                                          width: 0.8,
+                                                          color: isDark
+                                                              ? AppColors
+                                                                    .darkBorder
+                                                              : AppColors
+                                                                    .lightBorder,
+                                                        ),
+                                                        const SizedBox(
+                                                          width: 14,
+                                                        ),
+                                                        Expanded(
+                                                          child: Column(
+                                                            crossAxisAlignment:
+                                                                CrossAxisAlignment
+                                                                    .start,
+                                                            children: [
+                                                              Text(
+                                                                'PROJECT LEAD & SITE',
+                                                                style: TextStyle(
+                                                                  fontSize: 9.5,
+                                                                  letterSpacing:
+                                                                      0.8,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w700,
+                                                                  color: isDark
+                                                                      ? AppColors
+                                                                            .textLightMuted
+                                                                      : AppColors
+                                                                            .textDarkMuted,
+                                                                ),
+                                                              ),
+                                                              const SizedBox(
+                                                                height: 3,
+                                                              ),
+                                                              Text(
+                                                                '${p['pm']} • ${p['supervisor']}',
+                                                                style:
+                                                                    AppTypography.bodySmall(
+                                                                      isDark,
+                                                                    ).copyWith(
+                                                                      fontWeight:
+                                                                          FontWeight
+                                                                              .w600,
+                                                                    ),
+                                                                overflow:
+                                                                    TextOverflow
+                                                                        .ellipsis,
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                  // Project Billing & Invoices (QR Payment Mapped)
+                                                  Builder(
+                                                    builder: (context) {
+                                                      final projId =
+                                                          p['id']?.toString() ??
+                                                          '';
+                                                      final allInvoices =
+                                                          StorageService.getInvoices();
+                                                      final mappedInvoices = allInvoices.where((
+                                                        inv,
+                                                      ) {
+                                                        if (projId.isNotEmpty &&
+                                                            inv['projectId'] ==
+                                                                projId) {
+                                                          return true;
+                                                        }
+                                                        if (inv['project'] !=
+                                                                null &&
+                                                            inv['project']
+                                                                    .toString()
+                                                                    .toLowerCase() ==
+                                                                projectName
+                                                                    .toLowerCase()) {
+                                                          return true;
+                                                        }
+                                                        return false;
+                                                      }).toList();
+
+                                                      if (mappedInvoices
+                                                          .isEmpty) {
+                                                        final canManageBilling =
+                                                            AppPermissions.canManageAccounts(
+                                                              currentRole,
+                                                              user: currentUser,
+                                                            );
+                                                        return Padding(
+                                                          padding:
+                                                              const EdgeInsets.only(
+                                                                top: 12,
+                                                                bottom: 8,
+                                                              ),
+                                                          child: Container(
+                                                            width:
+                                                                double.infinity,
+                                                            padding:
+                                                                const EdgeInsets.symmetric(
+                                                                  horizontal:
+                                                                      14,
+                                                                  vertical: 16,
+                                                                ),
+                                                            decoration: BoxDecoration(
+                                                              color: isDark
+                                                                  ? AppColors
+                                                                        .darkCardElevated
+                                                                  : AppColors
+                                                                        .lightBackground,
+                                                              borderRadius:
+                                                                  BorderRadius.circular(
+                                                                    6.0,
+                                                                  ),
+                                                              border: Border.all(
+                                                                color:
+                                                                    (isDark
+                                                                            ? AppColors.darkBorder
+                                                                            : AppColors.lightBorder)
+                                                                        .withValues(
+                                                                          alpha:
+                                                                              0.6,
+                                                                        ),
+                                                                width: 0.8,
+                                                              ),
+                                                            ),
+                                                            child: Column(
+                                                              children: [
+                                                                Icon(
+                                                                  Icons
+                                                                      .receipt_long_outlined,
+                                                                  size: 24,
+                                                                  color: isDark
+                                                                      ? AppColors
+                                                                            .textLightMuted
+                                                                      : AppColors
+                                                                            .textDarkMuted,
+                                                                ),
+                                                                const SizedBox(
+                                                                  height: 8,
+                                                                ),
+                                                                Text(
+                                                                  AppStrings.tr(
+                                                                    'No bills or invoices linked yet.',
+                                                                  ),
+                                                                  textAlign:
+                                                                      TextAlign
+                                                                          .center,
+                                                                  style: TextStyle(
+                                                                    fontSize:
+                                                                        12.5,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w600,
+                                                                    color:
+                                                                        isDark
+                                                                        ? AppColors
+                                                                              .textLightSecondary
+                                                                        : AppColors
+                                                                              .textDarkSecondary,
+                                                                  ),
+                                                                ),
+                                                                if (canManageBilling) ...[
+                                                                  const SizedBox(
+                                                                    height: 12,
+                                                                  ),
+                                                                  FilledButton.icon(
+                                                                    onPressed: () =>
+                                                                        MobileActionSheets.showCreateInvoiceSheet(
+                                                                          context,
+                                                                        ),
+                                                                    style: AppSizes.compactElevatedStyle(
+                                                                      backgroundColor:
+                                                                          AppColors
+                                                                              .brandPeach,
+                                                                      foregroundColor:
+                                                                          Colors
+                                                                              .black,
+                                                                    ),
+                                                                    icon: const Icon(
+                                                                      Icons
+                                                                          .add_rounded,
+                                                                      size: 18,
+                                                                    ),
+                                                                    label: Text(
+                                                                      AppStrings.tr(
+                                                                        'New Invoice',
+                                                                      ),
+                                                                    ),
+                                                                  ),
+                                                                ],
+                                                              ],
+                                                            ),
+                                                          ),
+                                                        );
+                                                      }
+
+                                                      final latestInv =
+                                                          mappedInvoices.first;
+                                                      final invStatus =
+                                                          latestInv['status']
+                                                              as String? ??
+                                                          'Pending';
+                                                      final isSettled =
+                                                          invStatus
+                                                                  .toLowerCase() ==
+                                                              'settled' ||
+                                                          invStatus
+                                                                  .toLowerCase() ==
+                                                              'paid';
+                                                      final statusColor =
+                                                          isSettled
+                                                          ? AppColors.success
+                                                          : AppColors.warning;
+                                                      final invAmount =
+                                                          latestInv['amount']
+                                                              as String? ??
+                                                          '';
+                                                      final invTitle =
+                                                          latestInv['title']
+                                                              as String? ??
+                                                          'Milestone Billing';
+
+                                                      return Padding(
+                                                        padding:
+                                                            const EdgeInsets.only(
+                                                              bottom: 12,
+                                                            ),
+                                                        child: Container(
+                                                          padding:
+                                                              const EdgeInsets.symmetric(
+                                                                horizontal: 12,
+                                                                vertical: 9,
+                                                              ),
+                                                          decoration: BoxDecoration(
+                                                            color: isDark
+                                                                ? AppColors
+                                                                      .darkCardElevated
+                                                                : AppColors
+                                                                      .lightBackground,
+                                                            borderRadius:
+                                                                BorderRadius.circular(
+                                                                  4.0,
+                                                                ),
+                                                            border: Border.all(
+                                                              color:
+                                                                  (isDark
+                                                                          ? AppColors.darkBorder
+                                                                          : AppColors.lightBorder)
+                                                                      .withValues(
+                                                                        alpha:
+                                                                            0.7,
+                                                                      ),
+                                                              width: 0.8,
+                                                            ),
+                                                          ),
+                                                          child: Row(
+                                                            children: [
+                                                              const Icon(
+                                                                Icons
+                                                                    .receipt_long_rounded,
+                                                                size: 16,
+                                                                color: AppColors
+                                                                    .brandPeach,
+                                                              ),
+                                                              const SizedBox(
+                                                                width: 8,
+                                                              ),
+                                                              Expanded(
+                                                                child: Column(
+                                                                  crossAxisAlignment:
+                                                                      CrossAxisAlignment
+                                                                          .start,
+                                                                  children: [
+                                                                    Text(
+                                                                      invTitle,
+                                                                      style: const TextStyle(
+                                                                        fontSize:
+                                                                            12,
+                                                                        fontWeight:
+                                                                            FontWeight.w700,
+                                                                      ),
+                                                                      maxLines:
+                                                                          1,
+                                                                      overflow:
+                                                                          TextOverflow
+                                                                              .ellipsis,
+                                                                    ),
+                                                                    const SizedBox(
+                                                                      height: 2,
+                                                                    ),
+                                                                    Text(
+                                                                      '$invAmount • Status: $invStatus',
+                                                                      style: TextStyle(
+                                                                        fontSize:
+                                                                            10.5,
+                                                                        fontWeight:
+                                                                            FontWeight.w600,
+                                                                        color:
+                                                                            statusColor,
+                                                                      ),
+                                                                    ),
+                                                                  ],
+                                                                ),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                      );
+                                                    },
+                                                  ),
+                                                ],
+                                                // Site Photos & Inspection Gallery
+                                                if (activeTab == 'photos')
+                                                  Builder(
+                                                    builder: (context) {
+                                                      final photosRaw =
+                                                          (p['photos']
+                                                              as List?) ??
+                                                          [];
+                                                      final photos = photosRaw
+                                                          .map(
+                                                            (ph) =>
+                                                                Map<
+                                                                  String,
+                                                                  dynamic
+                                                                >.from(
+                                                                  ph as Map,
+                                                                ),
+                                                          )
+                                                          .toList();
+
+                                                      return Column(
+                                                        crossAxisAlignment:
+                                                            CrossAxisAlignment
+                                                                .start,
+                                                        children: [
+                                                          SizedBox(
+                                                            width:
+                                                                double.infinity,
+                                                            child: Wrap(
+                                                              alignment:
+                                                                  WrapAlignment
+                                                                      .spaceBetween,
+                                                              crossAxisAlignment:
+                                                                  WrapCrossAlignment
+                                                                      .center,
+                                                              spacing: 8,
+                                                              runSpacing: 6,
+                                                              children: [
+                                                                Row(
+                                                                  mainAxisSize:
+                                                                      MainAxisSize
+                                                                          .min,
+                                                                  children: [
+                                                                    const Icon(
+                                                                      Icons
+                                                                          .photo_camera_rounded,
+                                                                      size: 14,
+                                                                      color: AppColors
+                                                                          .brandPeach,
+                                                                    ),
+                                                                    const SizedBox(
+                                                                      width: 6,
+                                                                    ),
+                                                                    Text(
+                                                                      'SITE PHOTOS',
+                                                                      style: TextStyle(
+                                                                        fontSize:
+                                                                            11.5,
+                                                                        letterSpacing:
+                                                                            0.8,
+                                                                        fontWeight:
+                                                                            FontWeight.w700,
+                                                                        color:
+                                                                            isDark
+                                                                            ? AppColors.textLightMuted
+                                                                            : AppColors.textDarkMuted,
+                                                                      ),
+                                                                    ),
+                                                                    const SizedBox(
+                                                                      width: 8,
+                                                                    ),
+                                                                    Container(
+                                                                      padding: const EdgeInsets.symmetric(
+                                                                        horizontal:
+                                                                            6,
+                                                                        vertical:
+                                                                            1.5,
+                                                                      ),
+                                                                      decoration: BoxDecoration(
+                                                                        color: AppColors.brandPeach.withValues(
+                                                                          alpha:
+                                                                              isDark
+                                                                              ? 0.22
+                                                                              : 0.14,
+                                                                        ),
+                                                                        borderRadius:
+                                                                            BorderRadius.circular(
+                                                                              4.0,
+                                                                            ),
+                                                                      ),
+                                                                      child: Text(
+                                                                        '${photos.length}',
+                                                                        style: const TextStyle(
+                                                                          fontSize:
+                                                                              10,
+                                                                          fontWeight:
+                                                                              FontWeight.w700,
+                                                                          color:
+                                                                              AppColors.brandPeach,
+                                                                        ),
+                                                                      ),
+                                                                    ),
+                                                                  ],
+                                                                ),
+                                                                if (canAddPhotos)
+                                                                  InstantPressFeedback(
+                                                                    child: FilledButton.icon(
+                                                                      onPressed: () =>
+                                                                          _takeSitePhoto(
+                                                                            rawIndex,
+                                                                          ),
+                                                                      icon: const Icon(
+                                                                        Icons
+                                                                            .add_a_photo_outlined,
+                                                                        size:
+                                                                            16,
+                                                                      ),
+                                                                      label: Text(
+                                                                        AppStrings.tr(
+                                                                          'Take Site Photo',
+                                                                        ),
+                                                                        style: const TextStyle(
+                                                                          fontSize:
+                                                                              12.5,
+                                                                          fontWeight:
+                                                                              FontWeight.w700,
+                                                                        ),
+                                                                      ),
+                                                                      style: AppSizes.compactElevatedStyle(
+                                                                        backgroundColor:
+                                                                            AppColors.brandPeach,
+                                                                        foregroundColor:
+                                                                            Colors.black,
+                                                                        padding: const EdgeInsets.symmetric(
+                                                                          horizontal:
+                                                                              14,
+                                                                        ),
+                                                                      ),
+                                                                    ),
+                                                                  ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                          const SizedBox(
+                                                            height: 8,
+                                                          ),
+                                                          if (photos.isNotEmpty)
+                                                            SizedBox(
+                                                              height: 76,
+                                                              child: ListView.separated(
+                                                                scrollDirection:
+                                                                    Axis.horizontal,
+                                                                itemCount:
+                                                                    photos
+                                                                        .length,
+                                                                separatorBuilder:
+                                                                    (
+                                                                      context,
+                                                                      idx,
+                                                                    ) =>
+                                                                        const SizedBox(
+                                                                          width:
+                                                                              8,
+                                                                        ),
+                                                                itemBuilder: (context, photoIdx) {
+                                                                  final photo =
+                                                                      photos[photoIdx];
+                                                                  final title =
+                                                                      (photo['title']
+                                                                          as String?) ??
+                                                                      'Site Photo';
+                                                                  final tag =
+                                                                      (photo['tag']
+                                                                          as String?) ??
+                                                                      'Site';
+                                                                  final time =
+                                                                      (photo['timestamp']
+                                                                          as String?) ??
+                                                                      '';
+
+                                                                  return InstantPressFeedback(
+                                                                    child: InkWell(
+                                                                      borderRadius:
+                                                                          BorderRadius.circular(
+                                                                            4.0,
+                                                                          ),
+                                                                      onTap: () {
+                                                                        ProjectPhotoViewerDialog.show(
+                                                                          context,
+                                                                          photo:
+                                                                              photo,
+                                                                          projectName:
+                                                                              projectName,
+                                                                          projectAccent:
+                                                                              projectAccent,
+                                                                          canDelete:
+                                                                              canAddPhotos,
+                                                                          onDelete: () => _deleteSitePhoto(
+                                                                            rawIndex,
+                                                                            photoIdx,
+                                                                          ),
+                                                                        );
+                                                                      },
+                                                                      child: Container(
+                                                                        width:
+                                                                            175,
+                                                                        padding:
+                                                                            const EdgeInsets.all(
+                                                                              8,
+                                                                            ),
+                                                                        decoration: BoxDecoration(
+                                                                          color:
+                                                                              isDark
+                                                                              ? AppColors.darkCardElevated
+                                                                              : AppColors.lightBackground,
+                                                                          borderRadius: BorderRadius.circular(
+                                                                            4.0,
+                                                                          ),
+                                                                          border: Border.all(
+                                                                            color: (isDark ? AppColors.darkBorder : AppColors.lightBorder).withValues(
+                                                                              alpha: 0.8,
+                                                                            ),
+                                                                            width:
+                                                                                0.8,
+                                                                          ),
+                                                                        ),
+                                                                        child: Row(
+                                                                          children: [
+                                                                            Container(
+                                                                              width: 36,
+                                                                              height: double.infinity,
+                                                                              decoration: BoxDecoration(
+                                                                                color: projectAccent.withValues(alpha: isDark ? 0.2 : 0.12),
+                                                                                borderRadius: BorderRadius.circular(3.0),
+                                                                                border: Border.all(color: projectAccent.withValues(alpha: 0.4), width: 0.6),
+                                                                              ),
+                                                                              child: (photo['imagePath'] != null && !kIsWeb && File(photo['imagePath'] as String).existsSync())
+                                                                                  ? ClipRRect(
+                                                                                      borderRadius: BorderRadius.circular(3.0),
+                                                                                      child: Image.file(File(photo['imagePath'] as String), width: 36, height: double.infinity, fit: BoxFit.cover),
+                                                                                    )
+                                                                                  : (((photo['downloadUrl'] ?? photo['imageUrl']) != null && ((photo['downloadUrl'] ?? photo['imageUrl']) as String).isNotEmpty))
+                                                                                  ? ClipRRect(
+                                                                                      borderRadius: BorderRadius.circular(3.0),
+                                                                                      child: CloudNetworkImage(
+                                                                                        url: (photo['downloadUrl'] ?? photo['imageUrl']) as String,
+                                                                                        width: 36,
+                                                                                        height: double.infinity,
+                                                                                        fit: BoxFit.cover,
+                                                                                        errorBuilder: (_, _, _) => Icon(Icons.camera_alt_rounded, size: 16, color: projectAccent),
+                                                                                      ),
+                                                                                    )
+                                                                                  : Icon(Icons.camera_alt_rounded, size: 16, color: projectAccent),
+                                                                            ),
+                                                                            const SizedBox(
+                                                                              width: 8,
+                                                                            ),
+                                                                            Expanded(
+                                                                              child: Column(
+                                                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                                                mainAxisAlignment: MainAxisAlignment.center,
+                                                                                children: [
+                                                                                  Text(
+                                                                                    tag.toUpperCase(),
+                                                                                    style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: projectAccent, letterSpacing: 0.4),
+                                                                                    maxLines: 1,
+                                                                                    overflow: TextOverflow.ellipsis,
+                                                                                  ),
+                                                                                  const SizedBox(height: 2),
+                                                                                  Text(
+                                                                                    title,
+                                                                                    style: TextStyle(
+                                                                                      fontSize: 11,
+                                                                                      fontWeight: FontWeight.w600,
+                                                                                      color: isDark ? AppColors.textLightPrimary : AppColors.textDarkPrimary,
+                                                                                    ),
+                                                                                    maxLines: 1,
+                                                                                    overflow: TextOverflow.ellipsis,
+                                                                                  ),
+                                                                                  if (time.isNotEmpty) ...[
+                                                                                    const SizedBox(height: 2),
+                                                                                    Text(
+                                                                                      time,
+                                                                                      style: TextStyle(
+                                                                                        fontSize: 9.5,
+                                                                                        fontWeight: FontWeight.w600,
+                                                                                        color: isDark ? AppColors.textLightMuted : AppColors.textDarkMuted,
+                                                                                      ),
+                                                                                      maxLines: 1,
+                                                                                      overflow: TextOverflow.ellipsis,
+                                                                                    ),
+                                                                                  ],
+                                                                                ],
+                                                                              ),
+                                                                            ),
+                                                                          ],
+                                                                        ),
+                                                                      ),
+                                                                    ),
+                                                                  );
+                                                                },
+                                                              ),
+                                                            )
+                                                          else
+                                                            Container(
+                                                              width: double
+                                                                  .infinity,
+                                                              padding:
+                                                                  const EdgeInsets.symmetric(
+                                                                    horizontal:
+                                                                        12,
+                                                                    vertical:
+                                                                        10,
+                                                                  ),
+                                                              decoration: BoxDecoration(
+                                                                color: isDark
+                                                                    ? AppColors
+                                                                          .darkCardElevated
+                                                                          .withValues(
+                                                                            alpha:
+                                                                                0.5,
+                                                                          )
+                                                                    : AppColors
+                                                                          .lightBackground
+                                                                          .withValues(
+                                                                            alpha:
+                                                                                0.5,
+                                                                          ),
+                                                                borderRadius:
+                                                                    BorderRadius.circular(
+                                                                      4.0,
+                                                                    ),
+                                                                border: Border.all(
+                                                                  color:
+                                                                      (isDark
+                                                                              ? AppColors.darkBorder
+                                                                              : AppColors.lightBorder)
+                                                                          .withValues(
+                                                                            alpha:
+                                                                                0.5,
+                                                                          ),
+                                                                  width: 0.8,
+                                                                ),
+                                                              ),
+                                                              child:
+                                                                  canAddPhotos
+                                                                  ? InkWell(
+                                                                      onTap: () =>
+                                                                          _takeSitePhoto(
+                                                                            rawIndex,
+                                                                          ),
+                                                                      child: Row(
+                                                                        mainAxisAlignment:
+                                                                            MainAxisAlignment.center,
+                                                                        children: [
+                                                                          const Icon(
+                                                                            Icons.add_a_photo_outlined,
+                                                                            size:
+                                                                                14,
+                                                                            color:
+                                                                                AppColors.brandPeach,
+                                                                          ),
+                                                                          const SizedBox(
+                                                                            width:
+                                                                                8,
+                                                                          ),
+                                                                          Flexible(
+                                                                            child: Text(
+                                                                              AppStrings.tr(
+                                                                                'No photos yet. Tap below to take your first site photo.',
+                                                                              ),
+                                                                              maxLines: 2,
+                                                                              overflow: TextOverflow.ellipsis,
+                                                                              style: const TextStyle(
+                                                                                fontSize: 12,
+                                                                                fontWeight: FontWeight.w600,
+                                                                                color: AppColors.brandPeach,
+                                                                              ),
+                                                                            ),
+                                                                          ),
+                                                                        ],
+                                                                      ),
+                                                                    )
+                                                                  : Row(
+                                                                      children: [
+                                                                        Icon(
+                                                                          Icons
+                                                                              .photo_camera_outlined,
+                                                                          size:
+                                                                              13,
+                                                                          color:
+                                                                              isDark
+                                                                              ? AppColors.textLightMuted
+                                                                              : AppColors.textDarkMuted,
+                                                                        ),
+                                                                        const SizedBox(
+                                                                          width:
+                                                                              8,
+                                                                        ),
+                                                                        Flexible(
+                                                                          child: Text(
+                                                                            'No site inspection photos recorded yet.',
+                                                                            maxLines:
+                                                                                2,
+                                                                            overflow:
+                                                                                TextOverflow.ellipsis,
+                                                                            style: TextStyle(
+                                                                              fontSize: 11,
+                                                                              fontWeight: FontWeight.w500,
+                                                                              fontStyle: FontStyle.italic,
+                                                                              color: isDark ? AppColors.textLightMuted : AppColors.textDarkMuted,
+                                                                            ),
+                                                                          ),
+                                                                        ),
+                                                                      ],
+                                                                    ),
+                                                            ),
+                                                        ],
+                                                      );
+                                                    },
+                                                  ),
+                                                // Architectural Design Deliverables (CAD, 3D Renders, BOQ, Mood Boards)
+                                                if (activeTab == 'files')
+                                                  Builder(
+                                                    builder: (context) {
+                                                      final assets =
+                                                          _mergedDesignAssetsForProject(
+                                                            p,
+                                                          );
+
+                                                      return Column(
+                                                        crossAxisAlignment:
+                                                            CrossAxisAlignment
+                                                                .start,
+                                                        children: [
+                                                          SizedBox(
+                                                            width:
+                                                                double.infinity,
+                                                            child: Wrap(
+                                                              alignment:
+                                                                  WrapAlignment
+                                                                      .spaceBetween,
+                                                              crossAxisAlignment:
+                                                                  WrapCrossAlignment
+                                                                      .center,
+                                                              spacing: 8,
+                                                              runSpacing: 6,
+                                                              children: [
+                                                                Row(
+                                                                  mainAxisSize:
+                                                                      MainAxisSize
+                                                                          .min,
+                                                                  children: [
+                                                                    Icon(
+                                                                      Icons
+                                                                          .architecture_rounded,
+                                                                      size: 14,
+                                                                      color:
+                                                                          projectAccent,
+                                                                    ),
+                                                                    const SizedBox(
+                                                                      width: 6,
+                                                                    ),
+                                                                    Flexible(
+                                                                      child: Column(
+                                                                        crossAxisAlignment:
+                                                                            CrossAxisAlignment.start,
+                                                                        mainAxisSize:
+                                                                            MainAxisSize.min,
+                                                                        children: [
+                                                                          Text(
+                                                                            AppStrings.tr(
+                                                                              'Drawings & Renders',
+                                                                            ).toUpperCase(),
+                                                                            maxLines:
+                                                                                1,
+                                                                            overflow:
+                                                                                TextOverflow.ellipsis,
+                                                                            style: TextStyle(
+                                                                              fontSize: 11.5,
+                                                                              letterSpacing: 0.6,
+                                                                              fontWeight: FontWeight.w700,
+                                                                              color: isDark ? AppColors.textLightMuted : AppColors.textDarkMuted,
+                                                                            ),
+                                                                          ),
+                                                                          Text(
+                                                                            AppStrings.tr(
+                                                                              'Drawings, 3D views & PDFs',
+                                                                            ),
+                                                                            maxLines:
+                                                                                1,
+                                                                            overflow:
+                                                                                TextOverflow.ellipsis,
+                                                                            style: TextStyle(
+                                                                              fontSize: 11,
+                                                                              color: isDark ? AppColors.textLightSecondary : AppColors.textDarkSecondary,
+                                                                            ),
+                                                                          ),
+                                                                        ],
+                                                                      ),
+                                                                    ),
+                                                                    const SizedBox(
+                                                                      width: 8,
+                                                                    ),
+                                                                    Container(
+                                                                      padding: const EdgeInsets.symmetric(
+                                                                        horizontal:
+                                                                            6,
+                                                                        vertical:
+                                                                            1.5,
+                                                                      ),
+                                                                      decoration: BoxDecoration(
+                                                                        color: projectAccent.withValues(
+                                                                          alpha:
+                                                                              isDark
+                                                                              ? 0.22
+                                                                              : 0.14,
+                                                                        ),
+                                                                        borderRadius:
+                                                                            BorderRadius.circular(
+                                                                              4.0,
+                                                                            ),
+                                                                      ),
+                                                                      child: Text(
+                                                                        '${assets.length}',
+                                                                        style: TextStyle(
+                                                                          fontSize:
+                                                                              10,
+                                                                          fontWeight:
+                                                                              FontWeight.w700,
+                                                                          color:
+                                                                              projectAccent,
+                                                                        ),
+                                                                      ),
+                                                                    ),
+                                                                  ],
+                                                                ),
+                                                                if (canManageDesignAssets)
+                                                                  Wrap(
+                                                                    spacing: 6,
+                                                                    runSpacing:
+                                                                        6,
+                                                                    children: [
+                                                                      InstantPressFeedback(
+                                                                        child: OutlinedButton.icon(
+                                                                          onPressed: () => _openUploadDesignAsset(
+                                                                            rawIndex,
+                                                                          ),
+                                                                          icon: const Icon(
+                                                                            Icons.cloud_upload_outlined,
+                                                                            size:
+                                                                                14,
+                                                                            color:
+                                                                                AppColors.brandPeach,
+                                                                          ),
+                                                                          label: Text(
+                                                                            AppStrings.tr(
+                                                                              'Upload Drawing',
+                                                                            ),
+                                                                            style: const TextStyle(
+                                                                              fontSize: AppSizes.compactButtonFontSize,
+                                                                              fontWeight: FontWeight.w700,
+                                                                              color: AppColors.brandPeach,
+                                                                            ),
+                                                                          ),
+                                                                          style: AppSizes.compactOutlinedStyle(
+                                                                            foregroundColor:
+                                                                                AppColors.brandPeach,
+                                                                            borderColor: AppColors.brandPeach.withValues(
+                                                                              alpha: 0.7,
+                                                                            ),
+                                                                          ),
+                                                                        ),
+                                                                      ),
+                                                                    ],
+                                                                  ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                          const SizedBox(
+                                                            height: 8,
+                                                          ),
+                                                          if (assets.isNotEmpty)
+                                                            SizedBox(
+                                                              height: 82,
+                                                              child: ListView.separated(
+                                                                scrollDirection:
+                                                                    Axis.horizontal,
+                                                                itemCount:
+                                                                    assets
+                                                                        .length,
+                                                                separatorBuilder:
+                                                                    (
+                                                                      context,
+                                                                      idx,
+                                                                    ) => const SizedBox(
+                                                                      width: 10,
+                                                                    ),
+                                                                itemBuilder: (context, assetIdx) {
+                                                                  final asset =
+                                                                      assets[assetIdx];
+                                                                  final assetTitle =
+                                                                      (asset['title']
+                                                                          as String?) ??
+                                                                      'Design Asset';
+                                                                  final assetType =
+                                                                      (asset['type']
+                                                                          as String?) ??
+                                                                      'CAD Drawing';
+                                                                  final assetFormat =
+                                                                      (asset['format']
+                                                                          as String?) ??
+                                                                      '.DWG';
+                                                                  final assetVersion =
+                                                                      (asset['version']
+                                                                          as String?) ??
+                                                                      'v1.0';
+                                                                  final assetStatus =
+                                                                      (asset['status']
+                                                                          as String?) ??
+                                                                      'Under Client Review';
+
+                                                                  IconData
+                                                                  typeIcon = Icons
+                                                                      .architecture_rounded;
+                                                                  final lowerType =
+                                                                      assetType
+                                                                          .toLowerCase();
+                                                                  if (lowerType
+                                                                          .contains(
+                                                                            'render',
+                                                                          ) ||
+                                                                      lowerType
+                                                                          .contains(
+                                                                            '3d',
+                                                                          ) ||
+                                                                      lowerType
+                                                                          .contains(
+                                                                            'max',
+                                                                          )) {
+                                                                    typeIcon = Icons
+                                                                        .view_in_ar_rounded;
+                                                                  } else if (lowerType
+                                                                          .contains(
+                                                                            'boq',
+                                                                          ) ||
+                                                                      lowerType
+                                                                          .contains(
+                                                                            'material',
+                                                                          ) ||
+                                                                      lowerType
+                                                                          .contains(
+                                                                            'spec',
+                                                                          )) {
+                                                                    typeIcon = Icons
+                                                                        .table_chart_rounded;
+                                                                  } else if (lowerType
+                                                                          .contains(
+                                                                            'mood',
+                                                                          ) ||
+                                                                      lowerType
+                                                                          .contains(
+                                                                            'board',
+                                                                          )) {
+                                                                    typeIcon = Icons
+                                                                        .palette_rounded;
+                                                                  }
+
+                                                                  Color
+                                                                  statusColor =
+                                                                      AppColors
+                                                                          .brandPeach;
+                                                                  if (assetStatus
+                                                                      .toLowerCase()
+                                                                      .contains(
+                                                                        'approv',
+                                                                      )) {
+                                                                    statusColor =
+                                                                        AppColors
+                                                                            .success;
+                                                                  } else if (assetStatus
+                                                                      .toLowerCase()
+                                                                      .contains(
+                                                                        'revis',
+                                                                      )) {
+                                                                    statusColor =
+                                                                        AppColors
+                                                                            .error;
+                                                                  }
+
+                                                                  return InstantPressFeedback(
+                                                                    child: InkWell(
+                                                                      borderRadius:
+                                                                          BorderRadius.circular(
+                                                                            4.0,
+                                                                          ),
+                                                                      onTap: () {
+                                                                        DesignAssetViewerDialog.show(
+                                                                          context,
+                                                                          asset:
+                                                                              asset,
+                                                                          projectName:
+                                                                              projectName,
+                                                                          projectAccent:
+                                                                              projectAccent,
+                                                                          canManage:
+                                                                              canManageDesignAssets,
+                                                                          canDelete:
+                                                                              canManageDesignAssets,
+                                                                          onDelete: () => _deleteDesignAsset(
+                                                                            rawIndex,
+                                                                            assetIdx,
+                                                                            asset:
+                                                                                asset,
+                                                                          ),
+                                                                          onStatusChanged: (newSt) => _updateDesignAssetStatus(
+                                                                            rawIndex,
+                                                                            assetIdx,
+                                                                            newSt,
+                                                                            asset:
+                                                                                asset,
+                                                                          ),
+                                                                        );
+                                                                      },
+                                                                      child: Container(
+                                                                        width:
+                                                                            205,
+                                                                        padding:
+                                                                            const EdgeInsets.all(
+                                                                              9,
+                                                                            ),
+                                                                        decoration: BoxDecoration(
+                                                                          color:
+                                                                              isDark
+                                                                              ? AppColors.darkCardElevated
+                                                                              : AppColors.lightBackground,
+                                                                          borderRadius: BorderRadius.circular(
+                                                                            4.0,
+                                                                          ),
+                                                                          border: Border.all(
+                                                                            color: (isDark ? AppColors.darkBorder : AppColors.lightBorder).withValues(
+                                                                              alpha: 0.8,
+                                                                            ),
+                                                                            width:
+                                                                                0.8,
+                                                                          ),
+                                                                        ),
+                                                                        child: Row(
+                                                                          children: [
+                                                                            Container(
+                                                                              width: 38,
+                                                                              height: double.infinity,
+                                                                              decoration: BoxDecoration(
+                                                                                color: projectAccent.withValues(alpha: isDark ? 0.2 : 0.12),
+                                                                                borderRadius: BorderRadius.circular(3.0),
+                                                                                border: Border.all(color: projectAccent.withValues(alpha: 0.4), width: 0.6),
+                                                                              ),
+                                                                              child: Center(
+                                                                                child: Icon(typeIcon, size: 18, color: projectAccent),
+                                                                              ),
+                                                                            ),
+                                                                            const SizedBox(
+                                                                              width: 8,
+                                                                            ),
+                                                                            Expanded(
+                                                                              child: Column(
+                                                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                                                mainAxisAlignment: MainAxisAlignment.center,
+                                                                                children: [
+                                                                                  Row(
+                                                                                    children: [
+                                                                                      Flexible(
+                                                                                        child: Container(
+                                                                                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                                                                          decoration: BoxDecoration(
+                                                                                            color: projectAccent.withValues(alpha: isDark ? 0.25 : 0.15),
+                                                                                            borderRadius: BorderRadius.circular(2),
+                                                                                          ),
+                                                                                          child: Text(
+                                                                                            assetFormat,
+                                                                                            maxLines: 1,
+                                                                                            overflow: TextOverflow.ellipsis,
+                                                                                            style: TextStyle(
+                                                                                              fontSize: 8.5,
+                                                                                              fontWeight: FontWeight.w800,
+                                                                                              color: projectAccent,
+                                                                                              letterSpacing: 0.4,
+                                                                                            ),
+                                                                                          ),
+                                                                                        ),
+                                                                                      ),
+                                                                                      const SizedBox(width: 4),
+                                                                                      Text(
+                                                                                        assetVersion,
+                                                                                        style: TextStyle(
+                                                                                          fontSize: 8.5,
+                                                                                          fontWeight: FontWeight.w600,
+                                                                                          color: isDark ? AppColors.textLightMuted : AppColors.textDarkMuted,
+                                                                                        ),
+                                                                                      ),
+                                                                                    ],
+                                                                                  ),
+                                                                                  const SizedBox(height: 2),
+                                                                                  Text(
+                                                                                    assetTitle,
+                                                                                    style: TextStyle(
+                                                                                      fontSize: 11,
+                                                                                      fontWeight: FontWeight.w600,
+                                                                                      color: isDark ? AppColors.textLightPrimary : AppColors.textDarkPrimary,
+                                                                                    ),
+                                                                                    maxLines: 1,
+                                                                                    overflow: TextOverflow.ellipsis,
+                                                                                  ),
+                                                                                  const SizedBox(height: 2),
+                                                                                  Row(
+                                                                                    children: [
+                                                                                      Container(
+                                                                                        width: 5,
+                                                                                        height: 5,
+                                                                                        decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle),
+                                                                                      ),
+                                                                                      const SizedBox(width: 4),
+                                                                                      Expanded(
+                                                                                        child: Text(
+                                                                                          assetStatus,
+                                                                                          style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, color: statusColor),
+                                                                                          maxLines: 1,
+                                                                                          overflow: TextOverflow.ellipsis,
+                                                                                        ),
+                                                                                      ),
+                                                                                    ],
+                                                                                  ),
+                                                                                ],
+                                                                              ),
+                                                                            ),
+                                                                          ],
+                                                                        ),
+                                                                      ),
+                                                                    ),
+                                                                  );
+                                                                },
+                                                              ),
+                                                            )
+                                                          else
+                                                            Container(
+                                                              width: double
+                                                                  .infinity,
+                                                              padding:
+                                                                  const EdgeInsets.symmetric(
+                                                                    vertical:
+                                                                        10,
+                                                                    horizontal:
+                                                                        12,
+                                                                  ),
+                                                              decoration: BoxDecoration(
+                                                                color: isDark
+                                                                    ? AppColors
+                                                                          .darkCardElevated
+                                                                    : AppColors
+                                                                          .lightBackground,
+                                                                borderRadius:
+                                                                    BorderRadius.circular(
+                                                                      4.0,
+                                                                    ),
+                                                                border: Border.all(
+                                                                  color:
+                                                                      (isDark
+                                                                              ? AppColors.darkBorder
+                                                                              : AppColors.lightBorder)
+                                                                          .withValues(
+                                                                            alpha:
+                                                                                0.5,
+                                                                          ),
+                                                                  width: 0.8,
+                                                                ),
+                                                              ),
+                                                              child:
+                                                                  canManageDesignAssets
+                                                                  ? InkWell(
+                                                                      onTap: () =>
+                                                                          _openUploadDesignAsset(
+                                                                            rawIndex,
+                                                                          ),
+                                                                      child: Row(
+                                                                        mainAxisAlignment:
+                                                                            MainAxisAlignment.center,
+                                                                        children: [
+                                                                          const Icon(
+                                                                            Icons.cloud_upload_outlined,
+                                                                            size:
+                                                                                14,
+                                                                            color:
+                                                                                AppColors.brandPeach,
+                                                                          ),
+                                                                          const SizedBox(
+                                                                            width:
+                                                                                8,
+                                                                          ),
+                                                                          Flexible(
+                                                                            child: Text(
+                                                                              AppStrings.tr(
+                                                                                'No drawings or 3D renders yet. Tap below to upload one.',
+                                                                              ),
+                                                                              maxLines: 2,
+                                                                              overflow: TextOverflow.ellipsis,
+                                                                              style: const TextStyle(
+                                                                                fontSize: 12,
+                                                                                fontWeight: FontWeight.w600,
+                                                                                color: AppColors.brandPeach,
+                                                                              ),
+                                                                            ),
+                                                                          ),
+                                                                        ],
+                                                                      ),
+                                                                    )
+                                                                  : Row(
+                                                                      children: [
+                                                                        Icon(
+                                                                          Icons
+                                                                              .architecture_rounded,
+                                                                          size:
+                                                                              13,
+                                                                          color:
+                                                                              isDark
+                                                                              ? AppColors.textLightMuted
+                                                                              : AppColors.textDarkMuted,
+                                                                        ),
+                                                                        const SizedBox(
+                                                                          width:
+                                                                              8,
+                                                                        ),
+                                                                        Flexible(
+                                                                          child: Text(
+                                                                            'No CAD drawings or 3D renders attached yet.',
+                                                                            maxLines:
+                                                                                2,
+                                                                            overflow:
+                                                                                TextOverflow.ellipsis,
+                                                                            style: TextStyle(
+                                                                              fontSize: 11,
+                                                                              fontWeight: FontWeight.w500,
+                                                                              fontStyle: FontStyle.italic,
+                                                                              color: isDark ? AppColors.textLightMuted : AppColors.textDarkMuted,
+                                                                            ),
+                                                                          ),
+                                                                        ),
+                                                                      ],
+                                                                    ),
+                                                            ),
+                                                        ],
+                                                      );
+                                                    },
+                                                  ),
+                                                if (activeTab ==
+                                                    'progress') ...[
+                                                  // Adaptive Progress Bar & Counter
+                                                  Row(
+                                                    mainAxisAlignment:
+                                                        MainAxisAlignment
+                                                            .spaceBetween,
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .center,
+                                                    children: [
+                                                      Expanded(
+                                                        child: Column(
+                                                          crossAxisAlignment:
+                                                              CrossAxisAlignment
+                                                                  .start,
+                                                          children: [
+                                                            Wrap(
+                                                              crossAxisAlignment:
+                                                                  WrapCrossAlignment
+                                                                      .center,
+                                                              spacing: 8,
+                                                              runSpacing: 2,
+                                                              children: [
+                                                                Text(
+                                                                  '$progressPercent% ${AppStrings.complete}',
+                                                                  style: TextStyle(
+                                                                    fontSize:
+                                                                        13,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w700,
+                                                                    color:
+                                                                        projectAccent,
+                                                                    letterSpacing:
+                                                                        0.5,
+                                                                  ),
+                                                                ),
+                                                                Text(
+                                                                  '($doneCount of $totalCount Stages Done)',
+                                                                  style: TextStyle(
+                                                                    fontSize:
+                                                                        11,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w600,
+                                                                    color:
+                                                                        isDark
+                                                                        ? AppColors
+                                                                              .textLightMuted
+                                                                        : AppColors
+                                                                              .textDarkMuted,
+                                                                  ),
+                                                                ),
+                                                              ],
+                                                            ),
+                                                            const SizedBox(
+                                                              height: 4,
+                                                            ),
+                                                            Text(
+                                                              totalCount == 0
+                                                                  ? 'Design & Planning phase — 0 stages added'
+                                                                  : doneCount ==
+                                                                        totalCount
+                                                                  ? 'All milestone stages completed'
+                                                                  : 'Current Stage: $activeStage',
+                                                              style: AppTypography.bodySmall(isDark).copyWith(
+                                                                color:
+                                                                    doneCount ==
+                                                                            totalCount &&
+                                                                        totalCount >
+                                                                            0
+                                                                    ? AppColors
+                                                                          .success
+                                                                    : null,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w600,
+                                                              ),
+                                                              maxLines: 1,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                      // Update Progress Button (Toggles stage checklist)
+                                                      InstantPressFeedback(
+                                                        child: OutlinedButton.icon(
+                                                          onPressed: () {
+                                                            setState(() {
+                                                              _projects[rawIndex]['isChecklistOpen'] =
+                                                                  !isChecklistOpen;
+                                                            });
+                                                          },
+                                                          icon: Icon(
+                                                            isChecklistOpen
+                                                                ? Icons
+                                                                      .keyboard_arrow_up_rounded
+                                                                : Icons
+                                                                      .checklist_rtl_rounded,
+                                                            size: 16,
+                                                            color:
+                                                                isChecklistOpen
+                                                                ? AppColors
+                                                                      .brandPeach
+                                                                : (isDark
+                                                                      ? AppColors
+                                                                            .textLightPrimary
+                                                                      : AppColors
+                                                                            .textDarkPrimary),
+                                                          ),
+                                                          label: Text(
+                                                            isChecklistOpen
+                                                                ? AppStrings
+                                                                      .hideStages
+                                                                : AppStrings
+                                                                      .updateProgress,
+                                                            style: TextStyle(
+                                                              fontSize: 12,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700,
+                                                              color:
+                                                                  isChecklistOpen
+                                                                  ? AppColors
+                                                                        .brandPeach
+                                                                  : (isDark
+                                                                        ? AppColors
+                                                                              .textLightPrimary
+                                                                        : AppColors
+                                                                              .textDarkPrimary),
+                                                            ),
+                                                          ),
+                                                          style: AppSizes.compactOutlinedStyle(
+                                                            foregroundColor:
+                                                                isChecklistOpen
+                                                                ? AppColors
+                                                                      .brandPeach
+                                                                : (isDark
+                                                                      ? AppColors
+                                                                            .textLightPrimary
+                                                                      : AppColors
+                                                                            .textDarkPrimary),
+                                                            borderColor:
+                                                                isChecklistOpen
+                                                                ? AppColors
+                                                                      .brandPeach
+                                                                : (isDark
+                                                                      ? AppColors
+                                                                            .darkBorder
+                                                                      : AppColors
+                                                                            .lightBorder),
+                                                            padding:
+                                                                const EdgeInsets.symmetric(
+                                                                  horizontal:
+                                                                      12,
+                                                                ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  const SizedBox(height: 10),
+
+                                                  // Adaptive Linear Progress Indicator
+                                                  ClipRRect(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          4.0,
+                                                        ),
+                                                    child: TweenAnimationBuilder<double>(
+                                                      duration: const Duration(
+                                                        milliseconds: 220,
+                                                      ),
+                                                      curve:
+                                                          Curves.easeOutCubic,
+                                                      tween: Tween<double>(
+                                                        begin: 0.0,
+                                                        end: progress,
+                                                      ),
+                                                      builder: (context, val, _) {
+                                                        return LinearProgressIndicator(
+                                                          value: val,
+                                                          minHeight: 6,
+                                                          backgroundColor:
+                                                              isDark
+                                                              ? AppColors
+                                                                    .darkBorder
+                                                              : AppColors
+                                                                    .lightBorder,
+                                                          valueColor:
+                                                              AlwaysStoppedAnimation<
+                                                                Color
+                                                              >(projectAccent),
+                                                        );
+                                                      },
+                                                    ),
+                                                  ),
+
+                                                  // Expandable Stage Checklist with 3-Line Reorder Handles
+                                                  if (isChecklistOpen) ...[
+                                                    const SizedBox(height: 18),
+                                                    Container(
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                            16,
+                                                          ),
+                                                      decoration: BoxDecoration(
+                                                        color: isDark
+                                                            ? AppColors
+                                                                  .darkCardElevated
+                                                            : AppColors
+                                                                  .lightBackground,
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              4.0,
+                                                            ),
+                                                        border: Border.all(
+                                                          color:
+                                                              (isDark
+                                                                      ? AppColors
+                                                                            .darkBorder
+                                                                      : AppColors
+                                                                            .lightBorder)
+                                                                  .withValues(
+                                                                    alpha: 0.8,
+                                                                  ),
+                                                          width: 0.8,
+                                                        ),
+                                                      ),
+                                                      child: Column(
+                                                        crossAxisAlignment:
+                                                            CrossAxisAlignment
+                                                                .start,
+                                                        children: [
+                                                          Wrap(
+                                                            alignment:
+                                                                WrapAlignment
+                                                                    .spaceBetween,
+                                                            crossAxisAlignment:
+                                                                WrapCrossAlignment
+                                                                    .center,
+                                                            spacing: 8,
+                                                            runSpacing: 4,
+                                                            children: [
+                                                              const Text(
+                                                                'PROJECT EXECUTION STAGES',
+                                                                style: TextStyle(
+                                                                  fontSize: 11,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w700,
+                                                                  letterSpacing:
+                                                                      1.0,
+                                                                  color: AppColors
+                                                                      .brandPeach,
+                                                                ),
+                                                              ),
+                                                              if (stages
+                                                                  .isNotEmpty)
+                                                                Row(
+                                                                  mainAxisSize:
+                                                                      MainAxisSize
+                                                                          .min,
+                                                                  children: [
+                                                                    Icon(
+                                                                      Icons
+                                                                          .reorder_rounded,
+                                                                      size: 13,
+                                                                      color:
+                                                                          isDark
+                                                                          ? AppColors.textLightMuted
+                                                                          : AppColors.textDarkMuted,
+                                                                    ),
+                                                                    const SizedBox(
+                                                                      width: 4,
+                                                                    ),
+                                                                    Text(
+                                                                      'Drag 3-lines to reorder',
+                                                                      style: TextStyle(
+                                                                        fontSize:
+                                                                            10,
+                                                                        fontWeight:
+                                                                            FontWeight.w600,
+                                                                        color:
+                                                                            isDark
+                                                                            ? AppColors.textLightMuted
+                                                                            : AppColors.textDarkMuted,
+                                                                      ),
+                                                                    ),
+                                                                  ],
+                                                                ),
+                                                            ],
+                                                          ),
+                                                          const SizedBox(
+                                                            height: 12,
+                                                          ),
+
+                                                          // Reorderable List of Stages or Empty State
+                                                          if (stages.isEmpty)
+                                                            Padding(
+                                                              padding:
+                                                                  const EdgeInsets.symmetric(
+                                                                    vertical:
+                                                                        12,
+                                                                  ),
+                                                              child: Center(
+                                                                child: Text(
+                                                                  'No execution stages listed yet.\nAdd custom stages below to begin tracking execution progress.',
+                                                                  textAlign:
+                                                                      TextAlign
+                                                                          .center,
+                                                                  style:
+                                                                      AppTypography.bodySmall(
+                                                                        isDark,
+                                                                      ).copyWith(
+                                                                        color:
+                                                                            isDark
+                                                                            ? AppColors.textLightMuted
+                                                                            : AppColors.textDarkMuted,
+                                                                        height:
+                                                                            1.4,
+                                                                      ),
+                                                                ),
+                                                              ),
+                                                            )
+                                                          else
+                                                            SnappyReorderableStagesList(
+                                                              stages: stages,
+                                                              color:
+                                                                  projectAccent,
+                                                              isDark: isDark,
+                                                              isReadOnly:
+                                                                  !canModifyStages,
+                                                              onToggleStage:
+                                                                  (
+                                                                    stageIdx,
+                                                                  ) => _toggleStage(
+                                                                    rawIndex,
+                                                                    stageIdx,
+                                                                  ),
+                                                              onRemoveStage:
+                                                                  (
+                                                                    stageIdx,
+                                                                  ) => _removeStage(
+                                                                    rawIndex,
+                                                                    stageIdx,
+                                                                  ),
+                                                              onReorderStage:
+                                                                  (
+                                                                    oldIdx,
+                                                                    newIdx,
+                                                                  ) => _reorderStage(
+                                                                    rawIndex,
+                                                                    oldIdx,
+                                                                    newIdx,
+                                                                  ),
+                                                            ),
+                                                          const SizedBox(
+                                                            height: 14,
+                                                          ),
+
+                                                          if (canModifyStages)
+                                                            // Inline "+ Add Stage" Input Field
+                                                            Row(
+                                                              children: [
+                                                                Expanded(
+                                                                  child: SizedBox(
+                                                                    height: AppSizes
+                                                                        .controlBoxHeight,
+                                                                    child: TextField(
+                                                                      controller:
+                                                                          _getController(
+                                                                            rawIndex,
+                                                                          ),
+                                                                      keyboardType:
+                                                                          TextInputType
+                                                                              .text,
+                                                                      textCapitalization:
+                                                                          TextCapitalization
+                                                                              .sentences,
+                                                                      style: const TextStyle(
+                                                                        fontSize:
+                                                                            13,
+                                                                      ),
+                                                                      decoration: InputDecoration(
+                                                                        hintText: '+ Add custom milestone stage...',
+                                                                        hintStyle: TextStyle(
+                                                                          fontSize:
+                                                                              12.5,
+                                                                          color:
+                                                                              isDark
+                                                                              ? AppColors.textLightMuted
+                                                                              : AppColors.textDarkMuted,
+                                                                        ),
+                                                                        contentPadding: const EdgeInsets.symmetric(
+                                                                          horizontal:
+                                                                              12,
+                                                                          vertical:
+                                                                              11,
+                                                                        ),
+                                                                        border: OutlineInputBorder(
+                                                                          borderRadius:
+                                                                              AppSizes.borderRadiusMd,
+                                                                          borderSide: BorderSide(
+                                                                            color:
+                                                                                isDark
+                                                                                ? AppColors.darkBorder
+                                                                                : AppColors.lightBorder,
+                                                                            width:
+                                                                                0.8,
+                                                                          ),
+                                                                        ),
+                                                                      ),
+                                                                      onSubmitted:
+                                                                          (
+                                                                            _,
+                                                                          ) => _addNewStage(
+                                                                            rawIndex,
+                                                                          ),
+                                                                    ),
+                                                                  ),
+                                                                ),
+                                                                const SizedBox(
+                                                                  width: 8,
+                                                                ),
+                                                                InstantPressFeedback(
+                                                                  child: SizedBox(
+                                                                    height: AppSizes
+                                                                        .controlBoxHeight,
+                                                                    child: ElevatedButton.icon(
+                                                                      style: ElevatedButton.styleFrom(
+                                                                        backgroundColor:
+                                                                            projectAccent,
+                                                                        foregroundColor:
+                                                                            Colors.black,
+                                                                        minimumSize: const Size(
+                                                                          88,
+                                                                          AppSizes
+                                                                              .controlBoxHeight,
+                                                                        ),
+                                                                        padding: const EdgeInsets.symmetric(
+                                                                          horizontal:
+                                                                              16,
+                                                                        ),
+                                                                        shape: const RoundedRectangleBorder(
+                                                                          borderRadius:
+                                                                              AppSizes.borderRadiusMd,
+                                                                        ),
+                                                                      ),
+                                                                      onPressed: () =>
+                                                                          _addNewStage(
+                                                                            rawIndex,
+                                                                          ),
+                                                                      icon: const Icon(
+                                                                        Icons
+                                                                            .add_rounded,
+                                                                        size:
+                                                                            17,
+                                                                      ),
+                                                                      label: const Text(
+                                                                        AppStrings
+                                                                            .addStage,
+                                                                        style: TextStyle(
+                                                                          fontSize:
+                                                                              13,
+                                                                          fontWeight:
+                                                                              FontWeight.w700,
+                                                                        ),
+                                                                      ),
+                                                                    ),
+                                                                  ),
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          if (!canModifyStages)
+                                                            Padding(
+                                                              padding:
+                                                                  const EdgeInsets.symmetric(
+                                                                    vertical: 4,
+                                                                  ),
+                                                              child: Row(
+                                                                children: [
+                                                                  Icon(
+                                                                    Icons
+                                                                        .lock_clock_outlined,
+                                                                    size: 13,
+                                                                    color:
+                                                                        isDark
+                                                                        ? AppColors
+                                                                              .textLightMuted
+                                                                        : AppColors
+                                                                              .textDarkMuted,
+                                                                  ),
+                                                                  const SizedBox(
+                                                                    width: 6,
+                                                                  ),
+                                                                  Expanded(
+                                                                    child: Text(
+                                                                      'Milestone stages managed by Site Supervisors, Designers & PMs.',
+                                                                      style: TextStyle(
+                                                                        fontSize:
+                                                                            11,
+                                                                        fontStyle:
+                                                                            FontStyle.italic,
+                                                                        color:
+                                                                            isDark
+                                                                            ? AppColors.textLightMuted
+                                                                            : AppColors.textDarkMuted,
+                                                                      ),
+                                                                    ),
+                                                                  ),
+                                                                ],
+                                                              ),
+                                                            ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ],
+
+                                                  const SizedBox(height: 12),
+                                                  // Bottom info bar: Handover Target
+                                                  SizedBox(
+                                                    width: double.infinity,
+                                                    child: Wrap(
+                                                      alignment: WrapAlignment
+                                                          .spaceBetween,
+                                                      crossAxisAlignment:
+                                                          WrapCrossAlignment
+                                                              .center,
+                                                      spacing: 8,
+                                                      runSpacing: 4,
+                                                      children: [
+                                                        Text(
+                                                          'Handover: ${p['handover']}',
+                                                          style:
+                                                              AppTypography.bodySmall(
+                                                                isDark,
+                                                              ),
+                                                        ),
+                                                        Text(
+                                                          totalCount == 0
+                                                              ? '0 execution stages'
+                                                              : '${totalCount - doneCount} stages remaining',
+                                                          style:
+                                                              AppTypography.bodySmall(
+                                                                isDark,
+                                                              ).copyWith(
+                                                                color:
+                                                                    projectAccent,
+                                                              ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(height: 10),
+                                          InkWell(
+                                            borderRadius:
+                                                AppSizes.borderRadiusMd,
+                                            onTap: () {
+                                              HapticFeedback.selectionClick();
+                                              setState(() {
+                                                _expandedProjects.remove(
+                                                  projectKey,
+                                                );
+                                              });
+                                            },
+                                            child: Container(
+                                              width: double.infinity,
+                                              constraints: const BoxConstraints(
+                                                minHeight: 40,
+                                              ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    vertical: 9,
+                                                    horizontal: 12,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color:
+                                                    (isDark
+                                                            ? Colors.white
+                                                            : Colors.black)
+                                                        .withValues(
+                                                          alpha: 0.04,
+                                                        ),
+                                                borderRadius:
+                                                    AppSizes.borderRadiusMd,
+                                                border: Border.all(
+                                                  color:
+                                                      (isDark
+                                                              ? AppColors
+                                                                    .darkBorder
+                                                              : AppColors
+                                                                    .lightBorder)
+                                                          .withValues(
+                                                            alpha: 0.55,
+                                                          ),
+                                                  width: 0.8,
+                                                ),
+                                              ),
+                                              child: Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                children: [
+                                                  Flexible(
+                                                    child: Text(
+                                                      'Collapse Project Details',
+                                                      style: TextStyle(
+                                                        fontSize: 12.5,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color: isDark
+                                                            ? AppColors
+                                                                  .textLightSecondary
+                                                            : AppColors
+                                                                  .textDarkSecondary,
+                                                      ),
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      maxLines: 1,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  Icon(
+                                                    Icons.arrow_drop_up_rounded,
+                                                    size: 20,
+                                                    color: isDark
+                                                        ? AppColors
+                                                              .textLightSecondary
+                                                        : AppColors
+                                                              .textDarkSecondary,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
                                     ),
-                                  ],
+                                  ),
+                                  // Left signature typology accent bar (5px)
+                                  Positioned(
+                                    left: 0,
+                                    top: 0,
+                                    bottom: 0,
+                                    width: 5.0,
+                                    child: Container(color: projectAccent),
+                                  ),
                                 ],
                               ),
                             ),
-                            // Left signature typology accent bar (5px)
-                            Positioned(
-                              left: 0,
-                              top: 0,
-                              bottom: 0,
-                              width: 5.0,
-                              child: Container(color: projectAccent),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                    ),
-                    ),
-                  );
-                },
+                    );
+                  },
                 ),
         ),
       ],
@@ -4517,7 +4529,8 @@ class _ProjectsViewState extends State<ProjectsView> {
               ),
               DetailMetric(
                 label: 'Completion',
-                value: '${(progress * 100).round()}% ($doneCount/${stages.length})',
+                value:
+                    '${(progress * 100).round()}% ($doneCount/${stages.length})',
                 color: statusColor,
                 icon: Icons.pie_chart_rounded,
               ),
@@ -4553,8 +4566,8 @@ class _ProjectsViewState extends State<ProjectsView> {
             DetailSectionTitle(label: 'Execution Stages', isDark: isDark),
             ...stages.take(8).map((s) {
               final isDone = s['isDone'] == true;
-              final title = s['title'] as String? ??
-                  (s['name'] as String? ?? 'Stage');
+              final title =
+                  s['title'] as String? ?? (s['name'] as String? ?? 'Stage');
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 3),
                 child: Row(
@@ -4572,10 +4585,12 @@ class _ProjectsViewState extends State<ProjectsView> {
                         title,
                         style: TextStyle(
                           fontSize: 12,
-                          fontWeight:
-                              isDone ? FontWeight.w600 : FontWeight.w600,
-                          decoration:
-                              isDone ? TextDecoration.lineThrough : null,
+                          fontWeight: isDone
+                              ? FontWeight.w600
+                              : FontWeight.w600,
+                          decoration: isDone
+                              ? TextDecoration.lineThrough
+                              : null,
                         ),
                       ),
                     ),
@@ -4607,7 +4622,8 @@ class _ProjectsViewState extends State<ProjectsView> {
           ),
           onPressed: () {
             Navigator.of(dialogCtx).pop();
-            final projectKey = p['id']?.toString() ?? p['name'] as String? ?? '';
+            final projectKey =
+                p['id']?.toString() ?? p['name'] as String? ?? '';
             setState(() => _expandedProjects.add(projectKey));
           },
         ),

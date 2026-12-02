@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,10 +14,10 @@ import '../../../core/theme/app_sizes.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/app_notification.dart';
 import '../../../core/widgets/pill_box.dart';
-import '../../../core/widgets/quick_fade_dropdown.dart';
 import '../../../core/widgets/screen_layout.dart';
 import '../../../core/widgets/stat_card.dart';
 import '../../../core/widgets/stat_strip.dart';
+import '../../auth/dialogs/change_own_password_dialog.dart';
 import '../../auth/state/auth_provider.dart';
 import '../../team/widgets/staff_management_sheet.dart';
 
@@ -70,8 +72,7 @@ class _StudioSettingsArchiveScreenState
     if (!auth.canManageTeam && auth.currentRole != UserRole.proprietor) {
       AppNotification.show(
         context,
-        message:
-            'Action restricted: Only the Proprietor can bulk-download all project photo archives.',
+        message: 'Action restricted: Only the Proprietor can bulk-download all project photo archives.',
       );
       return;
     }
@@ -83,9 +84,9 @@ class _StudioSettingsArchiveScreenState
     try {
       final result =
           await PhotoArchiveService.downloadSegmentedProjectPhotosArchive(
-        photoRetentionMonths: auth.photoRetentionMonths,
-        cadRetentionMonths: auth.cadRetentionMonths,
-      );
+            photoRetentionMonths: auth.photoRetentionMonths,
+            cadRetentionMonths: auth.cadRetentionMonths,
+          );
       String? savedLocation = result.zipFilePath;
       try {
         final pickedSaveUri = await FilePicker.saveFile(
@@ -104,7 +105,7 @@ class _StudioSettingsArchiveScreenState
         _isExporting = false;
         _lastExportResult = result;
       });
-      HapticFeedback.mediumImpact();
+      unawaited(HapticFeedback.mediumImpact());
       if (!context.mounted) return;
       AppNotification.show(
         context,
@@ -144,18 +145,13 @@ class _StudioSettingsArchiveScreenState
         titleSpacing: 8,
         title: Text(
           'Studio Settings & Media Archive',
-          style: AppTypography.titleLarge(isDark).copyWith(
-            fontWeight: FontWeight.w700,
-          ),
+          style: AppTypography.titleLarge(isDark)
+              .copyWith(fontWeight: FontWeight.w700),
         ),
       ),
       body: ScreenScrollView(
         children: [
-          const ScreenHeader(
-            'Studio Controls, Retention & Photo Archive',
-            subtitle:
-                'Backend media reservation policies, segmented project photo exports, and workspace preferences',
-          ),
+          const ScreenHeader('Settings'),
           const SizedBox(height: ScreenLayout.headerGap),
 
           // Summary KPI Strip
@@ -164,7 +160,9 @@ class _StudioSettingsArchiveScreenState
               StatCard(
                 title: 'Photo Retention',
                 value: '${auth.photoRetentionMonths} Months',
-                subtitle: auth.photoRetentionMonths == 6 ? 'Default' : 'Extended',
+                subtitle: auth.photoRetentionMonths == 6
+                    ? 'Default'
+                    : 'Extended',
                 icon: Icons.photo_library_rounded,
                 accentColor: AppColors.brandPeach,
               ),
@@ -263,9 +261,8 @@ class _StudioSettingsArchiveScreenState
                   children: [
                     Text(
                       'Backend Media & CAD Retention Policies',
-                      style: AppTypography.titleMedium(isDark).copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: AppTypography.titleMedium(isDark)
+                          .copyWith(fontWeight: FontWeight.w700),
                     ),
                     Text(
                       'Uploaded site photos are reserved on the backend for 6 months by default, with an option to extend to 12 months.',
@@ -301,8 +298,7 @@ class _StudioSettingsArchiveScreenState
                     if (!canConfigureRetention) {
                       AppNotification.show(
                         context,
-                        message:
-                            'Only the Proprietor can modify backend retention policies.',
+                        message: 'Only the Proprietor can modify backend retention policies.',
                       );
                       return;
                     }
@@ -310,8 +306,7 @@ class _StudioSettingsArchiveScreenState
                     auth.setPhotoRetentionMonths(6);
                     AppNotification.show(
                       context,
-                      message:
-                          'Backend site photo retention set to 6 Months (Default).',
+                      message: 'Backend site photo retention set to 6 Months (Default).',
                     );
                   },
                 ),
@@ -328,8 +323,7 @@ class _StudioSettingsArchiveScreenState
                     if (!canConfigureRetention) {
                       AppNotification.show(
                         context,
-                        message:
-                            'Only the Proprietor can modify backend retention policies.',
+                        message: 'Only the Proprietor can modify backend retention policies.',
                       );
                       return;
                     }
@@ -359,7 +353,8 @@ class _StudioSettingsArchiveScreenState
           const SizedBox(height: 8),
           Row(
             children: [
-              for (final months in StorageService.supportedCadRetentionMonths) ...[
+              for (final months
+                  in StorageService.supportedCadRetentionMonths) ...[
                 if (months != StorageService.supportedCadRetentionMonths.first)
                   const SizedBox(width: 8),
                 Expanded(
@@ -375,8 +370,7 @@ class _StudioSettingsArchiveScreenState
                       if (!canConfigureRetention) {
                         AppNotification.show(
                           context,
-                          message:
-                              'Only the Proprietor can modify CAD retention policies.',
+                          message: 'Only the Proprietor can modify CAD retention policies.',
                         );
                         return;
                       }
@@ -434,26 +428,27 @@ class _StudioSettingsArchiveScreenState
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Project-Segmented Photo Hierarchy Archive',
-                        style: AppTypography.titleMedium(isDark).copyWith(
-                          fontWeight: FontWeight.w700,
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Project-Segmented Photo Hierarchy Archive',
+                          style: AppTypography.titleMedium(isDark)
+                              .copyWith(fontWeight: FontWeight.w700),
                         ),
-                      ),
-                      Text(
-                        '${manifest.totalPhotos} site photos organized into ${manifest.totalProjects} project folders • Reserved for ${auth.photoRetentionMonths} months',
-                        style: AppTypography.bodySmall(isDark),
-                      ),
-                    ],
+                        Text(
+                          '${manifest.totalPhotos} site photos organized into ${manifest.totalProjects} project folders • Reserved for ${auth.photoRetentionMonths} months',
+                          style: AppTypography.bodySmall(isDark),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
               if (canDownload)
                 SizedBox(
-                  height: 38,
+                  height: 32,
                   child: ElevatedButton.icon(
                     key: const Key('download_all_project_photos_btn'),
                     onPressed: _isExporting
@@ -461,22 +456,32 @@ class _StudioSettingsArchiveScreenState
                         : () => _handleDownloadAllPhotos(context, auth),
                     icon: _isExporting
                         ? const SizedBox(
-                            width: 14,
-                            height: 14,
+                            width: 12,
+                            height: 12,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
                               color: Colors.black,
                             ),
                           )
-                        : const Icon(Icons.download_rounded, size: 16),
+                        : const Icon(Icons.download_rounded, size: 14),
                     label: Text(
                       _isExporting
                           ? 'Packaging Archive...'
                           : 'Download All Photos (.ZIP)',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.brandPeach,
                       foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                   ),
                 )
@@ -564,8 +569,10 @@ class _StudioSettingsArchiveScreenState
                       fontWeight: FontWeight.w700,
                       color: AppColors.brandPeach,
                     ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                const SizedBox(width: 8),
                 StatusTagPill(
                   label: '${manifest.photoRetentionMonths}M Backend Lock',
                   accentColor: AppColors.brandPeach,
@@ -579,8 +586,7 @@ class _StudioSettingsArchiveScreenState
             const EmptyStateCard(
               icon: Icons.photo_album_outlined,
               title: 'No Project Photo Folders Available',
-              message:
-                  'Create a project and upload site inspection photos to populate the hierarchical archive.',
+              message: 'Create a project and upload site inspection photos to populate the hierarchical archive.',
             )
           else
             ListView.separated(
@@ -590,8 +596,9 @@ class _StudioSettingsArchiveScreenState
               separatorBuilder: (_, _) => const SizedBox(height: 8),
               itemBuilder: (context, index) {
                 final folder = manifest.projectFolders[index];
-                final isExpanded =
-                    _expandedFolderNames.contains(folder.folderName);
+                final isExpanded = _expandedFolderNames.contains(
+                  folder.folderName,
+                );
 
                 return Container(
                   decoration: BoxDecoration(
@@ -600,10 +607,11 @@ class _StudioSettingsArchiveScreenState
                         : AppColors.lightBackground,
                     borderRadius: BorderRadius.circular(6.0),
                     border: Border.all(
-                      color: (isDark
-                              ? AppColors.darkBorder
-                              : AppColors.lightBorder)
-                          .withValues(alpha: 0.7),
+                      color:
+                          (isDark
+                                  ? AppColors.darkBorder
+                                  : AppColors.lightBorder)
+                              .withValues(alpha: 0.7),
                       width: 0.8,
                     ),
                   ),
@@ -642,14 +650,13 @@ class _StudioSettingsArchiveScreenState
                                   children: [
                                     Text(
                                       '├── ${folder.folderName}/',
-                                      style: AppTypography.bodyMedium(
-                                        isDark,
-                                      ).copyWith(
-                                        fontWeight: FontWeight.w700,
-                                        color: isDark
-                                            ? AppColors.textLightPrimary
-                                            : AppColors.textDarkPrimary,
-                                      ),
+                                      style: AppTypography.bodyMedium(isDark)
+                                          .copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            color: isDark
+                                                ? AppColors.textLightPrimary
+                                                : AppColors.textDarkPrimary,
+                                          ),
                                     ),
                                     Text(
                                       '${folder.projectName} • ${folder.photos.length} Photo(s)',
@@ -690,9 +697,11 @@ class _StudioSettingsArchiveScreenState
                             padding: const EdgeInsets.fromLTRB(20, 8, 12, 10),
                             child: Column(
                               children: [
-                                for (int pIdx = 0;
-                                    pIdx < folder.photos.length;
-                                    pIdx++) ...[
+                                for (
+                                  int pIdx = 0;
+                                  pIdx < folder.photos.length;
+                                  pIdx++
+                                ) ...[
                                   if (pIdx > 0) const SizedBox(height: 6),
                                   Row(
                                     children: [
@@ -709,14 +718,17 @@ class _StudioSettingsArchiveScreenState
                                           children: [
                                             Text(
                                               folder.photos[pIdx].fileName,
-                                              style: AppTypography.bodySmall(
-                                                isDark,
-                                              ).copyWith(
-                                                fontWeight: FontWeight.w600,
-                                                color: isDark
-                                                    ? AppColors.textLightPrimary
-                                                    : AppColors.textDarkPrimary,
-                                              ),
+                                              style:
+                                                  AppTypography.bodySmall(
+                                                    isDark,
+                                                  ).copyWith(
+                                                    fontWeight: FontWeight.w600,
+                                                    color: isDark
+                                                        ? AppColors
+                                                              .textLightPrimary
+                                                        : AppColors
+                                                              .textDarkPrimary,
+                                                  ),
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                             ),
@@ -774,10 +786,9 @@ class _StudioSettingsArchiveScreenState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Workspace Preferences & Demo Controls',
-            style: AppTypography.titleMedium(isDark).copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+            'Workspace Preferences',
+            style: AppTypography.titleMedium(isDark)
+                .copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 12),
 
@@ -814,52 +825,15 @@ class _StudioSettingsArchiveScreenState
             ],
           ),
           const Divider(height: 20),
-
-          // Demo Role Switcher
-          Text(
-            'ACTIVE DEMO ROLE',
-            style: AppTypography.labelSmall(isDark).copyWith(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w800,
+          SizedBox(
+            width: double.infinity,
+            height: 40,
+            child: OutlinedButton.icon(
+              onPressed: () => ChangeOwnPasswordDialog.show(context),
+              icon: const Icon(Icons.lock_outline_rounded, size: 16),
+              label: const Text('Change Account Password'),
             ),
           ),
-          const SizedBox(height: 8),
-          QuickFadeDropdown<UserRole>(
-            value: auth.currentRole,
-            isExpanded: true,
-            items: UserRole.values
-                .map(
-                  (r) => DropdownMenuItem<UserRole>(
-                    value: r,
-                    child: Text(r.title),
-                  ),
-                )
-                .toList(),
-            onChanged: (newRole) {
-              if (newRole != null) {
-                auth.switchRole(newRole);
-                AppNotification.show(
-                  context,
-                  message: 'Active demo role switched to ${newRole.title}',
-                );
-              }
-            },
-          ),
-          if (auth.canManageTeam) ...[
-            const Divider(height: 24),
-            SizedBox(
-              width: double.infinity,
-              height: 40,
-              child: OutlinedButton.icon(
-                onPressed: () =>
-                    showStaffManagementSheet(context, initialTabIndex: 0),
-                icon: const Icon(Icons.notifications_active_rounded, size: 16),
-                label: Text(
-                  'Staff Onboarding Notifications (${auth.pendingUsers.length} Pending)',
-                ),
-              ),
-            ),
-          ],
         ],
       ),
     );

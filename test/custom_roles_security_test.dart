@@ -5,37 +5,44 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:assist_interiors_dashboard/core/constants/app_constants.dart';
+import 'package:assist_interiors_dashboard/core/theme/app_sizes.dart';
 import 'package:assist_interiors_dashboard/core/permissions/app_permissions.dart';
 import 'package:assist_interiors_dashboard/core/services/photo_archive_service.dart';
 import 'package:assist_interiors_dashboard/core/services/storage_service.dart';
 import 'package:assist_interiors_dashboard/core/utils/app_notification.dart';
 import 'package:assist_interiors_dashboard/core/utils/security_hash.dart';
+import 'package:assist_interiors_dashboard/core/widgets/quick_fade_dropdown.dart';
 import 'package:assist_interiors_dashboard/features/auth/models/user_model.dart';
 import 'package:assist_interiors_dashboard/features/auth/state/auth_provider.dart';
 import 'package:assist_interiors_dashboard/features/dashboard/views/main_dashboard_screen.dart';
 import 'package:assist_interiors_dashboard/features/dashboard/widgets/mobile_action_sheets.dart';
 
+import 'helpers/test_fixtures.dart';
+
 void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await StorageService.init();
-    StorageService.clearUsers();
+    await StorageService.clearUsers();
   });
 
   group('Credential Hashing & Sign-Up Security', () {
-    test('salted SHA-256 verifies matching password and rejects wrong password', () {
-      final salt1 = SecurityHash.generateSalt();
-      final salt2 = SecurityHash.generateSalt();
-      expect(salt1, isNot(equals(salt2)));
+    test(
+      'salted SHA-256 verifies matching password and rejects wrong password',
+      () {
+        final salt1 = SecurityHash.generateSalt();
+        final salt2 = SecurityHash.generateSalt();
+        expect(salt1, isNot(equals(salt2)));
 
-      final hash1 = SecurityHash.hashPassword('Secret#123', salt1);
-      final hash2 = SecurityHash.hashPassword('Secret#123', salt2);
-      expect(hash1.length, 64);
-      expect(hash1, isNot(equals(hash2)));
+        final hash1 = SecurityHash.hashPassword('Secret#123', salt1);
+        final hash2 = SecurityHash.hashPassword('Secret#123', salt2);
+        expect(hash1.length, 64);
+        expect(hash1, isNot(equals(hash2)));
 
-      expect(SecurityHash.verifyPassword('Secret#123', salt1, hash1), isTrue);
-      expect(SecurityHash.verifyPassword('WrongPass', salt1, hash1), isFalse);
-    });
+        expect(SecurityHash.verifyPassword('Secret#123', salt1, hash1), isTrue);
+        expect(SecurityHash.verifyPassword('WrongPass', salt1, hash1), isFalse);
+      },
+    );
 
     test('signUp blocks duplicate emails, prevents self-Proprietor escalation, and enforces password on login', () {
       final auth = AuthProvider();
@@ -68,24 +75,18 @@ void main() {
       );
 
       // Pending user cannot log in even with right password
-      expect(
-        auth.login('meera@studio.in', 'MyStrongPassword!9'),
-        isFalse,
-      );
+      expect(auth.login('meera@studio.in', 'MyStrongPassword!9'), isFalse);
       expect(auth.lastAuthError, contains('pending approval'));
 
       // Proprietor signs in & approves applicant with wrong-password check afterwards
-      auth.quickLoginAs(UserRole.proprietor);
+      auth.establishTestSession(role: UserRole.proprietor);
       expect(auth.approveUser(applicant.id), isTrue);
 
       auth.logout();
       expect(auth.login('meera@studio.in', 'WrongPassword'), isFalse);
       expect(auth.lastAuthError, contains('Incorrect password'));
 
-      expect(
-        auth.login('meera@studio.in', 'MyStrongPassword!9'),
-        isTrue,
-      );
+      expect(auth.login('meera@studio.in', 'MyStrongPassword!9'), isTrue);
       expect(auth.currentUser?.email, 'meera@studio.in');
     });
   });
@@ -104,7 +105,7 @@ void main() {
       );
 
       // Switch to Sales user -> all governance mutations must return false
-      auth.quickLoginAs(UserRole.sales);
+      auth.establishTestSession(role: UserRole.sales);
       expect(auth.canManageTeam, isFalse);
       expect(auth.approveUser(pending.id), isFalse);
       expect(
@@ -116,7 +117,7 @@ void main() {
       );
 
       // Switch to Master Proprietor -> approve Rohan with custom role & checked permissions
-      auth.quickLoginAs(UserRole.proprietor);
+      auth.establishTestSession(role: UserRole.proprietor);
       expect(auth.canManageTeam, isTrue);
 
       // Reserved name blocked
@@ -133,10 +134,7 @@ void main() {
         UserRole.supervisor,
         null,
         'Senior Client Coordinator',
-        {
-          AppPermissionKey.manageSales,
-          AppPermissionKey.manageDesignAssets,
-        },
+        {AppPermissionKey.manageSales, AppPermissionKey.manageDesignAssets},
         true,
       );
       expect(ok, isTrue);
@@ -153,28 +151,19 @@ void main() {
       expect(rohan.effectiveRoleTitle, 'Senior Client Coordinator');
 
       // Allowed checked permissions work
-      expect(
-        AppPermissions.canManageSales(rohan.role, user: rohan),
-        isTrue,
-      );
+      expect(AppPermissions.canManageSales(rohan.role, user: rohan), isTrue);
       expect(
         AppPermissions.canManageDesignAssets(rohan.role, user: rohan),
         isTrue,
       );
 
       // Unchecked permissions & admin governance remain strictly blocked
-      expect(
-        AppPermissions.canCreateProject(rohan.role, user: rohan),
-        isFalse,
-      );
+      expect(AppPermissions.canCreateProject(rohan.role, user: rohan), isFalse);
       expect(
         AppPermissions.canManageAccounts(rohan.role, user: rohan),
         isFalse,
       );
-      expect(
-        AppPermissions.canManageTeam(rohan.role, user: rohan),
-        isFalse,
-      );
+      expect(AppPermissions.canManageTeam(rohan.role, user: rohan), isFalse);
       expect(auth.canManageTeam, isFalse);
       expect(
         auth.createCustomRole(
@@ -186,8 +175,8 @@ void main() {
     });
 
     test('updating a reusable CustomRoleDefinition syncs permissions to assigned staff and persists', () {
-      final auth = AuthProvider();
-      auth.quickLoginAs(UserRole.proprietor);
+      final auth = AuthProvider()
+        ..establishTestSession(role: UserRole.proprietor);
 
       final roleDef = auth.createCustomRole(
         name: 'Site Auditor',
@@ -200,6 +189,7 @@ void main() {
         email: 'kiran@studio.in',
         phone: '+91 91234 56789',
         requestedRole: UserRole.supervisor,
+        password: 'KiranPass#123',
       );
 
       expect(
@@ -241,10 +231,7 @@ void main() {
         AppPermissions.canUpdateTaskStatus(kiran.role, user: kiran),
         isTrue,
       );
-      expect(
-        AppPermissions.canCreateProject(kiran.role, user: kiran),
-        isFalse,
-      );
+      expect(AppPermissions.canCreateProject(kiran.role, user: kiran), isFalse);
     });
   });
 
@@ -257,16 +244,14 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
 
-        final auth = AuthProvider();
-        auth.quickLoginAs(UserRole.proprietor);
+        final auth = AuthProvider()
+          ..establishTestSession(role: UserRole.proprietor);
         final initialPendingCount = auth.pendingUsers.length;
 
         await tester.pumpWidget(
           ChangeNotifierProvider<AuthProvider>.value(
             value: auth,
-            child: const MaterialApp(
-              home: MainDashboardScreen(),
-            ),
+            child: const MaterialApp(home: MainDashboardScreen()),
           ),
         );
         await tester.pump(const Duration(milliseconds: 300));
@@ -274,7 +259,10 @@ void main() {
         // Left side pane button is present on top bar; shows existing pending badge count
         expect(find.byKey(const Key('left_side_pane_btn')), findsOneWidget);
         if (initialPendingCount > 0) {
-          expect(find.byKey(const Key('proprietor_notifications_badge')), findsOneWidget);
+          expect(
+            find.byKey(const Key('proprietor_notifications_badge')),
+            findsOneWidget,
+          );
           expect(
             find.descendant(
               of: find.byKey(const Key('proprietor_notifications_badge')),
@@ -283,7 +271,10 @@ void main() {
             findsOneWidget,
           );
         } else {
-          expect(find.byKey(const Key('proprietor_notifications_badge')), findsNothing);
+          expect(
+            find.byKey(const Key('proprietor_notifications_badge')),
+            findsNothing,
+          );
         }
 
         // New person tries to create an account -> Proprietor immediately receives notification + incremented badge
@@ -297,7 +288,10 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
 
-        expect(find.byKey(const Key('proprietor_notifications_badge')), findsOneWidget);
+        expect(
+          find.byKey(const Key('proprietor_notifications_badge')),
+          findsOneWidget,
+        );
         expect(
           find.descendant(
             of: find.byKey(const Key('proprietor_notifications_badge')),
@@ -305,16 +299,25 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(find.textContaining('Devika Kapoor requested access'), findsOneWidget);
+        expect(
+          find.textContaining('Devika Kapoor requested access'),
+          findsOneWidget,
+        );
 
         // Open Left Side Pane and tap notifications entry -> opens Staff Management & marks unseen notifications read
         await tester.tap(find.byKey(const Key('left_side_pane_btn')));
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('proprietor_notifications_btn')), findsOneWidget);
+        expect(
+          find.byKey(const Key('proprietor_notifications_btn')),
+          findsOneWidget,
+        );
         await tester.tap(find.byKey(const Key('proprietor_notifications_btn')));
         await tester.pumpAndSettle();
 
-        expect(find.text('Executive Staff Access & Governance'), findsOneWidget);
+        expect(
+          find.text('Executive Staff Access & Governance'),
+          findsOneWidget,
+        );
         expect(find.text('Custom Roles (0)'), findsOneWidget);
         expect(find.text('Assign / Custom Role'), findsWidgets);
         expect(auth.unseenPendingCount, 0);
@@ -331,9 +334,9 @@ void main() {
         );
         expect(dismissRect.top, closeTo(assignRect.top, 0.5));
         expect(assignRect.top, closeTo(approveRect.top, 0.5));
-        expect(dismissRect.height, closeTo(38.0, 0.5));
-        expect(assignRect.height, closeTo(38.0, 0.5));
-        expect(approveRect.height, closeTo(38.0, 0.5));
+        expect(dismissRect.height, closeTo(AppSizes.compactButtonHeight, 0.5));
+        expect(assignRect.height, closeTo(AppSizes.compactButtonHeight, 0.5));
+        expect(approveRect.height, closeTo(AppSizes.compactButtonHeight, 0.5));
         expect(dismissRect.width, closeTo(assignRect.width, 1.0));
         expect(assignRect.width, closeTo(approveRect.width, 1.0));
 
@@ -373,17 +376,28 @@ void main() {
 
         // Verify saved custom role & Devika's assigned access
         expect(auth.customRoles.any((r) => r.name == 'Client Liaison'), isTrue);
-        final devika = auth.approvedUsers.firstWhere((u) => u.id == newApplicant.id);
+        final devika = auth.approvedUsers.firstWhere(
+          (u) => u.id == newApplicant.id,
+        );
         expect(devika.effectiveRoleTitle, 'Client Liaison');
-        expect(AppPermissions.canManageSales(devika.role, user: devika), isTrue);
-        expect(AppPermissions.canCreateProject(devika.role, user: devika), isFalse);
+        expect(
+          AppPermissions.canManageSales(devika.role, user: devika),
+          isTrue,
+        );
+        expect(
+          AppPermissions.canCreateProject(devika.role, user: devika),
+          isFalse,
+        );
 
         // Switch active session to Devika (custom role)
-        auth.quickLoginAsUser(devika);
+        auth.establishTestSession(user: devika);
         await tester.pumpAndSettle();
 
         // Notification badge is hidden from custom-role user
-        expect(find.byKey(const Key('proprietor_notifications_badge')), findsNothing);
+        expect(
+          find.byKey(const Key('proprietor_notifications_badge')),
+          findsNothing,
+        );
 
         // Gateway action check: Initiate Project is blocked for Devika
         AppNotification.resetCooldown();
@@ -402,16 +416,14 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
 
-        final auth = AuthProvider();
-        auth.quickLoginAs(UserRole.proprietor);
+        final auth = AuthProvider()
+          ..establishTestSession(role: UserRole.proprietor);
         final initialCount = auth.approvedUsers.length;
 
         await tester.pumpWidget(
           ChangeNotifierProvider<AuthProvider>.value(
             value: auth,
-            child: const MaterialApp(
-              home: MainDashboardScreen(),
-            ),
+            child: const MaterialApp(home: MainDashboardScreen()),
           ),
         );
         await tester.pump(const Duration(milliseconds: 300));
@@ -420,27 +432,29 @@ void main() {
         MainDashboardScreen.navigateToTab(7);
         await tester.pumpAndSettle();
 
-        // Open Invite Staff Member sheet from top action bar
+        // Open Invite Staff sheet from top action bar
         await tester.tap(find.text('Invite Staff').first);
         await tester.pumpAndSettle();
 
-        expect(find.text('Invite Staff Member'), findsOneWidget);
+        expect(find.text('Invite Staff'), findsWidgets);
         expect(find.text('Staff Email'), findsOneWidget);
         expect(find.text('Company Email'), findsNothing);
         expect(find.text('Department Role'), findsOneWidget);
 
         // Open Department Role dropdown and verify deployed popup width matches button width
-        final roleDropdown = find.byType(DropdownButtonFormField<String>);
+        final roleDropdown = find.byType(QuickFadeDropdown<String>);
         expect(roleDropdown, findsOneWidget);
         final buttonRect = tester.getRect(roleDropdown);
 
         await tester.tap(roleDropdown);
         await tester.pumpAndSettle();
 
-        final menuMaterial = find.ancestor(
-          of: find.text('Project Manager').last,
-          matching: find.byType(Material),
-        ).first;
+        final menuMaterial = find
+            .ancestor(
+              of: find.text('Project Manager').last,
+              matching: find.byType(Material),
+            )
+            .first;
         final menuRect = tester.getRect(menuMaterial);
         expect(menuRect.width, closeTo(buttonRect.width, 1.0));
         expect(menuRect.left, closeTo(buttonRect.left, 1.0));
@@ -449,7 +463,7 @@ void main() {
         await tester.tap(find.text('Project Manager').last);
         await tester.pumpAndSettle();
 
-        // Fill in Full Name and Staff Email
+        // Fill in Full Name, Staff Email, Phone Number, and Initial Password
         await tester.enterText(
           find.widgetWithText(TextField, 'Full Name'),
           'Aarav Mehta',
@@ -458,9 +472,17 @@ void main() {
           find.widgetWithText(TextField, 'Staff Email'),
           'aarav@assistinteriors.com',
         );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Phone Number'),
+          '+91 98201 44556',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Initial Password (min 6 chars)'),
+          'AaravPass#123',
+        );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('Send Authorization Invite'));
+        await tester.tap(find.text('Add Staff Member'));
         await tester.pumpAndSettle();
 
         expect(auth.approvedUsers.length, initialCount + 1);
@@ -503,10 +525,10 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
 
-        await StorageService.seedFillerProjectsIfEmpty();
+        await TestFixtures.seedFillerProjectsIfEmpty();
 
-        final auth = AuthProvider();
-        auth.quickLoginAs(UserRole.proprietor);
+        final auth = AuthProvider()
+          ..establishTestSession(role: UserRole.proprietor);
 
         // Default photo retention is 6 months; default CAD retention is 12 months
         expect(auth.photoRetentionMonths, 6);
@@ -516,9 +538,7 @@ void main() {
         await tester.pumpWidget(
           ChangeNotifierProvider<AuthProvider>.value(
             value: auth,
-            child: const MaterialApp(
-              home: MainDashboardScreen(),
-            ),
+            child: const MaterialApp(home: MainDashboardScreen()),
           ),
         );
         await tester.pumpAndSettle();
@@ -528,38 +548,57 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('studio_left_side_pane')), findsOneWidget);
-        expect(find.byKey(const Key('side_pane_photo_retention_6m')), findsOneWidget);
-        expect(find.byKey(const Key('side_pane_photo_retention_12m')), findsOneWidget);
+        expect(
+          find.byKey(const Key('side_pane_photo_retention_6m')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('side_pane_photo_retention_12m')),
+          findsOneWidget,
+        );
 
         // Switch photo retention to 12 Months from Left Side Pane
-        await tester.tap(find.byKey(const Key('side_pane_photo_retention_12m')));
+        await tester.tap(
+          find.byKey(const Key('side_pane_photo_retention_12m')),
+        );
         await tester.pumpAndSettle();
         expect(auth.photoRetentionMonths, 12);
         expect(StorageService.getPhotoRetentionMonths(), 12);
 
         // Verify 24M CAD retention option is removed and switch CAD retention to 6 Months
-        expect(find.byKey(const Key('side_pane_cad_retention_24m')), findsNothing);
+        expect(
+          find.byKey(const Key('side_pane_cad_retention_24m')),
+          findsNothing,
+        );
         await tester.tap(find.byKey(const Key('side_pane_cad_retention_6m')));
         await tester.pumpAndSettle();
         expect(auth.cadRetentionMonths, 6);
         expect(StorageService.getCadRetentionMonths(), 6);
 
         // Open full Studio Settings & Photo Archive screen from Left Side Pane
-        final openSettingsBtn = find.byKey(const Key('side_pane_open_settings_btn'));
+        final openSettingsBtn = find.byKey(
+          const Key('side_pane_open_settings_btn'),
+        );
         await tester.ensureVisible(openSettingsBtn);
         await tester.tap(openSettingsBtn);
         await tester.pumpAndSettle();
 
         expect(find.text('Studio Settings & Media Archive'), findsOneWidget);
-        expect(find.text('Project-Segmented Photo Hierarchy Archive'), findsOneWidget);
-        expect(find.byKey(const Key('download_all_project_photos_btn')), findsOneWidget);
+        expect(
+          find.text('Project-Segmented Photo Hierarchy Archive'),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('download_all_project_photos_btn')),
+          findsOneWidget,
+        );
 
         // Verify PhotoArchiveService segments uploaded photos into per-project folders inside ZIP
         final exportResult =
             await PhotoArchiveService.downloadSegmentedProjectPhotosArchive(
-          photoRetentionMonths: auth.photoRetentionMonths,
-          cadRetentionMonths: auth.cadRetentionMonths,
-        );
+              photoRetentionMonths: auth.photoRetentionMonths,
+              cadRetentionMonths: auth.cadRetentionMonths,
+            );
         expect(exportResult.manifest.totalProjects, greaterThanOrEqualTo(2));
         expect(exportResult.manifest.totalPhotos, greaterThanOrEqualTo(2));
         expect(exportResult.zipBytes, isNotEmpty);

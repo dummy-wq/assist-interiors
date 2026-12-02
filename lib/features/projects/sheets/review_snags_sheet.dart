@@ -51,7 +51,7 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
 
   void _loadProjects() {
     _projects = StorageService.getProjects()
-        .map((p) => Map<String, dynamic>.from(p))
+        .map(Map<String, dynamic>.from)
         .toList();
   }
 
@@ -78,7 +78,9 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
       final isDelayed = p['isDelayed'] == true;
       final status = (p['status'] as String? ?? '').toLowerCase();
       final stages = (p['stages'] as List<dynamic>?) ?? [];
-      final hasPending = stages.any((s) => (s['isDone'] as bool? ?? false) == false);
+      final hasPending = stages.any(
+        (s) => (s['isDone'] as bool? ?? false) == false,
+      );
       return isDelayed || status.contains('delay') || hasPending;
     }).toList();
   }
@@ -94,15 +96,18 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
     int count = 0;
     for (final p in _displayedProjects) {
       final stages = (p['stages'] as List<dynamic>?) ?? [];
-      count += stages.where((s) => (s['isDone'] as bool? ?? false) == false).length;
+      count += stages
+          .where((s) => (s['isDone'] as bool? ?? false) == false)
+          .length;
     }
     return count;
   }
 
   void _persistProjects() {
     StorageService.saveProjects(_projects);
-    MobileActionSheets.projectUpdatedNotifier.value =
-        _projects.isNotEmpty ? _projects.first : null;
+    MobileActionSheets.projectUpdatedNotifier.value = _projects.isNotEmpty
+        ? _projects.first
+        : null;
     widget.onUpdated?.call();
     if (mounted) setState(() {});
   }
@@ -116,11 +121,22 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
       BackendManager.instance.updateProject(ProjectModel.fromMap(project));
       _persistProjects();
 
-      AppNotification.show(
+      AppNotification.showUndo(
         context,
+        forceOverlay: true,
         message: !current
             ? 'Snag marked as resolved.'
             : 'Snag reopened as pending inspection.',
+        onUndo: () {
+          if (!mounted) return;
+          if (stageIndex >= 0 && stageIndex < stages.length) {
+            stages[stageIndex]['isDone'] = current;
+            BackendManager.instance.updateProject(
+              ProjectModel.fromMap(project),
+            );
+            _persistProjects();
+          }
+        },
       );
     }
   }
@@ -129,7 +145,7 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
     final projId = project['id']?.toString() ?? project['name'].toString();
     final controller = _snagControllers.putIfAbsent(
       projId,
-      () => TextEditingController(),
+      TextEditingController.new,
     );
     final text = controller.text.trim();
     if (text.isEmpty) return;
@@ -154,17 +170,37 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
   }
 
   void _resolveDelayAndUnflag(Map<String, dynamic> project) {
+    final prevDelayed = project['isDelayed'] == true;
+    final prevStatus = project['status'];
+    final prevManualStatus = project['manualStatus'];
+
     project['isDelayed'] = false;
+    project.remove('manualStatus');
     final stages = (project['stages'] as List<dynamic>?) ?? [];
-    final allDone = stages.isNotEmpty && stages.every((s) => s['isDone'] == true);
+    final allDone =
+        stages.isNotEmpty && stages.every((s) => s['isDone'] == true);
     project['status'] = allDone ? 'Completed' : 'On Track';
 
     BackendManager.instance.updateProject(ProjectModel.fromMap(project));
     _persistProjects();
 
-    AppNotification.show(
+    AppNotification.showUndo(
       context,
-      message: 'Delay cleared! "${project['name']}" is now ${project['status']}.',
+      forceOverlay: true,
+      message:
+          'Delay cleared! "${project['name']}" is now ${project['status']}.',
+      onUndo: () {
+        if (!mounted) return;
+        project['isDelayed'] = prevDelayed;
+        if (prevStatus != null) {
+          project['status'] = prevStatus;
+        }
+        if (prevManualStatus != null) {
+          project['manualStatus'] = prevManualStatus;
+        }
+        BackendManager.instance.updateProject(ProjectModel.fromMap(project));
+        _persistProjects();
+      },
     );
   }
 
@@ -183,7 +219,9 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
     return SafeArea(
       top: false,
       maintainBottomViewPadding: true,
-      minimum: EdgeInsets.only(bottom: bottomInset > 0 ? bottomInset + 8 : 16.0),
+      minimum: EdgeInsets.only(
+        bottom: bottomInset > 0 ? bottomInset + 8 : 16.0,
+      ),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.of(context).size.height * 0.88,
@@ -207,8 +245,9 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
                             color: AppColors.error.withValues(
                               alpha: isDark ? 0.22 : 0.14,
                             ),
-                            borderRadius:
-                                BorderRadius.circular(AppSizes.radiusSm),
+                            borderRadius: BorderRadius.circular(
+                              AppSizes.radiusSm,
+                            ),
                             border: Border.all(
                               color: AppColors.error.withValues(alpha: 0.35),
                               width: 0.8,
@@ -262,15 +301,19 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
 
               // KPI / Status Pill Strip
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: isDark
                       ? AppColors.darkCardElevated
                       : AppColors.lightBackground,
                   borderRadius: BorderRadius.circular(AppSizes.radiusSm),
                   border: Border.all(
-                    color: (isDark ? AppColors.darkBorder : AppColors.lightBorder)
-                        .withValues(alpha: 0.7),
+                    color:
+                        (isDark ? AppColors.darkBorder : AppColors.lightBorder)
+                            .withValues(alpha: 0.7),
                     width: 0.8,
                   ),
                 ),
@@ -307,10 +350,11 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: (flaggedSites.isNotEmpty
-                                ? AppColors.error
-                                : AppColors.success)
-                            .withValues(alpha: isDark ? 0.2 : 0.12),
+                        color:
+                            (flaggedSites.isNotEmpty
+                                    ? AppColors.error
+                                    : AppColors.success)
+                                .withValues(alpha: isDark ? 0.2 : 0.12),
                         borderRadius: BorderRadius.circular(3.0),
                       ),
                       child: Text(
@@ -457,7 +501,7 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
 
     final controller = _snagControllers.putIfAbsent(
       projId,
-      () => TextEditingController(),
+      TextEditingController.new,
     );
 
     return Container(
@@ -468,7 +512,7 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
           color: isDelayed
               ? AppColors.error.withValues(alpha: 0.5)
               : (isDark ? AppColors.darkBorder : AppColors.lightBorder)
-                  .withValues(alpha: 0.8),
+                    .withValues(alpha: 0.8),
           width: isDelayed ? 1.0 : 0.8,
         ),
       ),
@@ -482,7 +526,9 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
               color: isDelayed
                   ? AppColors.error.withValues(alpha: isDark ? 0.12 : 0.06)
                   : Colors.transparent,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(5.0)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(5.0),
+              ),
               border: Border(
                 bottom: BorderSide(
                   color: (isDark ? AppColors.darkBorder : AppColors.lightBorder)
@@ -588,23 +634,37 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'ACTIVE CHECKLIST & SNAG LIST ($completedCount/$totalStages)',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                    color: isDark
-                        ? AppColors.textLightMuted
-                        : AppColors.textDarkMuted,
+                Expanded(
+                  child: Text(
+                    'ACTIVE CHECKLIST & SNAG LIST ($completedCount/$totalStages)',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.6,
+                      color: isDark
+                          ? AppColors.textLightMuted
+                          : AppColors.textDarkMuted,
+                    ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                TextButton.icon(
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    minimumSize: const Size(50, 24),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    minimumSize: const Size(0, 36),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     foregroundColor: AppColors.brandPeach,
+                    side: BorderSide(
+                      color: AppColors.brandPeach.withValues(alpha: 0.7),
+                      width: 0.9,
+                    ),
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: AppSizes.borderRadiusMd,
+                    ),
                   ),
                   onPressed: () {
                     setState(() {
@@ -612,12 +672,17 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
                     });
                   },
                   icon: Icon(
-                    isAddingSnag ? Icons.remove_circle_outline : Icons.add_circle_outline,
-                    size: 13,
+                    isAddingSnag
+                        ? Icons.remove_circle_outline
+                        : Icons.add_circle_outline,
+                    size: 15,
                   ),
                   label: Text(
                     isAddingSnag ? 'Cancel' : '+ Add Snag',
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
@@ -631,68 +696,69 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
               child: Row(
                 children: [
                   Expanded(
-                    child: TextField(
-                      controller: controller,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: isDark
-                            ? AppColors.textLightPrimary
-                            : AppColors.textDarkPrimary,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'Enter snag / punch list item (e.g. Paint touchup)',
-                        hintStyle: TextStyle(
-                          fontSize: 11.5,
+                    child: SizedBox(
+                      height: AppSizes.controlBoxHeight,
+                      child: TextField(
+                        controller: controller,
+                        style: TextStyle(
+                          fontSize: 13,
                           color: isDark
-                              ? AppColors.textLightMuted
-                              : AppColors.textDarkMuted,
+                              ? AppColors.textLightPrimary
+                              : AppColors.textDarkPrimary,
                         ),
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 9,
-                        ),
-                        filled: true,
-                        fillColor: isDark
-                            ? AppColors.darkBackground
-                            : AppColors.lightCard,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(4.0),
-                          borderSide: BorderSide(
+                        decoration: InputDecoration(
+                          hintText: 'Enter snag / punch list item (e.g. Paint touchup)',
+                          hintStyle: TextStyle(
+                            fontSize: 12.5,
                             color: isDark
-                                ? AppColors.darkBorder
-                                : AppColors.lightBorder,
+                                ? AppColors.textLightMuted
+                                : AppColors.textDarkMuted,
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 11,
+                          ),
+                          filled: true,
+                          fillColor: isDark
+                              ? AppColors.darkBackground
+                              : AppColors.lightCard,
+                          border: OutlineInputBorder(
+                            borderRadius: AppSizes.borderRadiusMd,
+                            borderSide: BorderSide(
+                              color: isDark
+                                  ? AppColors.darkBorder
+                                  : AppColors.lightBorder,
+                            ),
+                          ),
+                          focusedBorder: const OutlineInputBorder(
+                            borderRadius: AppSizes.borderRadiusMd,
+                            borderSide: BorderSide(color: AppColors.brandPeach),
                           ),
                         ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(4.0),
-                          borderSide: const BorderSide(
-                            color: AppColors.brandPeach,
-                          ),
-                        ),
+                        onSubmitted: (_) => _addSnagItem(project),
                       ),
-                      onSubmitted: (_) => _addSnagItem(project),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.brandPeach,
-                      foregroundColor: Colors.black,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 9,
+                  SizedBox(
+                    height: AppSizes.controlBoxHeight,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.brandPeach,
+                        foregroundColor: Colors.black,
+                        minimumSize: const Size(82, AppSizes.controlBoxHeight),
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: AppSizes.borderRadiusMd,
+                        ),
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(4.0),
-                      ),
-                    ),
-                    onPressed: () => _addSnagItem(project),
-                    child: const Text(
-                      'Save',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
+                      onPressed: () => _addSnagItem(project),
+                      child: const Text(
+                        'Save',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ),
@@ -710,7 +776,8 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
                 final stage = entry.value as Map<String, dynamic>;
                 final isDone = stage['isDone'] as bool? ?? false;
                 final title = stage['title'] as String? ?? 'Stage';
-                final isSnagItem = title.toLowerCase().contains('snag') ||
+                final isSnagItem =
+                    title.toLowerCase().contains('snag') ||
                     title.toLowerCase().contains('clean') ||
                     title.toLowerCase().contains('rectification') ||
                     !isDone;
@@ -732,7 +799,9 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
                           size: 18,
                           color: isDone
                               ? AppColors.success
-                              : (isSnagItem ? AppColors.error : AppColors.brandPeach),
+                              : (isSnagItem
+                                    ? AppColors.error
+                                    : AppColors.brandPeach),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -740,14 +809,16 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
                             title,
                             style: TextStyle(
                               fontSize: 12,
-                              fontWeight: isDone ? FontWeight.w600 : FontWeight.w600,
+                              fontWeight: isDone
+                                  ? FontWeight.w600
+                                  : FontWeight.w600,
                               color: isDone
                                   ? (isDark
-                                      ? AppColors.textLightMuted
-                                      : AppColors.textDarkMuted)
+                                        ? AppColors.textLightMuted
+                                        : AppColors.textDarkMuted)
                                   : (isDark
-                                      ? AppColors.textLightPrimary
-                                      : AppColors.textDarkPrimary),
+                                        ? AppColors.textLightPrimary
+                                        : AppColors.textDarkPrimary),
                               decoration: isDone
                                   ? TextDecoration.lineThrough
                                   : TextDecoration.none,
@@ -791,7 +862,9 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
               color: isDark
                   ? AppColors.darkBackground.withValues(alpha: 0.5)
                   : AppColors.lightBackground.withValues(alpha: 0.5),
-              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(5.0)),
+              borderRadius: const BorderRadius.vertical(
+                bottom: Radius.circular(5.0),
+              ),
               border: Border(
                 top: BorderSide(
                   color: (isDark ? AppColors.darkBorder : AppColors.lightBorder)
@@ -803,54 +876,30 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
             child: Wrap(
               alignment: WrapAlignment.end,
               spacing: 8,
-              runSpacing: 6,
+              runSpacing: 8,
               children: [
                 OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
+                  style: AppSizes.compactOutlinedStyle(
                     foregroundColor: isDark
                         ? AppColors.textLightPrimary
                         : AppColors.textDarkPrimary,
-                    side: BorderSide(
-                      color: (isDark
-                              ? AppColors.darkBorder
-                              : AppColors.lightBorder)
-                          .withValues(alpha: 0.8),
-                      width: 0.8,
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(4.0),
-                    ),
+                    borderColor:
+                        (isDark ? AppColors.darkBorder : AppColors.lightBorder)
+                            .withValues(alpha: 0.8),
                   ),
                   onPressed: () => _openInProjectsView(project),
-                  icon: const Icon(Icons.arrow_outward_rounded, size: 14),
-                  label: const Text(
-                    'Open Site View',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-                  ),
+                  icon: const Icon(Icons.arrow_outward_rounded, size: 16),
+                  label: const Text('Open Site View'),
                 ),
                 if (isDelayed) ...[
                   ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
+                    style: AppSizes.compactElevatedStyle(
                       backgroundColor: AppColors.success,
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(4.0),
-                      ),
                     ),
                     onPressed: () => _resolveDelayAndUnflag(project),
-                    icon: const Icon(Icons.check_circle_rounded, size: 14),
-                    label: const Text(
-                      'Clear Delay Flag',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-                    ),
+                    icon: const Icon(Icons.check_circle_rounded, size: 16),
+                    label: const Text('Clear Delay Flag'),
                   ),
                 ],
               ],
@@ -867,8 +916,8 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
     required bool isDark,
     Color? color,
   }) {
-    final effectiveColor = color ??
-        (isDark ? AppColors.textLightMuted : AppColors.textDarkMuted);
+    final effectiveColor =
+        color ?? (isDark ? AppColors.textLightMuted : AppColors.textDarkMuted);
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -896,21 +945,22 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(4.0),
+      borderRadius: AppSizes.borderRadiusMd,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        constraints: const BoxConstraints(minHeight: 38),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: isSelected
               ? color.withValues(alpha: isDark ? 0.22 : 0.14)
               : (isDark
-                  ? AppColors.darkCardElevated
-                  : AppColors.lightBackground),
-          borderRadius: BorderRadius.circular(4.0),
+                    ? AppColors.darkCardElevated
+                    : AppColors.lightBackground),
+          borderRadius: AppSizes.borderRadiusMd,
           border: Border.all(
             color: isSelected
                 ? color
                 : (isDark ? AppColors.darkBorder : AppColors.lightBorder)
-                    .withValues(alpha: 0.7),
+                      .withValues(alpha: 0.7),
             width: isSelected ? 1.0 : 0.8,
           ),
         ),
@@ -921,13 +971,13 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
               label,
               maxLines: 1,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
                 color: isSelected
                     ? color
                     : (isDark
-                        ? AppColors.textLightPrimary
-                        : AppColors.textDarkPrimary),
+                          ? AppColors.textLightPrimary
+                          : AppColors.textDarkPrimary),
               ),
             ),
           ),

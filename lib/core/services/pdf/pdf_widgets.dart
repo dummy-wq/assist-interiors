@@ -1,6 +1,8 @@
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import 'pdf_file_utils.dart';
+
 /// Reusable PDF styling and layout building blocks.
 class PdfWidgets {
   PdfWidgets._();
@@ -12,12 +14,12 @@ class PdfWidgets {
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         children: [
           pw.Text(
-            label,
+            PdfFileUtils.sanitizeText(label),
             style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
           ),
           pw.Text(
-            value,
-            style: pw.TextStyle(
+            PdfFileUtils.sanitizeText(value),
+            style: const pw.TextStyle(
               fontSize: 8,
               fontWeight: pw.FontWeight.bold,
               color: PdfColors.blueGrey900,
@@ -35,9 +37,9 @@ class PdfWidgets {
     return pw.Padding(
       padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
       child: pw.Text(
-        text,
+        PdfFileUtils.sanitizeText(text),
         textAlign: align,
-        style: pw.TextStyle(
+        style: const pw.TextStyle(
           fontSize: 8,
           fontWeight: pw.FontWeight.bold,
           color: PdfColors.white,
@@ -53,7 +55,7 @@ class PdfWidgets {
     return pw.Padding(
       padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
       child: pw.Text(
-        text,
+        PdfFileUtils.sanitizeText(text),
         textAlign: align,
         style: const pw.TextStyle(fontSize: 8, color: PdfColors.blueGrey900),
       ),
@@ -65,12 +67,12 @@ class PdfWidgets {
       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
       children: [
         pw.Text(
-          label,
+          PdfFileUtils.sanitizeText(label),
           style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
         ),
         pw.Text(
-          value,
-          style: pw.TextStyle(
+          PdfFileUtils.sanitizeText(value),
+          style: const pw.TextStyle(
             fontSize: 8,
             fontWeight: pw.FontWeight.bold,
             color: PdfColors.blueGrey900,
@@ -84,8 +86,8 @@ class PdfWidgets {
     return pw.Column(
       children: [
         pw.Text(
-          title,
-          style: pw.TextStyle(
+          PdfFileUtils.sanitizeText(title),
+          style: const pw.TextStyle(
             fontSize: 7,
             fontWeight: pw.FontWeight.bold,
             color: PdfColors.grey700,
@@ -93,7 +95,7 @@ class PdfWidgets {
         ),
         pw.SizedBox(height: 3),
         pw.Text(
-          val,
+          PdfFileUtils.sanitizeText(val),
           style: pw.TextStyle(
             fontSize: 11,
             fontWeight: pw.FontWeight.bold,

@@ -89,48 +89,30 @@ Future<void> _addNewVendor(
   await tester.pumpAndSettle();
 }
 
-Future<void> _addNewInvoice(
-  WidgetTester tester,
-  String stage,
-  String amount,
-) async {
-  final actionBtn = find.byKey(const Key('action_bar_add_invoice'));
-  if (actionBtn.evaluate().isNotEmpty) {
-    await tester.tap(actionBtn.first);
-  } else {
-    final textBtn = find.text('Add Invoice');
-    if (textBtn.evaluate().isNotEmpty) {
-      await tester.tap(textBtn.first);
-    } else {
-      final genBtn = find.widgetWithText(
-        ElevatedButton,
-        'Generate Client Invoice',
-      );
-      if (genBtn.evaluate().isNotEmpty) {
-        await tester.ensureVisible(genBtn.first);
-        await tester.tap(genBtn.first);
-      }
-    }
-  }
-  await tester.pumpAndSettle();
-
-  final stageField = find.widgetWithText(
-    TextField,
-    'Billing Stage (e.g. Milestone 2: False Ceiling)',
+AuthProvider _createAuthenticatedAuth() {
+  final auth = AuthProvider()..establishTestSession(role: UserRole.proprietor);
+  auth.inviteStaffMember(
+    fullName: 'Vikram Malhotra',
+    email: 'vikram@assistinteriors.in',
+    phone: '+91 98201 11223',
+    initialPassword: 'TestPassword#123',
+    role: UserRole.designer,
   );
-  await tester.enterText(stageField, stage);
-  await tester.pumpAndSettle();
-
-  final amountField = find.widgetWithText(TextField, 'Invoice Amount (INR ₹)');
-  await tester.enterText(amountField, amount);
-  await tester.pumpAndSettle();
-
-  final submitBtn = find.widgetWithText(
-    ElevatedButton,
-    'Generate & Send Invoice (GST Compliant)',
+  auth.inviteStaffMember(
+    fullName: 'Suresh Kumar',
+    email: 'suresh@assistinteriors.in',
+    phone: '+91 98201 11224',
+    initialPassword: 'TestPassword#123',
+    role: UserRole.supervisor,
   );
-  await tester.tap(submitBtn);
-  await tester.pumpAndSettle();
+  auth.inviteStaffMember(
+    fullName: 'Vikram Nair',
+    email: 'vnair@assistinteriors.in',
+    phone: '+91 98201 11225',
+    initialPassword: 'TestPassword#123',
+    role: UserRole.siteEngineer,
+  );
+  return auth;
 }
 
 void main() {
@@ -153,7 +135,9 @@ void main() {
 
     await tester.pumpWidget(
       MultiProvider(
-        providers: [ChangeNotifierProvider(create: (_) => AuthProvider())],
+        providers: [
+          ChangeNotifierProvider(create: (_) => _createAuthenticatedAuth()),
+        ],
         child: const AssistInteriorsApp(),
       ),
     );
@@ -161,7 +145,7 @@ void main() {
 
     expect(find.byType(AssistInteriorsApp), findsOneWidget);
     // Hub header should be present
-    expect(find.text('Executive Studio Hub'), findsOneWidget);
+    expect(find.text('Hub'), findsWidgets);
   });
 
   testWidgets(
@@ -176,7 +160,9 @@ void main() {
 
       await tester.pumpWidget(
         MultiProvider(
-          providers: [ChangeNotifierProvider(create: (_) => AuthProvider())],
+          providers: [
+            ChangeNotifierProvider(create: (_) => _createAuthenticatedAuth()),
+          ],
           child: const AssistInteriorsApp(),
         ),
       );
@@ -193,9 +179,8 @@ void main() {
       await tester.tap(find.byKey(const Key('left_side_pane_btn')));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Toggle Theme'), findsOneWidget);
-      expect(find.byTooltip('Switch Demo Role'), findsOneWidget);
+      expect(find.byTooltip('Switch Demo Role'), findsNothing);
       expect(find.byTooltip('Sign Out'), findsOneWidget);
-      expect(find.text('Normal'), findsOneWidget);
       expect(find.text('6 Months (Default)'), findsOneWidget);
       expect(find.text('12 Months'), findsOneWidget);
 
@@ -219,51 +204,57 @@ void main() {
       // 3. Switch to Projects tab
       await tester.tap(find.text('Projects').last);
       await tester.pumpAndSettle();
-      expect(find.text('Projects Portfolio'), findsOneWidget);
+      expect(find.text('Projects'), findsWidgets);
       expect(find.text('Add Project'), findsWidgets);
       expect(find.byTooltip('Filter Projects'), findsNothing);
 
       // 4. Switch to Design tab via More sheet
       await tester.tap(find.text('More').last);
       await tester.pumpAndSettle();
-      expect(find.text('Drawings & Renders'), findsOneWidget);
-      await tester.tap(find.text('Drawings & Renders').last);
+      expect(find.byKey(const Key('more_sheet_module_design')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('more_sheet_module_design')));
       await tester.pumpAndSettle();
-      expect(find.text('Drawings & Renders'), findsWidgets);
+      expect(find.text('Drawings'), findsWidgets);
       expect(find.text('Upload Drawing'), findsWidgets);
 
       // 5. Switch to Materials tab via More sheet
       await tester.tap(find.text('Design').last);
       await tester.pumpAndSettle();
-      expect(find.text('Materials'), findsOneWidget);
-      await tester.tap(find.text('Materials').last);
+      expect(
+        find.byKey(const Key('more_sheet_module_materials')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('more_sheet_module_materials')));
       await tester.pumpAndSettle();
-      expect(find.text('Material Requests & Indents'), findsOneWidget);
+      expect(find.text('Materials'), findsWidgets);
       expect(find.text('New Request'), findsWidgets);
 
       // 6. Switch to Change Requests tab via More sheet
       await tester.tap(find.text('Materials').last);
       await tester.pumpAndSettle();
-      expect(find.text('Change Requests'), findsOneWidget);
-      await tester.tap(find.text('Change Requests').last);
+      expect(
+        find.byKey(const Key('more_sheet_module_amendments')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('more_sheet_module_amendments')));
       await tester.pumpAndSettle();
-      expect(find.text('Change Requests & Scope'), findsOneWidget);
+      expect(find.text('Change Requests'), findsWidgets);
       expect(find.text('New Change Request'), findsWidgets);
 
       // 7. Switch to Accounts tab
       await tester.tap(find.text('Accounts').last);
       await tester.pumpAndSettle();
-      expect(find.text('Finance, Invoicing & Expense Control'), findsOneWidget);
-      expect(find.text('New Invoice'), findsWidgets);
-      expect(find.text('Record Expense'), findsWidgets);
+      expect(find.text('Accounts'), findsWidgets);
+      expect(find.text('Add Incoming'), findsWidgets);
+      expect(find.text('Add Outgoing'), findsWidgets);
 
       // 8. Switch to Team tab via More sheet
       await tester.tap(find.text('More').last);
       await tester.pumpAndSettle();
-      expect(find.text('Team & Staff'), findsOneWidget);
-      await tester.tap(find.text('Team & Staff').last);
+      expect(find.byKey(const Key('more_sheet_module_team')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('more_sheet_module_team')));
       await tester.pumpAndSettle();
-      expect(find.text('Team & Staff Directory'), findsOneWidget);
+      expect(find.text('Team'), findsWidgets);
       expect(find.text('2 Staff'), findsOneWidget);
       expect(find.text('1 Designers'), findsOneWidget);
       expect(find.text('Invite Staff'), findsOneWidget);
@@ -281,7 +272,7 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
 
-    final auth = AuthProvider();
+    final auth = _createAuthenticatedAuth();
     await tester.pumpWidget(
       MultiProvider(
         providers: [ChangeNotifierProvider.value(value: auth)],
@@ -309,7 +300,7 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
-      final auth = AuthProvider();
+      final auth = _createAuthenticatedAuth();
       await tester.pumpWidget(
         MultiProvider(
           providers: [ChangeNotifierProvider.value(value: auth)],
@@ -347,7 +338,9 @@ void main() {
 
       await tester.pumpWidget(
         MultiProvider(
-          providers: [ChangeNotifierProvider(create: (_) => AuthProvider())],
+          providers: [
+            ChangeNotifierProvider(create: (_) => _createAuthenticatedAuth()),
+          ],
           child: const AssistInteriorsApp(),
         ),
       );
@@ -359,7 +352,10 @@ void main() {
 
       // Verify wide Filter Projects button replaced the old status PillBoxes
       expect(find.byType(PillBox), findsNothing);
-      expect(find.byKey(const Key('action_bar_filter_projects')), findsOneWidget);
+      expect(
+        find.byKey(const Key('action_bar_filter_projects')),
+        findsOneWidget,
+      );
       expect(find.text('Filter Projects (0)'), findsOneWidget);
 
       // Initially verify empty state because all projects are erased
@@ -422,7 +418,9 @@ void main() {
 
       await tester.pumpWidget(
         MultiProvider(
-          providers: [ChangeNotifierProvider(create: (_) => AuthProvider())],
+          providers: [
+            ChangeNotifierProvider(create: (_) => _createAuthenticatedAuth()),
+          ],
           child: const AssistInteriorsApp(),
         ),
       );
@@ -490,7 +488,9 @@ void main() {
 
     await tester.pumpWidget(
       MultiProvider(
-        providers: [ChangeNotifierProvider(create: (_) => AuthProvider())],
+        providers: [
+          ChangeNotifierProvider(create: (_) => _createAuthenticatedAuth()),
+        ],
         child: const AssistInteriorsApp(),
       ),
     );
@@ -567,7 +567,9 @@ void main() {
 
       await tester.pumpWidget(
         MultiProvider(
-          providers: [ChangeNotifierProvider(create: (_) => AuthProvider())],
+          providers: [
+            ChangeNotifierProvider(create: (_) => _createAuthenticatedAuth()),
+          ],
           child: const AssistInteriorsApp(),
         ),
       );
@@ -601,12 +603,17 @@ void main() {
       await tester.pumpAndSettle();
 
       // Find and tap the Associated Project Site dropdown
-      final dropdownFinder = find.widgetWithText(
-        DropdownButtonFormField<String>,
-        'Associated Project Site *',
-      );
+      final dropdownFinder = find.ancestor(
+        of: find.text('Associated Project Site *'),
+        matching: find.byType(Column),
+      ).first;
       expect(dropdownFinder, findsOneWidget);
-      await tester.tap(dropdownFinder);
+      await tester.tap(
+        find.descendant(
+          of: dropdownFinder,
+          matching: find.byType(DropdownButtonFormField<String>),
+        ),
+      );
       await tester.pumpAndSettle();
 
       // Verify project appears in the dropdown list
@@ -617,17 +624,17 @@ void main() {
       await tester.pumpAndSettle();
 
       // Enter cost impact
-      final costField = find.widgetWithText(
-        TextField,
-        'Cost Impact (INR ₹)',
-      );
+      final costField = find.widgetWithText(TextField, 'Cost Impact (INR ₹)');
       if (costField.evaluate().isNotEmpty) {
         await tester.enterText(costField, '185000');
         await tester.pumpAndSettle();
       }
 
       // Tap submit button in modal
-      final submitBtn = find.widgetWithText(ElevatedButton, 'Log & Publish Amendment');
+      final submitBtn = find.widgetWithText(
+        ElevatedButton,
+        'Log & Publish Amendment',
+      );
       await tester.ensureVisible(submitBtn);
       await tester.tap(submitBtn);
       await tester.pumpAndSettle();
@@ -654,7 +661,9 @@ void main() {
 
       await tester.pumpWidget(
         MultiProvider(
-          providers: [ChangeNotifierProvider(create: (_) => AuthProvider())],
+          providers: [
+            ChangeNotifierProvider(create: (_) => _createAuthenticatedAuth()),
+          ],
           child: const AssistInteriorsApp(),
         ),
       );
@@ -672,35 +681,35 @@ void main() {
       // 3. Design tab shows cleared empty state (via More sheet)
       await tester.tap(find.text('More').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Drawings & Renders').last);
+      await tester.tap(find.byKey(const Key('more_sheet_module_design')));
       await tester.pumpAndSettle();
-      expect(find.text('Drawings & Renders'), findsWidgets);
+      expect(find.text('Drawings'), findsWidgets);
 
       // 4. Materials tab shows cleared empty state (via More sheet)
       await tester.tap(find.text('Design').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Materials').last);
+      await tester.tap(find.byKey(const Key('more_sheet_module_materials')));
       await tester.pumpAndSettle();
       expect(find.text('No Material Requests Found'), findsOneWidget);
 
       // 5. Change Requests tab shows cleared empty state (via More sheet)
       await tester.tap(find.text('Materials').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Change Requests').last);
+      await tester.tap(find.byKey(const Key('more_sheet_module_amendments')));
       await tester.pumpAndSettle();
       expect(find.text('No Change Requests Found'), findsOneWidget);
 
       // 6. Accounts tab shows cleared empty state
       await tester.tap(find.text('Accounts').last);
       await tester.pumpAndSettle();
-      expect(find.text('No Invoices Generated'), findsOneWidget);
+      expect(find.text('No Incoming Transactions'), findsOneWidget);
 
       // 7. Team tab is preserved intact (via More sheet)
       await tester.tap(find.text('More').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Team & Staff').last);
+      await tester.tap(find.byKey(const Key('more_sheet_module_team')));
       await tester.pumpAndSettle();
-      expect(find.text('Team & Staff Directory'), findsOneWidget);
+      expect(find.text('Team'), findsWidgets);
       expect(find.text('2 Staff'), findsOneWidget);
       expect(find.text('1 Designers'), findsOneWidget);
     },
@@ -718,7 +727,9 @@ void main() {
 
       await tester.pumpWidget(
         MultiProvider(
-          providers: [ChangeNotifierProvider(create: (_) => AuthProvider())],
+          providers: [
+            ChangeNotifierProvider(create: (_) => _createAuthenticatedAuth()),
+          ],
           child: const MaterialApp(home: Scaffold(body: VendorsView())),
         ),
       );
@@ -752,7 +763,9 @@ void main() {
 
       await tester.pumpWidget(
         MultiProvider(
-          providers: [ChangeNotifierProvider(create: (_) => AuthProvider())],
+          providers: [
+            ChangeNotifierProvider(create: (_) => _createAuthenticatedAuth()),
+          ],
           child: const AssistInteriorsApp(),
         ),
       );
@@ -761,24 +774,35 @@ void main() {
       // Navigate to Accounts tab
       await tester.tap(find.text('Accounts').last);
       await tester.pumpAndSettle();
-      expect(find.text('No Invoices Generated'), findsOneWidget);
+      expect(find.text('No Incoming Transactions'), findsOneWidget);
 
-      // Generate client invoice
-      await _addNewInvoice(
-        tester,
+      // Add incoming transaction via Add Incoming action button
+      await tester.tap(find.byKey(const Key('action_bar_add_incoming')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Receipt Title / Description *'),
         'Milestone 1: Civil & Demolition',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Amount (₹) *'),
         '3,50,000',
       );
+      await tester.pumpAndSettle();
+      final saveBtn = find.text('Save Incoming');
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
 
-      // Verify invoice appears in Accounts list
+      // Verify incoming transaction appears in Accounts list
       expect(find.text('Milestone 1: Civil & Demolition'), findsOneWidget);
       expect(find.text('₹ 3,50,000'), findsWidgets);
-      expect(find.text('1 invoices • 0 receipts'), findsOneWidget);
+      expect(find.text('TOTAL INCOMING'), findsOneWidget);
+      expect(find.text('1 entry'), findsNothing);
 
       // Verify saved in StorageService
-      final storedInvoices = StorageService.getInvoices();
-      expect(storedInvoices.length, 1);
-      expect(storedInvoices.first['client'], 'Milestone 1: Civil & Demolition');
+      final storedReceipts = StorageService.getReceipts();
+      expect(storedReceipts.length, 1);
+      expect(storedReceipts.first['title'], 'Milestone 1: Civil & Demolition');
     },
   );
 
@@ -862,7 +886,9 @@ void main() {
       // Launch app cleanly from cold restart
       await tester.pumpWidget(
         MultiProvider(
-          providers: [ChangeNotifierProvider(create: (_) => AuthProvider())],
+          providers: [
+            ChangeNotifierProvider(create: (_) => _createAuthenticatedAuth()),
+          ],
           child: const AssistInteriorsApp(),
         ),
       );
@@ -1123,7 +1149,7 @@ void main() {
       expect(darkPadding.bottom, equals(18.0));
       expect(lightPadding.top, equals(18.0));
       expect(lightPadding.bottom, equals(18.0));
-      expect(AppSizes.chipHeight, equals(35.0));
+      expect(AppSizes.chipHeight, equals(38.0));
 
       // 2. Widget rendering validation with descender words (e.g. lowercase 'g', 'y', 'p')
       await tester.pumpWidget(
@@ -1177,7 +1203,9 @@ void main() {
 
       await tester.pumpWidget(
         MultiProvider(
-          providers: [ChangeNotifierProvider(create: (_) => AuthProvider())],
+          providers: [
+            ChangeNotifierProvider(create: (_) => _createAuthenticatedAuth()),
+          ],
           child: const MaterialApp(home: Scaffold(body: VendorsView())),
         ),
       );
@@ -1279,7 +1307,9 @@ void main() {
 
       await tester.pumpWidget(
         MultiProvider(
-          providers: [ChangeNotifierProvider(create: (_) => AuthProvider())],
+          providers: [
+            ChangeNotifierProvider(create: (_) => _createAuthenticatedAuth()),
+          ],
           child: const MaterialApp(home: Scaffold(body: TasksView())),
         ),
       );

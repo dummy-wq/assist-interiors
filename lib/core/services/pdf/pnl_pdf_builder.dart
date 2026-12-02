@@ -101,7 +101,7 @@ class PnlPdfBuilder {
                 children: [
                   pw.Text(
                     'ASSIST INTERIORS',
-                    style: pw.TextStyle(
+                    style: const pw.TextStyle(
                       fontSize: 22,
                       fontWeight: pw.FontWeight.bold,
                       color: PdfColors.blueGrey900,
@@ -110,7 +110,7 @@ class PnlPdfBuilder {
                   pw.SizedBox(height: 2),
                   pw.Text(
                     'Executive Financial Statement & Profit & Loss Analysis',
-                    style: pw.TextStyle(
+                    style: const pw.TextStyle(
                       fontSize: 9,
                       fontWeight: pw.FontWeight.bold,
                       color: PdfColors.grey700,
@@ -123,15 +123,13 @@ class PnlPdfBuilder {
                   horizontal: 12,
                   vertical: 6,
                 ),
-                decoration: pw.BoxDecoration(
+                decoration: const pw.BoxDecoration(
                   color: PdfColors.blueGrey900,
-                  borderRadius: const pw.BorderRadius.all(
-                    pw.Radius.circular(4),
-                  ),
+                  borderRadius: pw.BorderRadius.all(pw.Radius.circular(4)),
                 ),
                 child: pw.Text(
                   'STRICTLY CONFIDENTIAL',
-                  style: pw.TextStyle(
+                  style: const pw.TextStyle(
                     fontSize: 8,
                     fontWeight: pw.FontWeight.bold,
                     color: PdfColors.white,
@@ -178,9 +176,9 @@ class PnlPdfBuilder {
           // KPI Summary Cards in Grid
           pw.Container(
             padding: const pw.EdgeInsets.all(12),
-            decoration: pw.BoxDecoration(
+            decoration: const pw.BoxDecoration(
               color: PdfColors.grey100,
-              borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
+              borderRadius: pw.BorderRadius.all(pw.Radius.circular(4)),
             ),
             child: pw.Row(
               mainAxisAlignment: pw.MainAxisAlignment.spaceAround,
@@ -214,7 +212,7 @@ class PnlPdfBuilder {
           // Section 1: Turnkey Contracts Summary
           pw.Text(
             '1. ACTIVE TURNKEY CONTRACTS & REVENUE EXECUTION',
-            style: pw.TextStyle(
+            style: const pw.TextStyle(
               fontSize: 10,
               fontWeight: pw.FontWeight.bold,
               color: PdfColors.blueGrey800,
@@ -276,11 +274,11 @@ class PnlPdfBuilder {
                       final done = stages
                           .where((s) => s is Map && s['isDone'] == true)
                           .length;
-                      progressVal = '${((done / stages.length) * 100).round()}%';
+                      progressVal =
+                          '${((done / stages.length) * 100).round()}%';
                     } else if (p['progress'] is num) {
                       final num raw = p['progress'] as num;
-                      final pct =
-                          raw > 1.0 ? raw.round() : (raw * 100).round();
+                      final pct = raw > 1.0 ? raw.round() : (raw * 100).round();
                       progressVal = '$pct%';
                     } else {
                       progressVal = p['progress']?.toString() ?? '50%';
@@ -313,7 +311,7 @@ class PnlPdfBuilder {
           // Section 2: Expense Breakdown & Disbursement
           pw.Text(
             '2. DIRECT SITE EXPENSES & PROCUREMENT BREAKDOWN',
-            style: pw.TextStyle(
+            style: const pw.TextStyle(
               fontSize: 10,
               fontWeight: pw.FontWeight.bold,
               color: PdfColors.blueGrey800,
@@ -377,7 +375,7 @@ class PnlPdfBuilder {
                 children: [
                   pw.Text(
                     'Audit Status: In-house Books Reconciled',
-                    style: pw.TextStyle(
+                    style: const pw.TextStyle(
                       fontSize: 8,
                       fontWeight: pw.FontWeight.bold,
                       color: PdfColors.green900,
@@ -403,7 +401,7 @@ class PnlPdfBuilder {
                   pw.SizedBox(height: 4),
                   pw.Text(
                     'Principal Managing Proprietor',
-                    style: pw.TextStyle(
+                    style: const pw.TextStyle(
                       fontSize: 8,
                       fontWeight: pw.FontWeight.bold,
                       color: PdfColors.blueGrey900,

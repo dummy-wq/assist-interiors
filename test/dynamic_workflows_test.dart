@@ -20,8 +20,7 @@ void main() {
   });
 
   Widget createTestWidget(Widget child, {UserRole role = UserRole.proprietor}) {
-    final authProvider = AuthProvider();
-    authProvider.switchRole(role);
+    final authProvider = AuthProvider()..establishTestSession(role: role);
 
     return ChangeNotifierProvider<AuthProvider>.value(
       value: authProvider,
@@ -273,19 +272,25 @@ void main() {
       final amountField = find.widgetWithText(TextField, 'Amount (₹)');
       await tester.enterText(amountField, '145000');
 
-      final submitBtn = find.widgetWithText(ElevatedButton, 'Record Expense');
+      final submitBtn = find.widgetWithText(ElevatedButton, 'Save Outgoing');
       await tester.tap(submitBtn);
       await tester.pumpAndSettle();
 
-      // Verify Outgoing pane displays the recorded voucher immediately
-      expect(find.byKey(const Key('accounts_incoming_pane')), findsOneWidget);
+      // Verify Outgoing tab activates and displays the recorded transaction (isolated from Incoming)
       expect(find.byKey(const Key('accounts_outgoing_pane')), findsOneWidget);
-      expect(find.text('1 Vouchers'), findsOneWidget);
+      expect(find.byKey(const Key('accounts_incoming_pane')), findsNothing);
 
-      // Verify voucher is listed
+      // Verify outgoing transaction is listed
       expect(find.text('Kajaria Vitrified Tiles Procurement'), findsOneWidget);
-      expect(find.text('₹ 145000'), findsOneWidget);
-      expect(find.text('1 expense vouchers'), findsOneWidget);
+      expect(find.text('₹ 1,45,000'), findsWidgets);
+      expect(find.text('TOTAL OUTGOING'), findsOneWidget);
+      expect(find.text('1 entry'), findsNothing);
+
+      // Switching back to Incoming tab shows Incoming pane and hides Outgoing pane
+      await tester.tap(find.byKey(const Key('accounts_incoming_tab')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('accounts_incoming_pane')), findsOneWidget);
+      expect(find.byKey(const Key('accounts_outgoing_pane')), findsNothing);
 
       // Verify persistent storage
       final storedExpenses = StorageService.getExpenses();
@@ -309,50 +314,53 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Switch to Receipts side
-      final receiptsTab = find.text('Receipts (0)');
-      expect(receiptsTab, findsOneWidget);
-      await tester.tap(receiptsTab);
+      expect(find.text('No Incoming Transactions'), findsOneWidget);
+
+      // Tap Add Incoming from empty state
+      await tester.tap(find.text('Add Incoming'));
       await tester.pumpAndSettle();
 
-      expect(find.text('No Receipts Logged'), findsOneWidget);
-
-      // Tap Add Receipt from empty state
-      await tester.tap(find.text('Add Receipt'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Add Payment Receipt'), findsOneWidget);
+      expect(find.text('Add Incoming'), findsWidgets);
 
       await tester.enterText(
         find.widgetWithText(TextField, 'Receipt Title / Description *'),
         'Mobilization Advance Receipt',
       );
+      await tester.tap(
+        find.byKey(const Key('receipt_party_dropdown')),
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('+ Add Custom Party / Name...'));
+      await tester.pumpAndSettle();
       await tester.enterText(
-        find.widgetWithText(TextField, 'Received From / Party'),
+        find.widgetWithText(TextField, 'Custom Party / Name'),
         'Birla Residence',
       );
+      await tester.tap(find.byKey(const Key('custom_entry_add_btn')));
+      await tester.pumpAndSettle();
       await tester.enterText(
         find.widgetWithText(TextField, 'Amount (₹) *'),
         '250000',
       );
       await tester.pumpAndSettle();
 
-      final saveBtn = find.text('Save Receipt');
+      final saveBtn = find.text('Save Incoming');
       await tester.ensureVisible(saveBtn);
       await tester.tap(saveBtn);
       await tester.pumpAndSettle();
 
-      expect(find.text('Receipts (1)'), findsOneWidget);
       expect(find.text('Mobilization Advance Receipt'), findsOneWidget);
       expect(find.text('₹ 2,50,000'), findsWidgets);
-      expect(find.text('0 invoices • 1 receipts'), findsOneWidget);
+      expect(find.text('TOTAL INCOMING'), findsOneWidget);
+      expect(find.text('1 entry'), findsNothing);
 
       final storedReceipts = StorageService.getReceipts();
       expect(storedReceipts.length, 1);
       expect(storedReceipts.first['title'], 'Mobilization Advance Receipt');
       expect(storedReceipts.first['party'], 'Birla Residence');
 
-      // Tap receipt item to view expanded detail dialog
+      // Tap incoming item to view expanded detail dialog
       await tester.tap(find.text('Mobilization Advance Receipt'));
       await tester.pumpAndSettle();
 
@@ -361,8 +369,73 @@ void main() {
       await tester.tap(find.text('Delete'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Receipts (0)'), findsOneWidget);
+      expect(find.text('No Incoming Transactions'), findsOneWidget);
       expect(StorageService.getReceipts(), isEmpty);
+    },
+  );
+
+  testWidgets(
+    'Accounts: Incoming pane filters out outgoing and cross-type records cleanly',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      await StorageService.saveInvoices([
+        {
+          'id': 'INV-101',
+          'invoiceNumber': 'INV-101',
+          'title': 'Valid Client Payment',
+          'client': 'Sharma',
+          'amount': '₹ 1,00,000',
+          'direction': 'incoming',
+          'status': 'Payment Pending',
+          'date': '28 Nov 2026',
+        },
+        {
+          'id': 'INV-102',
+          'title': 'Outgoing Record',
+          'client': 'Vendor',
+          'amount': '₹ 20,000',
+          'direction': 'outgoing',
+          'status': 'Paid',
+          'date': '28 Nov 2026',
+        },
+      ]);
+
+      await StorageService.saveReceipts([
+        {
+          'id': 'RCP-201',
+          'receiptNumber': 'RCP-201',
+          'title': 'Valid Incoming Entry',
+          'party': 'Sharma',
+          'amount': '₹ 1,00,000',
+          'direction': 'incoming',
+          'status': 'Verified',
+          'date': '28 Nov 2026',
+        },
+        {
+          'id': 'RCP-202',
+          'title': 'Outgoing Receipt',
+          'party': 'Vendor',
+          'amount': '₹ 10,000',
+          'direction': 'outgoing',
+          'status': 'Verified',
+          'date': '28 Nov 2026',
+        },
+      ]);
+
+      await tester.pumpWidget(
+        createTestWidget(const AccountsDashboard(), role: UserRole.accounts),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Incoming'), findsOneWidget);
+      expect(find.text('Outgoing'), findsOneWidget);
+      expect(find.text('Valid Client Payment'), findsOneWidget);
+      expect(find.text('Valid Incoming Entry'), findsOneWidget);
+      expect(find.text('Outgoing Record'), findsNothing);
+      expect(find.text('Outgoing Receipt'), findsNothing);
     },
   );
 
@@ -471,8 +544,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify the dropdown has the sales lead
-      final dropdown =
-          find.byType(DropdownButtonFormField<String?>);
+      final dropdown = find.byType(DropdownButtonFormField<String?>);
       expect(dropdown, findsOneWidget);
 
       await tester.tap(dropdown);
@@ -484,11 +556,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify auto-populated values
-      expect(
-        find.widgetWithText(TextField, 'Sunil Mittal Residence'),
-        findsOneWidget,
-      );
-      expect(find.widgetWithText(TextField, 'Sunil Mittal'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Sunil Mittal'), findsNWidgets(2));
       expect(find.widgetWithText(TextField, '60000000'), findsOneWidget);
 
       // Launch project
@@ -500,20 +568,11 @@ void main() {
       final updatedLeads = StorageService.getLeads();
       expect(updatedLeads.first['isConverted'], isTrue);
       expect(updatedLeads.first['stage'], 'Approved');
-      expect(
-        updatedLeads.first['convertedToProject'],
-        'Sunil Mittal Residence',
-      );
+      expect(updatedLeads.first['convertedToProject'], 'Sunil Mittal');
 
       final projects = StorageService.getProjects();
-      expect(
-        projects.any((p) => p['name'] == 'Sunil Mittal Residence'),
-        isTrue,
-      );
-      expect(
-        AppConstants.preExistingProjects.contains('Sunil Mittal Residence'),
-        isTrue,
-      );
+      expect(projects.any((p) => p['name'] == 'Sunil Mittal'), isTrue);
+      expect(AppConstants.preExistingProjects.contains('Sunil Mittal'), isTrue);
     },
   );
 }

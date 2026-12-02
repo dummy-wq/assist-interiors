@@ -11,6 +11,7 @@ import '../../auth/models/user_model.dart';
 import '../../auth/state/auth_provider.dart';
 
 import '../../../core/utils/app_notification.dart';
+
 /// Security-hardened Role & Permission configuration screen for the Proprietor.
 /// Used to:
 /// 1) Authorize a pending team applicant with a pre-existing OR custom checked-off role.
@@ -54,85 +55,111 @@ class RolePermissionConfigDialog {
       initialCustomRoleName: targetUser.customRoleName ?? '',
       initialSelectedPermissions: selectedPermissions,
       initialSaveAsReusable: true,
-      confirmLabel: isPendingApproval ? 'Approve & Grant Access' : 'Save Access',
-      onConfirm: ({
-        required bool isCustomMode,
-        required UserRole builtInRole,
-        required String? savedCustomRoleId,
-        required String customRoleName,
-        required Set<AppPermissionKey> permissions,
-        required bool saveReusable,
-      }) {
-        if (!isCustomMode && savedCustomRoleId != null) {
-          final saved = auth.customRoles
-              .where((r) => r.id == savedCustomRoleId)
-              .toList();
-          if (saved.isNotEmpty) {
-            final def = saved.first;
+      confirmLabel: isPendingApproval
+          ? 'Approve & Grant Access'
+          : 'Save Access',
+      onConfirm:
+          ({
+            required bool isCustomMode,
+            required UserRole builtInRole,
+            required String? savedCustomRoleId,
+            required String customRoleName,
+            required Set<AppPermissionKey> permissions,
+            required bool saveReusable,
+          }) {
+            final pendingIdx = isPendingApproval
+                ? auth.pendingUsers.indexWhere((u) => u.id == targetUser.id)
+                : -1;
+
+            void showApprovalUndoIfNeeded() {
+              if (!isPendingApproval || !context.mounted) return;
+              AppNotification.showUndo(
+                context,
+                message: '${targetUser.fullName} approved.',
+                backgroundColor: AppColors.success,
+                onUndo: () => auth.revertApprovedToPending(
+                  targetUser.id,
+                  originalPendingSnapshot: targetUser,
+                  index: pendingIdx >= 0 ? pendingIdx : 0,
+                ),
+              );
+            }
+
+            if (!isCustomMode && savedCustomRoleId != null) {
+              final saved = auth.customRoles
+                  .where((r) => r.id == savedCustomRoleId)
+                  .toList();
+              if (saved.isNotEmpty) {
+                final def = saved.first;
+                if (isPendingApproval) {
+                  auth.approveUser(
+                    targetUser.id,
+                    UserRole.supervisor,
+                    def.id,
+                    def.name,
+                    def.permissions,
+                  );
+                  showApprovalUndoIfNeeded();
+                } else {
+                  auth.updateApprovedUserAccess(
+                    userId: targetUser.id,
+                    customRoleId: def.id,
+                    customRoleName: def.name,
+                    customPermissions: def.permissions,
+                  );
+                }
+                onSaved?.call();
+                return null;
+              }
+            }
+
+            if (!isCustomMode) {
+              if (isPendingApproval) {
+                auth.approveUser(targetUser.id, builtInRole);
+                showApprovalUndoIfNeeded();
+              } else {
+                auth.updateApprovedUserAccess(
+                  userId: targetUser.id,
+                  presetRole: builtInRole,
+                );
+              }
+              onSaved?.call();
+              return null;
+            }
+
+            final cleanName = customRoleName.trim();
+            if (cleanName.isEmpty) {
+              return 'Enter a name for the custom role.';
+            }
+            if (CustomRoleDefinition.isReservedRoleName(cleanName)) {
+              return 'Cannot use reserved executive title "$cleanName".';
+            }
+
             if (isPendingApproval) {
-              auth.approveUser(
+              final ok = auth.approveUser(
                 targetUser.id,
                 UserRole.supervisor,
-                def.id,
-                def.name,
-                def.permissions,
+                null,
+                cleanName,
+                permissions,
+                saveReusable,
               );
+              if (!ok) return auth.lastAuthError ?? 'Could not authorize user.';
+              showApprovalUndoIfNeeded();
             } else {
-              auth.updateApprovedUserAccess(
+              final ok = auth.updateApprovedUserAccess(
                 userId: targetUser.id,
-                customRoleId: def.id,
-                customRoleName: def.name,
-                customPermissions: def.permissions,
+                customRoleName: cleanName,
+                customPermissions: permissions,
+                saveAsReusableRole: saveReusable,
               );
+              if (!ok) {
+                return auth.lastAuthError ?? 'Could not update staff access.';
+              }
             }
             onSaved?.call();
             return null;
-          }
-        }
-
-        if (!isCustomMode) {
-          if (isPendingApproval) {
-            auth.approveUser(targetUser.id, builtInRole);
-          } else {
-            auth.updateApprovedUserAccess(
-              userId: targetUser.id,
-              presetRole: builtInRole,
-            );
-          }
-          onSaved?.call();
-          return null;
-        }
-
-        final cleanName = customRoleName.trim();
-        if (cleanName.isEmpty) {
-          return 'Enter a name for the custom role.';
-        }
-        if (CustomRoleDefinition.isReservedRoleName(cleanName)) {
-          return 'Cannot use reserved executive title "$cleanName".';
-        }
-
-        if (isPendingApproval) {
-          final ok = auth.approveUser(
-            targetUser.id,
-            UserRole.supervisor,
-            null,
-            cleanName,
-            permissions,
-            saveReusable,
-          );
-          if (!ok) return auth.lastAuthError ?? 'Could not authorize user.';
-        } else {
-          final ok = auth.updateApprovedUserAccess(
-            userId: targetUser.id,
-            customRoleName: cleanName,
-            customPermissions: permissions,
-            saveAsReusableRole: saveReusable,
-          );
-          if (!ok) return auth.lastAuthError ?? 'Could not update staff access.';
-        }
-        onSaved?.call();
-        return null;
-      },
+          },
     );
   }
 
@@ -163,42 +190,43 @@ class RolePermissionConfigDialog {
       initialSelectedPermissions: selectedPermissions,
       initialSaveAsReusable: true,
       confirmLabel: existingRole == null ? 'Create Custom Role' : 'Save Role',
-      onConfirm: ({
-        required bool isCustomMode,
-        required UserRole builtInRole,
-        required String? savedCustomRoleId,
-        required String customRoleName,
-        required Set<AppPermissionKey> permissions,
-        required bool saveReusable,
-      }) {
-        final cleanName = customRoleName.trim();
-        if (cleanName.isEmpty) {
-          return 'Enter a name for the custom role.';
-        }
-        if (CustomRoleDefinition.isReservedRoleName(cleanName)) {
-          return 'Cannot use reserved executive title "$cleanName".';
-        }
-        if (existingRole == null) {
-          final created = auth.createCustomRole(
-            name: cleanName,
-            permissions: permissions,
-          );
-          if (created == null) {
-            return auth.lastAuthError ?? 'Failed to create role.';
-          }
-        } else {
-          final ok = auth.updateCustomRole(
-            roleId: existingRole.id,
-            name: cleanName,
-            permissions: permissions,
-          );
-          if (!ok) {
-            return auth.lastAuthError ?? 'Failed to update role.';
-          }
-        }
-        onSaved?.call();
-        return null;
-      },
+      onConfirm:
+          ({
+            required bool isCustomMode,
+            required UserRole builtInRole,
+            required String? savedCustomRoleId,
+            required String customRoleName,
+            required Set<AppPermissionKey> permissions,
+            required bool saveReusable,
+          }) {
+            final cleanName = customRoleName.trim();
+            if (cleanName.isEmpty) {
+              return 'Enter a name for the custom role.';
+            }
+            if (CustomRoleDefinition.isReservedRoleName(cleanName)) {
+              return 'Cannot use reserved executive title "$cleanName".';
+            }
+            if (existingRole == null) {
+              final created = auth.createCustomRole(
+                name: cleanName,
+                permissions: permissions,
+              );
+              if (created == null) {
+                return auth.lastAuthError ?? 'Failed to create role.';
+              }
+            } else {
+              final ok = auth.updateCustomRole(
+                roleId: existingRole.id,
+                name: cleanName,
+                permissions: permissions,
+              );
+              if (!ok) {
+                return auth.lastAuthError ?? 'Failed to update role.';
+              }
+            }
+            onSaved?.call();
+            return null;
+          },
     );
   }
 
@@ -374,9 +402,8 @@ class _RolePermissionConfigScreenState
           children: [
             Text(
               widget.title,
-              style: AppTypography.titleLarge(isDark).copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+              style: AppTypography.titleLarge(isDark)
+                  .copyWith(fontWeight: FontWeight.w700),
               overflow: TextOverflow.ellipsis,
             ),
             if (widget.subtitle.isNotEmpty)
@@ -392,10 +419,7 @@ class _RolePermissionConfigScreenState
             padding: const EdgeInsets.only(right: 12),
             child: Center(
               child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 4,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: AppColors.brandPeach.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(4.0),
@@ -425,438 +449,438 @@ class _RolePermissionConfigScreenState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                      if (widget.allowModeSwitch) ...[
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _ModeTabChip(
-                                key: const Key('role_mode_preset_tab'),
-                                label: 'Pre-existing Roles',
-                                icon: Icons.badge_outlined,
-                                selected: !_useCustomMode,
-                                isDark: isDark,
-                                onTap: () => setState(() {
-                                  _useCustomMode = false;
-                                  _validationError = null;
-                                }),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _ModeTabChip(
-                                key: const Key('role_mode_custom_tab'),
-                                label: 'Create Custom Role',
-                                icon: Icons.tune_rounded,
-                                selected: _useCustomMode,
-                                isDark: isDark,
-                                onTap: () => setState(() {
-                                  _useCustomMode = true;
-                                  _validationError = null;
-                                }),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                      ],
-
-                      if (_validationError != null) ...[
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.error.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(6.0),
-                            border: Border.all(
-                              color: AppColors.error.withValues(alpha: 0.55),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.error_outline_rounded,
-                                size: 16,
-                                color: AppColors.error,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  _validationError!,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.error,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-
-                      if (!_useCustomMode) ...[
-                        DetailSectionTitle(
-                          label: 'Standard Department Roles',
+                if (widget.allowModeSwitch) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _ModeTabChip(
+                          key: const Key('role_mode_preset_tab'),
+                          label: 'Pre-existing Roles',
+                          icon: Icons.badge_outlined,
+                          selected: !_useCustomMode,
                           isDark: isDark,
+                          onTap: () => setState(() {
+                            _useCustomMode = false;
+                            _validationError = null;
+                          }),
                         ),
-                        ...UserRole.values
-                            .where((r) => r != UserRole.proprietor)
-                            .map((role) {
-                          final isSelected =
-                              _selectedSavedCustomRoleId == null &&
-                              _selectedBuiltIn == role;
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: InkWell(
-                              onTap: () => setState(() {
-                                _selectedBuiltIn = role;
-                                _selectedSavedCustomRoleId = null;
-                              }),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _ModeTabChip(
+                          key: const Key('role_mode_custom_tab'),
+                          label: 'Create Custom Role',
+                          icon: Icons.tune_rounded,
+                          selected: _useCustomMode,
+                          isDark: isDark,
+                          onTap: () => setState(() {
+                            _useCustomMode = true;
+                            _validationError = null;
+                          }),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                ],
+
+                if (_validationError != null) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.error.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(6.0),
+                      border: Border.all(
+                        color: AppColors.error.withValues(alpha: 0.55),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.error_outline_rounded,
+                          size: 16,
+                          color: AppColors.error,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _validationError!,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.error,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+
+                if (!_useCustomMode) ...[
+                  DetailSectionTitle(
+                    label: 'Standard Department Roles',
+                    isDark: isDark,
+                  ),
+                  ...UserRole.values.where((r) => r != UserRole.proprietor).map(
+                    (role) {
+                      final isSelected =
+                          _selectedSavedCustomRoleId == null &&
+                          _selectedBuiltIn == role;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: InkWell(
+                          onTap: () => setState(() {
+                            _selectedBuiltIn = role;
+                            _selectedSavedCustomRoleId = null;
+                          }),
+                          borderRadius: BorderRadius.circular(6.0),
+                          child: Container(
+                            padding: const EdgeInsets.all(11),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? role.color.withValues(alpha: 0.14)
+                                  : (isDark
+                                        ? AppColors.darkCardElevated
+                                        : AppColors.lightCard),
                               borderRadius: BorderRadius.circular(6.0),
-                              child: Container(
-                                padding: const EdgeInsets.all(11),
-                                decoration: BoxDecoration(
-                                  color: isSelected
-                                      ? role.color.withValues(alpha: 0.14)
-                                      : (isDark
-                                            ? AppColors.darkCardElevated
-                                            : AppColors.lightCard),
-                                  borderRadius: BorderRadius.circular(6.0),
-                                  border: Border.all(
-                                    color: isSelected
-                                        ? role.color
-                                        : (isDark
-                                                  ? AppColors.darkBorder
-                                                  : AppColors.lightBorder)
-                                              .withValues(alpha: 0.7),
-                                    width: isSelected ? 1.2 : 0.8,
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(role.icon, color: role.color, size: 18),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            role.title,
-                                            style: TextStyle(
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w700,
-                                              color:
-                                                  isSelected ? role.color : null,
-                                            ),
-                                          ),
-                                          Text(
-                                            AppPermissions.getRoleAccessSummary(
-                                              role,
-                                            ),
-                                            style: AppTypography.bodySmall(
-                                              isDark,
-                                            ).copyWith(fontSize: 11),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Icon(
-                                      isSelected
-                                          ? Icons.radio_button_checked_rounded
-                                          : Icons.radio_button_off_rounded,
-                                      size: 18,
-                                      color: isSelected
-                                          ? role.color
-                                          : Colors.grey,
-                                    ),
-                                  ],
-                                ),
+                              border: Border.all(
+                                color: isSelected
+                                    ? role.color
+                                    : (isDark
+                                              ? AppColors.darkBorder
+                                              : AppColors.lightBorder)
+                                          .withValues(alpha: 0.7),
+                                width: isSelected ? 1.2 : 0.8,
                               ),
                             ),
-                          );
-                        }),
-
-                        if (auth.customRoles.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          DetailSectionTitle(
-                            label: 'Saved Studio Custom Roles',
-                            isDark: isDark,
-                          ),
-                          ...auth.customRoles.map((customRole) {
-                            final isSelected =
-                                _selectedSavedCustomRoleId == customRole.id;
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: InkWell(
-                                onTap: () => setState(() {
-                                  _selectedSavedCustomRoleId = customRole.id;
-                                }),
-                                borderRadius: BorderRadius.circular(6.0),
-                                child: Container(
-                                  padding: const EdgeInsets.all(11),
-                                  decoration: BoxDecoration(
-                                    color: isSelected
-                                        ? AppColors.brandPeach.withValues(
-                                            alpha: 0.14,
-                                          )
-                                        : (isDark
-                                              ? AppColors.darkCardElevated
-                                              : AppColors.lightCard),
-                                    borderRadius: BorderRadius.circular(6.0),
-                                    border: Border.all(
-                                      color: isSelected
-                                          ? AppColors.brandPeach
-                                          : (isDark
-                                                    ? AppColors.darkBorder
-                                                    : AppColors.lightBorder)
-                                                .withValues(alpha: 0.7),
-                                      width: isSelected ? 1.2 : 0.8,
-                                    ),
-                                  ),
-                                  child: Row(
+                            child: Row(
+                              children: [
+                                Icon(role.icon, color: role.color, size: 18),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
-                                      const Icon(
-                                        Icons.tune_rounded,
-                                        color: AppColors.brandPeach,
-                                        size: 18,
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              customRole.name,
-                                              style: TextStyle(
-                                                fontSize: 12.5,
-                                                fontWeight: FontWeight.w700,
-                                                color: isSelected
-                                                    ? AppColors.brandPeach
-                                                    : null,
-                                              ),
-                                            ),
-                                            Text(
-                                              '${customRole.permissions.length} Checked Permission(s)',
-                                              style: AppTypography.bodySmall(
-                                                isDark,
-                                              ).copyWith(fontSize: 11),
-                                            ),
-                                          ],
+                                      Text(
+                                        role.title,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: isSelected ? role.color : null,
                                         ),
                                       ),
-                                      Icon(
-                                        isSelected
-                                            ? Icons.radio_button_checked_rounded
-                                            : Icons.radio_button_off_rounded,
-                                        size: 18,
-                                        color: isSelected
-                                            ? AppColors.brandPeach
-                                            : Colors.grey,
+                                      Text(
+                                        AppPermissions.getRoleAccessSummary(
+                                          role,
+                                        ),
+                                        style: AppTypography.bodySmall(isDark)
+                                            .copyWith(fontSize: 11),
                                       ),
                                     ],
                                   ),
                                 ),
-                              ),
-                            );
+                                Icon(
+                                  isSelected
+                                      ? Icons.radio_button_checked_rounded
+                                      : Icons.radio_button_off_rounded,
+                                  size: 18,
+                                  color: isSelected ? role.color : Colors.grey,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+
+                  if (auth.customRoles.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    DetailSectionTitle(
+                      label: 'Saved Studio Custom Roles',
+                      isDark: isDark,
+                    ),
+                    ...auth.customRoles.map((customRole) {
+                      final isSelected =
+                          _selectedSavedCustomRoleId == customRole.id;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: InkWell(
+                          onTap: () => setState(() {
+                            _selectedSavedCustomRoleId = customRole.id;
                           }),
-                        ],
-                      ] else ...[
-                        // Custom Role Name + Permissions Checklist
-                        TextField(
-                          key: const Key('custom_role_name_field'),
-                          controller: _customNameCtrl,
-                          textCapitalization: TextCapitalization.words,
-                          decoration: const InputDecoration(
-                            labelText: 'Custom Role Name *',
-                            hintText: 'e.g. Junior Architect, Procurement Exec',
-                            prefixIcon: Icon(Icons.badge_outlined),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-
-                        if (widget.allowModeSwitch) ...[
-                          Material(
-                            type: MaterialType.transparency,
-                            child: SwitchListTile.adaptive(
-                              contentPadding: EdgeInsets.zero,
-                              dense: true,
-                              activeThumbColor: AppColors.brandPeach,
-                              title: const Text(
-                                'Save as reusable studio role',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                          borderRadius: BorderRadius.circular(6.0),
+                          child: Container(
+                            padding: const EdgeInsets.all(11),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? AppColors.brandPeach.withValues(alpha: 0.14)
+                                  : (isDark
+                                        ? AppColors.darkCardElevated
+                                        : AppColors.lightCard),
+                              borderRadius: BorderRadius.circular(6.0),
+                              border: Border.all(
+                                color: isSelected
+                                    ? AppColors.brandPeach
+                                    : (isDark
+                                              ? AppColors.darkBorder
+                                              : AppColors.lightBorder)
+                                          .withValues(alpha: 0.7),
+                                width: isSelected ? 1.2 : 0.8,
                               ),
-                              subtitle: Text(
-                                'Makes this role selectable for future team sign-ups',
-                                style: AppTypography.bodySmall(isDark).copyWith(
-                                  fontSize: 11,
-                                ),
-                              ),
-                              value: _saveAsReusable,
-                              onChanged: (v) =>
-                                  setState(() => _saveAsReusable = v),
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                        ],
-
-                        // Quick Pre-fill Helpers
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            ActionChip(
-                              label: const Text(
-                                'Clear All',
-                                style: TextStyle(fontSize: 11),
-                              ),
-                              onPressed: () =>
-                                  setState(() => _selectedPermissions.clear()),
-                            ),
-                            for (final role in UserRole.values.where(
-                              (r) => r != UserRole.proprietor,
-                            ))
-                              ActionChip(
-                                label: Text(
-                                  'Preset: ${role.shortCode}',
-                                  style: const TextStyle(fontSize: 11),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.tune_rounded,
+                                  color: AppColors.brandPeach,
+                                  size: 18,
                                 ),
-                                onPressed: () => setState(() {
-                                  _selectedPermissions
-                                    ..clear()
-                                    ..addAll(
-                                      AppPermissions.defaultPermissionsForRole(
-                                        role,
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        customRole.name,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: isSelected
+                                              ? AppColors.brandPeach
+                                              : null,
+                                        ),
                                       ),
-                                    );
-                                }),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-
-                        // Security Lockout Notice
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 8,
+                                      Text(
+                                        '${customRole.permissions.length} Checked Permission(s)',
+                                        style: AppTypography.bodySmall(isDark)
+                                            .copyWith(fontSize: 11),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  isSelected
+                                      ? Icons.radio_button_checked_rounded
+                                      : Icons.radio_button_off_rounded,
+                                  size: 18,
+                                  color: isSelected
+                                      ? AppColors.brandPeach
+                                      : Colors.grey,
+                                ),
+                              ],
+                            ),
                           ),
-                          decoration: BoxDecoration(
-                            color: AppColors.info.withValues(alpha: 0.1),
+                        ),
+                      );
+                    }),
+                  ],
+                ] else ...[
+                  // Custom Role Name + Permissions Checklist
+                  TextField(
+                    key: const Key('custom_role_name_field'),
+                    controller: _customNameCtrl,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      labelText: 'Custom Role Name *',
+                      hintText: 'e.g. Junior Architect, Procurement Exec',
+                      prefixIcon: Icon(Icons.badge_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+
+                  if (widget.allowModeSwitch) ...[
+                    Material(
+                      type: MaterialType.transparency,
+                      child: SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        activeThumbColor: AppColors.brandPeach,
+                        title: const Text(
+                          'Save as reusable studio role',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Makes this role selectable for future team sign-ups',
+                          style: AppTypography.bodySmall(isDark)
+                              .copyWith(fontSize: 11),
+                        ),
+                        value: _saveAsReusable,
+                        onChanged: (v) => setState(() => _saveAsReusable = v),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
+
+                  // Quick Pre-fill Helpers
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      ActionChip(
+                        label: const Text(
+                          'Clear All',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                        onPressed: () {
+                          if (_selectedPermissions.isEmpty) return;
+                          final previousPerms = Set<AppPermissionKey>.from(
+                            _selectedPermissions,
+                          );
+                          setState(() => _selectedPermissions.clear());
+                          AppNotification.showUndo(
+                            context,
+                            message: 'Cleared all permissions.',
+                            onUndo: () {
+                              if (!mounted) return;
+                              setState(() {
+                                _selectedPermissions
+                                  ..clear()
+                                  ..addAll(previousPerms);
+                              });
+                            },
+                          );
+                        },
+                      ),
+                      for (final role in UserRole.values.where(
+                        (r) => r != UserRole.proprietor,
+                      ))
+                        ActionChip(
+                          label: Text(
+                            'Preset: ${role.shortCode}',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          onPressed: () => setState(() {
+                            _selectedPermissions
+                              ..clear()
+                              ..addAll(
+                                AppPermissions.defaultPermissionsForRole(role),
+                              );
+                          }),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Security Lockout Notice
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.info.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(6.0),
+                      border: Border.all(
+                        color: AppColors.info.withValues(alpha: 0.35),
+                        width: 0.8,
+                      ),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(
+                          Icons.verified_user_outlined,
+                          size: 15,
+                          color: AppColors.info,
+                        ),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Security: Team approvals & custom role governance stay locked strictly to the Proprietor.',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.info,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Categorized Permission Checkboxes
+                  for (final entry in _groupedPermissions.entries) ...[
+                    DetailSectionTitle(label: entry.key, isDark: isDark),
+                    ...entry.value.map((permKey) {
+                      final checked = _selectedPermissions.contains(permKey);
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Material(
+                          color: checked
+                              ? AppColors.brandPeach.withValues(alpha: 0.08)
+                              : (isDark
+                                    ? AppColors.darkCardElevated
+                                    : AppColors.lightCard),
+                          shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(6.0),
-                            border: Border.all(
-                              color: AppColors.info.withValues(alpha: 0.35),
+                            side: BorderSide(
+                              color: checked
+                                  ? AppColors.brandPeach.withValues(alpha: 0.5)
+                                  : (isDark
+                                            ? AppColors.darkBorder
+                                            : AppColors.lightBorder)
+                                        .withValues(alpha: 0.6),
                               width: 0.8,
                             ),
                           ),
-                          child: const Row(
-                            children: [
-                              Icon(
-                                Icons.verified_user_outlined,
-                                size: 15,
-                                color: AppColors.info,
+                          clipBehavior: Clip.antiAlias,
+                          child: CheckboxListTile(
+                            key: Key('perm_checkbox_${permKey.name}'),
+                            dense: true,
+                            visualDensity: VisualDensity.compact,
+                            activeColor: AppColors.brandPeach,
+                            checkColor: Colors.black,
+                            value: checked,
+                            onChanged: (val) {
+                              setState(() {
+                                if (val == true) {
+                                  _selectedPermissions.add(permKey);
+                                } else {
+                                  _selectedPermissions.remove(permKey);
+                                }
+                              });
+                            },
+                            secondary: Icon(
+                              permKey.icon,
+                              size: 18,
+                              color: checked
+                                  ? AppColors.brandPeach
+                                  : (isDark
+                                        ? AppColors.textLightMuted
+                                        : AppColors.textDarkMuted),
+                            ),
+                            title: Text(
+                              permKey.label,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: checked
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
                               ),
-                              SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Security: Team approvals & custom role governance stay locked strictly to the Proprietor.',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.info,
-                                  ),
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 14),
-
-                        // Categorized Permission Checkboxes
-                        for (final entry in _groupedPermissions.entries) ...[
-                          DetailSectionTitle(label: entry.key, isDark: isDark),
-                          ...entry.value.map((permKey) {
-                            final checked = _selectedPermissions.contains(
-                              permKey,
-                            );
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 6),
-                              child: Material(
-                                color: checked
-                                    ? AppColors.brandPeach.withValues(
-                                        alpha: 0.08,
-                                      )
-                                    : (isDark
-                                          ? AppColors.darkCardElevated
-                                          : AppColors.lightCard),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(6.0),
-                                  side: BorderSide(
-                                    color: checked
-                                        ? AppColors.brandPeach.withValues(
-                                            alpha: 0.5,
-                                          )
-                                        : (isDark
-                                                  ? AppColors.darkBorder
-                                                  : AppColors.lightBorder)
-                                              .withValues(alpha: 0.6),
-                                    width: 0.8,
-                                  ),
-                                ),
-                                clipBehavior: Clip.antiAlias,
-                                child: CheckboxListTile(
-                                  key: Key('perm_checkbox_${permKey.name}'),
-                                  dense: true,
-                                  visualDensity: VisualDensity.compact,
-                                  activeColor: AppColors.brandPeach,
-                                  checkColor: Colors.black,
-                                  value: checked,
-                                  onChanged: (val) {
-                                    setState(() {
-                                      if (val == true) {
-                                        _selectedPermissions.add(permKey);
-                                      } else {
-                                        _selectedPermissions.remove(permKey);
-                                      }
-                                    });
-                                  },
-                                  secondary: Icon(
-                                    permKey.icon,
-                                    size: 18,
-                                    color: checked
-                                        ? AppColors.brandPeach
-                                        : (isDark
-                                              ? AppColors.textLightMuted
-                                              : AppColors.textDarkMuted),
-                                  ),
-                                  title: Text(
-                                    permKey.label,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: checked
-                                          ? FontWeight.w700
-                                          : FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            );
-                          }),
-                          const SizedBox(height: 8),
-                        ],
-                      ],
-                    ],
-                  ),
-                ),
-              ),
+                      );
+                    }),
+                    const SizedBox(height: 8),
+                  ],
+                ],
+              ],
             ),
+          ),
+        ),
+      ),
       bottomNavigationBar: AnimatedPadding(
         duration: const Duration(milliseconds: 160),
         curve: Curves.easeOutCubic,

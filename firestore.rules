@@ -14,7 +14,7 @@ rules_version = '2';
 //      - fullName: string (required, 1-100 chars)
 //      - email: string (required, valid email, 3-100 chars, immutable by non-proprietors)
 //      - phone: string (required, 5-30 chars)
-//      - role: string (required, enum: 'proprietor', 'sales', 'projectManager', 'designer', 'accounts', 'supervisor')
+//      - role: string (required, enum: 'proprietor', 'sales', 'projectManager', 'designer', 'accounts', 'supervisor', 'siteEngineer')
 //      - status: string (required, enum: 'approved', 'pendingApproval', 'rejected')
 //      - customRoleId: string | null (optional, 0-64 chars)
 //      - customRoleName: string | null (optional, 0-80 chars)
@@ -256,6 +256,45 @@ rules_version = '2';
 //       - createdAt: timestamp | string | int (optional, immutable on update)
 //       - updatedAt: timestamp | string | int (optional)
 //
+// 13. Collection: labour_roll
+//     Document ID: {entryId}
+//     Fields:
+//       - id: string (required, 1-100 chars, immutable on update)
+//       - personName: string (required, 1-150 chars)
+//       - timeIn: string (required, 1-40 chars)
+//       - timeOut: string (required, 1-40 chars)
+//       - day: string (required, 1-60 chars)
+//       - dateIso: string | null (optional, 0-30 chars)
+//       - takenBy: string (required, 1-150 chars)
+//       - createdAt: timestamp | string | int (optional, immutable on update)
+//       - updatedAt: timestamp | string | int (optional)
+//
+// 14. Collection: receipts
+//     Document ID: {receiptId}
+//     Fields:
+//       - id: string (required, 1-100 chars, immutable on update)
+//       - receiptNumber: string | null (optional, 0-100 chars)
+//       - invoiceId: string | null (optional, 0-100 chars)
+//       - title: string (required, 1-200 chars)
+//       - type: string | null (optional, 0-100 chars)
+//       - party: string | null (optional, 0-150 chars)
+//       - project: string | null (optional, 0-150 chars)
+//       - amount: string | number (required, <= 50 chars or >= 0)
+//       - direction: string | null (optional, 0-30 chars)
+//       - paymentMode: string | null (optional, 0-60 chars)
+//       - date: string | null (optional, 0-60 chars)
+//       - timestamp: string | null (optional, 0-80 chars)
+//       - status: string | null (optional, 0-50 chars)
+//       - color: int | string | null (optional)
+//       - statusColor: int | string | null (optional)
+//       - notes: string | null (optional, 0-2000 chars)
+//       - attachmentPath: string | null (optional, 0-1000 chars)
+//       - attachmentBase64: string | null (optional, 0-800000 chars)
+//       - attachmentName: string | null (optional, 0-255 chars)
+//       - storagePath: string | null (optional, 0-500 chars)
+//       - downloadUrl: string | null (optional, 0-2000 chars)
+//       - isImageAttachment: bool | null (optional)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -271,16 +310,6 @@ service cloud.firestore {
 
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
-    }
-
-    function isMasterProprietorEmail() {
-      return isAuthenticated() &&
-             ('email' in request.auth.token) &&
-             request.auth.token.email is string &&
-             (request.auth.token.email == 'rajesh@assistinteriors.in' ||
-              request.auth.token.email == 'rahul@assistinteriors.in' ||
-              request.auth.token.email == '9810012345@phone.assistinteriors.in' ||
-              request.auth.token.email == 'sync.usr001@assistinteriors.in');
     }
 
     function userDocExists() {
@@ -318,7 +347,6 @@ service cloud.firestore {
     function isProprietor() {
       return isAuthenticated() && (
         hasCustomAdmin() ||
-        isMasterProprietorEmail() ||
         !userDocExists() ||
         isDbApprovedProprietor()
       );
@@ -329,8 +357,7 @@ service cloud.firestore {
         hasCustomAdmin() ||
         (('status' in request.auth.token) && request.auth.token.status == 'approved') ||
         !userDocExists() ||
-        isDbApprovedStaff() ||
-        isMasterProprietorEmail()
+        isDbApprovedStaff()
       );
     }
 
@@ -348,6 +375,10 @@ service cloud.firestore {
 
     function isSupervisor() {
       return hasRole('supervisor');
+    }
+
+    function isSiteEngineer() {
+      return hasRole('siteEngineer');
     }
 
     function isAccounts() {
@@ -475,7 +506,7 @@ service cloud.firestore {
              isValidOptionalNullableString(data, 'fullName', 0, 150) &&
              isValidOptionalNullableEmail(data, 'email') &&
              isValidOptionalNullableString(data, 'phone', 0, 40) &&
-             (!('role' in data) || data.role == null || data.role in ['proprietor', 'sales', 'projectManager', 'designer', 'accounts', 'supervisor']) &&
+             (!('role' in data) || data.role == null || data.role in ['proprietor', 'sales', 'projectManager', 'designer', 'accounts', 'supervisor', 'siteEngineer']) &&
              (!('status' in data) || data.status == null || data.status in ['approved', 'pendingApproval', 'rejected']) &&
              isValidOptionalNullableString(data, 'customRoleId', 0, 64) &&
              isValidOptionalNullableString(data, 'customRoleName', 0, 80) &&
@@ -574,6 +605,32 @@ service cloud.firestore {
              isValidOptionalNullableString(data, 'status', 0, 100);
     }
 
+    function isValidReceipt(data) {
+      return isValidBaseDoc(data) &&
+             'id' in data && data.id is string && data.id.size() >= 1 && data.id.size() <= 100 &&
+             isValidOptionalNullableString(data, 'receiptNumber', 0, 100) &&
+             isValidOptionalNullableString(data, 'invoiceId', 0, 100) &&
+             'title' in data && data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             isValidOptionalNullableString(data, 'type', 0, 100) &&
+             isValidOptionalNullableString(data, 'party', 0, 150) &&
+             isValidOptionalNullableString(data, 'project', 0, 150) &&
+             'amount' in data && ((data.amount is string && data.amount.size() <= 50) || (data.amount is number && data.amount >= 0)) &&
+             isValidOptionalNullableString(data, 'direction', 0, 30) &&
+             isValidOptionalNullableString(data, 'paymentMode', 0, 60) &&
+             isValidOptionalNullableString(data, 'date', 0, 60) &&
+             isValidOptionalNullableString(data, 'timestamp', 0, 80) &&
+             isValidOptionalNullableString(data, 'status', 0, 50) &&
+             (!('color' in data) || data.color == null || data.color is int || data.color is string) &&
+             (!('statusColor' in data) || data.statusColor == null || data.statusColor is int || data.statusColor is string) &&
+             isValidOptionalNullableString(data, 'notes', 0, 2000) &&
+             isValidOptionalNullableString(data, 'attachmentPath', 0, 1000) &&
+             isValidOptionalNullableString(data, 'attachmentBase64', 0, 800000) &&
+             isValidOptionalNullableString(data, 'attachmentName', 0, 255) &&
+             isValidOptionalNullableString(data, 'storagePath', 0, 500) &&
+             isValidOptionalNullableString(data, 'downloadUrl', 0, 2000) &&
+             (!('isImageAttachment' in data) || data.isImageAttachment == null || data.isImageAttachment is bool);
+    }
+
     function isValidCustomRole(data) {
       return isValidBaseDoc(data) &&
              isValidOptionalNullableString(data, 'name', 0, 100) &&
@@ -585,6 +642,38 @@ service cloud.firestore {
       return isValidBaseDoc(data) &&
              (!('photoRetentionMonths' in data) || data.photoRetentionMonths == null || (data.photoRetentionMonths is int && data.photoRetentionMonths >= 1 && data.photoRetentionMonths <= 120)) &&
              (!('cadRetentionMonths' in data) || data.cadRetentionMonths == null || (data.cadRetentionMonths is int && data.cadRetentionMonths >= 1 && data.cadRetentionMonths <= 120));
+    }
+
+    function isValidLabourRollEntry(data) {
+      return isValidBaseDoc(data) &&
+             data.keys().hasOnly([
+               'id',
+               'personName',
+               'timeIn',
+               'timeOut',
+               'day',
+               'dateIso',
+               'takenBy',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             data.keys().hasAll([
+               'id',
+               'personName',
+               'timeIn',
+               'timeOut',
+               'day',
+               'takenBy'
+             ]) &&
+             data.id is string && data.id.size() >= 1 && data.id.size() <= 100 &&
+             data.personName is string && data.personName.size() >= 1 && data.personName.size() <= 150 &&
+             data.timeIn is string && data.timeIn.size() >= 1 && data.timeIn.size() <= 40 &&
+             data.timeOut is string && data.timeOut.size() >= 1 && data.timeOut.size() <= 40 &&
+             data.day is string && data.day.size() >= 1 && data.day.size() <= 60 &&
+             isValidOptionalNullableString(data, 'dateIso', 0, 30) &&
+             data.takenBy is string && data.takenBy.size() >= 1 && data.takenBy.size() <= 150 &&
+             isValidOptionalNullableDate(data, 'createdAt') &&
+             isValidOptionalNullableDate(data, 'updatedAt');
     }
 
     // ===============================================================
@@ -714,6 +803,31 @@ service cloud.firestore {
     match /studio_settings/{settingId} {
       allow read: if isApproved();
       allow create, update: if isApproved() && isValidStudioSetting(request.resource.data);
+      allow delete: if isApproved();
+    }
+
+    // ===============================================================
+    // 13. Labour Roll Collection (/labour_roll/{entryId})
+    // ===============================================================
+
+    match /labour_roll/{entryId} {
+      allow read: if isApproved();
+      allow create: if isApproved() &&
+        isValidLabourRollEntry(request.resource.data) &&
+        request.resource.data.id == entryId;
+      allow update: if isApproved() &&
+        isValidLabourRollEntry(request.resource.data) &&
+        areImmutableFieldsUnchanged(['id', 'createdAt']);
+      allow delete: if isApproved();
+    }
+
+    // ===============================================================
+    // 14. Receipts Collection (/receipts/{receiptId})
+    // ===============================================================
+
+    match /receipts/{receiptId} {
+      allow read: if isApproved();
+      allow create, update: if isApproved() && isValidReceipt(request.resource.data);
       allow delete: if isApproved();
     }
   }

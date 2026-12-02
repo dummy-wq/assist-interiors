@@ -5,7 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:assist_interiors_dashboard/core/constants/app_constants.dart';
 import 'package:assist_interiors_dashboard/core/services/storage_service.dart';
-import 'package:assist_interiors_dashboard/features/amendments/views/amendments_view.dart';
 import 'package:assist_interiors_dashboard/features/auth/state/auth_provider.dart';
 import 'package:assist_interiors_dashboard/features/dashboard/views/accounts_dashboard.dart';
 import 'package:assist_interiors_dashboard/features/design/views/design_view.dart';
@@ -14,7 +13,6 @@ import 'package:assist_interiors_dashboard/features/projects/views/projects_view
 import 'package:assist_interiors_dashboard/features/sales/views/sales_view.dart';
 import 'package:assist_interiors_dashboard/features/tasks/views/tasks_view.dart';
 import 'package:assist_interiors_dashboard/features/team/views/team_view.dart';
-import 'package:assist_interiors_dashboard/features/vendors/views/vendors_view.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -26,7 +24,8 @@ void main() {
 
   Widget wrapWithApp(Widget child) {
     return ChangeNotifierProvider(
-      create: (_) => AuthProvider()..switchRole(UserRole.proprietor),
+      create: (_) =>
+          AuthProvider()..establishTestSession(role: UserRole.proprietor),
       child: MaterialApp(home: Scaffold(body: child)),
     );
   }
@@ -221,7 +220,11 @@ void main() {
         await tester.pumpAndSettle();
 
         // 5. TeamView
-        final auth = AuthProvider()..switchRole(UserRole.proprietor);
+        final auth = AuthProvider()
+          ..establishTestSession(
+            role: UserRole.proprietor,
+            seedTeamDirectory: true,
+          );
         await tester.pumpWidget(
           ChangeNotifierProvider<AuthProvider>(
             key: const Key('team_auth_provider'),
@@ -258,7 +261,8 @@ void main() {
         await tester.pumpWidget(
           ChangeNotifierProvider<AuthProvider>(
             key: const Key('projects_auth_provider'),
-            create: (_) => AuthProvider()..switchRole(UserRole.proprietor),
+            create: (_) =>
+                AuthProvider()..establishTestSession(role: UserRole.proprietor),
             child: const MaterialApp(home: Scaffold(body: ProjectsView())),
           ),
         );

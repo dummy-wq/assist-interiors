@@ -23,14 +23,11 @@ class CloudUploadResult {
 class CloudStorageService {
   CloudStorageService._();
 
-  static const String _fallbackSyncEmail = 'sync.usr001@assistinteriors.in';
-  static const String _fallbackSyncPassword = 'AssistSync#2026!USR-001';
-
   static bool get isAvailable => Firebase.apps.isNotEmpty;
 
-  /// Ensures there is an active [FirebaseAuth] session before performing
-  /// Firebase Storage or Firestore operations, even when the user opened the
-  /// app from a persisted local session or Quick Demo role switch.
+  /// Verifies an active [FirebaseAuth] session exists (or establishes one with
+  /// [preferredEmail] and [preferredPassword]) before performing Firebase Storage
+  /// or Firestore operations.
   static Future<bool> ensureAuthenticated({
     String? preferredEmail,
     String? preferredPassword,
@@ -39,8 +36,6 @@ class CloudStorageService {
     if (FirebaseAuth.instance.currentUser != null) return true;
 
     final auth = FirebaseAuth.instance;
-
-    // 1. Try user-supplied email & password first if valid (>= 6 chars).
     if (preferredEmail != null &&
         preferredEmail.contains('@') &&
         preferredPassword != null &&
@@ -50,57 +45,15 @@ class CloudStorageService {
           email: preferredEmail,
           password: preferredPassword,
         );
-        if (auth.currentUser != null) return true;
+        return auth.currentUser != null;
       } on FirebaseAuthException catch (e) {
-        if (e.code == 'user-not-found' ||
-            e.code == 'invalid-credential' ||
-            e.code == 'invalid-login-credentials') {
-          try {
-            await auth.createUserWithEmailAndPassword(
-              email: preferredEmail,
-              password: preferredPassword,
-            );
-            if (auth.currentUser != null) return true;
-          } catch (_) {}
-        }
-      } catch (_) {}
-    }
-
-    // 2. Fallback to deterministic studio sync account so Email/Password auth
-    // always succeeds across Android and Web without requiring re-login.
-    try {
-      await auth.signInWithEmailAndPassword(
-        email: _fallbackSyncEmail,
-        password: _fallbackSyncPassword,
-      );
-      if (auth.currentUser != null) return true;
-    } on FirebaseAuthException catch (e) {
-      if (e.code == 'user-not-found' ||
-          e.code == 'invalid-credential' ||
-          e.code == 'invalid-login-credentials') {
-        try {
-          await auth.createUserWithEmailAndPassword(
-            email: _fallbackSyncEmail,
-            password: _fallbackSyncPassword,
-          );
-          if (auth.currentUser != null) return true;
-        } catch (createErr) {
-          debugPrint('Studio sync account creation note: $createErr');
-        }
-      } else {
-        debugPrint('Studio sync sign-in note (${e.code}): ${e.message}');
+        debugPrint('Cloud auth sign-in note (${e.code}): ${e.message}');
+      } catch (e) {
+        debugPrint('Cloud auth error: $e');
       }
-    } catch (e) {
-      debugPrint('Studio sync auth error: $e');
     }
 
-    // 3. Final fallback to anonymous auth if enabled.
-    try {
-      await auth.signInAnonymously();
-      return auth.currentUser != null;
-    } catch (_) {
-      return auth.currentUser != null;
-    }
+    return auth.currentUser != null;
   }
 
   /// Sanitizes a project name or ID into a safe Storage folder segment.
@@ -127,7 +80,10 @@ class CloudStorageService {
     }
 
     if (ext.isEmpty && format != null && format.trim().isNotEmpty) {
-      final cleanFmt = format.trim().replaceFirst(RegExp(r'^\.+'), '').toLowerCase();
+      final cleanFmt = format
+          .trim()
+          .replaceFirst(RegExp(r'^\.+'), '')
+          .toLowerCase();
       if (RegExp(r'^[a-z0-9]{1,8}$').hasMatch(cleanFmt)) {
         ext = cleanFmt;
       }
@@ -225,7 +181,8 @@ class CloudStorageService {
     try {
       final rawProject = projectId ?? projectName ?? 'general';
       final safeProject = _safeSegment(rawProject);
-      final fileName = customFileName ??
+      final fileName =
+          customFileName ??
           'photo_${DateTime.now().millisecondsSinceEpoch}.jpg';
       final storagePath = 'projects/$safeProject/photos/$fileName';
       final ref = FirebaseStorage.instance.ref().child(storagePath);
@@ -239,7 +196,8 @@ class CloudStorageService {
           'capturedBy': ?capturedBy,
           if (retentionMonths != null)
             'retentionMonths': retentionMonths.toString(),
-          'uploadedBy': FirebaseAuth.instance.currentUser?.email ??
+          'uploadedBy':
+              FirebaseAuth.instance.currentUser?.email ??
               FirebaseAuth.instance.currentUser?.uid ??
               'studio_staff',
           'uploadedAt': DateTime.now().toIso8601String(),
@@ -278,8 +236,8 @@ class CloudStorageService {
     try {
       final projects = StorageService.getProjects();
       for (final project in projects) {
-        final projectKey =
-            (project['id'] ?? project['name'] ?? 'project').toString();
+        final projectKey = (project['id'] ?? project['name'] ?? 'project')
+            .toString();
         for (final listKey in const ['photos', 'sitePhotos']) {
           final rawList = project[listKey];
           if (rawList is! List) continue;
@@ -287,8 +245,9 @@ class CloudStorageService {
             final item = rawList[i];
             if (item is! Map) continue;
             final photo = Map<String, dynamic>.from(item);
-            final existingDownload =
-                (photo['downloadUrl'] ?? '').toString().trim();
+            final existingDownload = (photo['downloadUrl'] ?? '')
+                .toString()
+                .trim();
             if (existingDownload.startsWith('http://') ||
                 existingDownload.startsWith('https://')) {
               continue;
@@ -368,7 +327,7 @@ class CloudStorageService {
         final existingPhotos = project['photos'] is List
             ? List<Map<String, dynamic>>.from(
                 (project['photos'] as List).whereType<Map>().map(
-                  (m) => Map<String, dynamic>.from(m),
+                  Map<String, dynamic>.from,
                 ),
               )
             : <Map<String, dynamic>>[];
@@ -384,8 +343,8 @@ class CloudStorageService {
           });
 
           if (matchIdx != -1) {
-            final existingUrl =
-                (existingPhotos[matchIdx]['downloadUrl'] ?? '').toString();
+            final existingUrl = (existingPhotos[matchIdx]['downloadUrl'] ?? '')
+                .toString();
             if (!existingUrl.startsWith('http')) {
               final url = await item.getDownloadURL();
               existingPhotos[matchIdx]['storagePath'] = storagePath;
@@ -405,7 +364,8 @@ class CloudStorageService {
             final created = meta?.timeCreated ?? DateTime.now();
             existingPhotos.insert(0, <String, dynamic>{
               'id': 'cloud_${item.name}',
-              'title': (custom['title'] != null &&
+              'title':
+                  (custom['title'] != null &&
                       custom['title']!.trim().isNotEmpty)
                   ? custom['title']!
                   : 'Site Inspection Photo',
@@ -413,7 +373,8 @@ class CloudStorageService {
                   ? custom['tag']!
                   : 'Site Progress',
               'timestamp': custom['uploadedAt'] ?? created.toIso8601String(),
-              'capturedBy': (custom['capturedBy'] != null &&
+              'capturedBy':
+                  (custom['capturedBy'] != null &&
                       custom['capturedBy']!.trim().isNotEmpty)
                   ? custom['capturedBy']!
                   : 'Site Supervisor',
@@ -489,7 +450,8 @@ class CloudStorageService {
           'assetType': ?assetType,
           if (retentionMonths != null)
             'retentionMonths': retentionMonths.toString(),
-          'uploadedBy': FirebaseAuth.instance.currentUser?.email ??
+          'uploadedBy':
+              FirebaseAuth.instance.currentUser?.email ??
               FirebaseAuth.instance.currentUser?.uid ??
               'studio_staff',
           'uploadedAt': DateTime.now().toIso8601String(),

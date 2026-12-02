@@ -137,7 +137,6 @@ class AppConstants {
   ];
 
   static const String defaultUpiId = 'assistinteriors@hdfcbank';
-  static const String companyName = 'Assist Interiors Private Limited';
 
   /// Pre-rendered base64 PNG of a valid high-contrast UPI QR code for Assist Interiors
   static const String samplePaymentQrBase64 =

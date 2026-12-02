@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,7 +7,6 @@ import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/localization/app_strings.dart';
-import '../../../core/permissions/app_permissions.dart';
 import '../../../core/services/permission_service.dart';
 import '../../../core/services/photo_archive_service.dart';
 import '../../../core/services/storage_service.dart';
@@ -13,15 +14,15 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/app_notification.dart';
 import '../../../core/widgets/pill_box.dart';
-import '../../../core/widgets/quick_fade_dropdown.dart';
 import '../../../core/widgets/role_onboarding_guide.dart';
 import '../../../core/widgets/sync_status_badge.dart';
+import '../../auth/dialogs/change_own_password_dialog.dart';
 import '../../auth/state/auth_provider.dart';
 import '../../team/widgets/staff_management_sheet.dart';
 import '../views/studio_settings_archive_screen.dart';
 
 /// Left side pane drawer enlisting studio controls (Notifications, Dark/Light Mode Switch,
-/// Demo Role Swap, Language Selector), Backend Image & CAD Retention Time Periods
+/// Account Security, Language Selector), Backend Image & CAD Retention Time Periods
 /// (6 Months default / 12 Months extended), and Proprietor Segmented Project Photo Archive Download.
 class StudioSidePaneDrawer extends StatefulWidget {
   const StudioSidePaneDrawer({super.key});
@@ -40,8 +41,7 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
     if (!auth.canManageTeam && auth.currentRole != UserRole.proprietor) {
       AppNotification.show(
         context,
-        message:
-            'Action restricted: Only the Proprietor can bulk-download all project photo archives.',
+        message: 'Action restricted: Only the Proprietor can bulk-download all project photo archives.',
       );
       return;
     }
@@ -53,9 +53,9 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
     try {
       final result =
           await PhotoArchiveService.downloadSegmentedProjectPhotosArchive(
-        photoRetentionMonths: auth.photoRetentionMonths,
-        cadRetentionMonths: auth.cadRetentionMonths,
-      );
+            photoRetentionMonths: auth.photoRetentionMonths,
+            cadRetentionMonths: auth.cadRetentionMonths,
+          );
       String? savedLocation = result.zipFilePath;
       try {
         final pickedSaveUri = await FilePicker.saveFile(
@@ -71,7 +71,7 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
       }
       if (!mounted) return;
       setState(() => _isDownloadingArchive = false);
-      HapticFeedback.mediumImpact();
+      unawaited(HapticFeedback.mediumImpact());
       if (!context.mounted) return;
       AppNotification.show(
         context,
@@ -134,8 +134,9 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                 children: [
                   CircleAvatar(
                     radius: 18,
-                    backgroundColor:
-                        auth.currentRole.color.withValues(alpha: 0.2),
+                    backgroundColor: auth.currentRole.color.withValues(
+                      alpha: 0.2,
+                    ),
                     child: Icon(
                       auth.currentRole.icon,
                       color: auth.currentRole.color,
@@ -149,9 +150,8 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                       children: [
                         Text(
                           auth.userName,
-                          style: AppTypography.titleMedium(isDark).copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: AppTypography.titleMedium(isDark)
+                              .copyWith(fontWeight: FontWeight.w700),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -195,10 +195,7 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                         borderRadius: BorderRadius.circular(6.0),
                         onTap: () {
                           Navigator.of(context).pop();
-                          showStaffManagementSheet(
-                            context,
-                            initialTabIndex: 0,
-                          );
+                          showStaffManagementSheet(context, initialTabIndex: 0);
                         },
                         child: Container(
                           padding: const EdgeInsets.symmetric(
@@ -209,16 +206,16 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                             color: unseenCount > 0
                                 ? AppColors.brandPeach.withValues(alpha: 0.14)
                                 : (isDark
-                                    ? AppColors.darkCardElevated
-                                    : AppColors.lightBackground),
+                                      ? AppColors.darkCardElevated
+                                      : AppColors.lightBackground),
                             borderRadius: BorderRadius.circular(6.0),
                             border: Border.all(
                               color: unseenCount > 0
                                   ? AppColors.brandPeach
                                   : (isDark
-                                          ? AppColors.darkBorder
-                                          : AppColors.lightBorder)
-                                      .withValues(alpha: 0.7),
+                                            ? AppColors.darkBorder
+                                            : AppColors.lightBorder)
+                                        .withValues(alpha: 0.7),
                               width: unseenCount > 0 ? 1.0 : 0.8,
                             ),
                           ),
@@ -232,8 +229,8 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                                 color: pendingCount > 0
                                     ? AppColors.brandPeach
                                     : (isDark
-                                        ? AppColors.textLightMuted
-                                        : AppColors.textDarkMuted),
+                                          ? AppColors.textLightMuted
+                                          : AppColors.textDarkMuted),
                               ),
                               const SizedBox(width: 10),
                               Expanded(
@@ -242,14 +239,13 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                                   children: [
                                     Text(
                                       'Team Onboarding Requests',
-                                      style: AppTypography.bodyMedium(
-                                        isDark,
-                                      ).copyWith(
-                                        fontWeight: FontWeight.w700,
-                                        color: isDark
-                                            ? AppColors.textLightPrimary
-                                            : AppColors.textDarkPrimary,
-                                      ),
+                                      style: AppTypography.bodyMedium(isDark)
+                                          .copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            color: isDark
+                                                ? AppColors.textLightPrimary
+                                                : AppColors.textDarkPrimary,
+                                          ),
                                     ),
                                     Text(
                                       pendingCount > 0
@@ -274,13 +270,12 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                                   ),
                                   child: Text(
                                     '$pendingCount',
-                                    style: AppTypography.labelSmall(
-                                      isDark,
-                                    ).copyWith(
-                                      color: Colors.white,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w800,
-                                    ),
+                                    style: AppTypography.labelSmall(isDark)
+                                        .copyWith(
+                                          color: Colors.white,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w800,
+                                        ),
                                   ),
                                 ),
                             ],
@@ -297,7 +292,7 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                       message: 'Toggle Theme',
                       child: InkWell(
                         borderRadius: BorderRadius.circular(6.0),
-                        onTap: () => auth.toggleTheme(),
+                        onTap: auth.toggleTheme,
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
@@ -309,10 +304,11 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                                 : AppColors.lightBackground,
                             borderRadius: BorderRadius.circular(6.0),
                             border: Border.all(
-                              color: (isDark
-                                      ? AppColors.darkBorder
-                                      : AppColors.lightBorder)
-                                  .withValues(alpha: 0.7),
+                              color:
+                                  (isDark
+                                          ? AppColors.darkBorder
+                                          : AppColors.lightBorder)
+                                      .withValues(alpha: 0.7),
                               width: 0.8,
                             ),
                           ),
@@ -331,14 +327,13 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                                   auth.isDarkMode
                                       ? 'Dark Mode Active'
                                       : 'Light Mode Active',
-                                  style: AppTypography.bodyMedium(
-                                    isDark,
-                                  ).copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    color: isDark
-                                        ? AppColors.textLightPrimary
-                                        : AppColors.textDarkPrimary,
-                                  ),
+                                  style: AppTypography.bodyMedium(isDark)
+                                      .copyWith(
+                                        fontWeight: FontWeight.w600,
+                                        color: isDark
+                                            ? AppColors.textLightPrimary
+                                            : AppColors.textDarkPrimary,
+                                      ),
                                 ),
                               ),
                               Switch(
@@ -354,99 +349,7 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                     ),
                     const SizedBox(height: 16),
 
-                    // 3. Role Swap for Demo
-                    _buildSectionLabel('DEMO ROLE SWAP', isDark),
-                    const SizedBox(height: 6),
-                    Tooltip(
-                      message: 'Switch Demo Role',
-                      child: QuickFadeDropdown<UserRole>(
-                        key: const Key('side_pane_role_dropdown'),
-                        value: auth.currentRole,
-                        isExpanded: true,
-                        dropdownColor: isDark
-                            ? AppColors.darkCardElevated
-                            : AppColors.lightCard,
-                        decoration: InputDecoration(
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
-                          ),
-                          prefixIcon: Icon(
-                            auth.currentRole.icon,
-                            size: 18,
-                            color: auth.currentRole.color,
-                          ),
-                        ),
-                        items: UserRole.values.map((role) {
-                          return DropdownMenuItem<UserRole>(
-                            value: role,
-                            child: Text(
-                              '${role.title} (${AppPermissions.getRoleAccessSummary(role)})',
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTypography.bodySmall(isDark).copyWith(
-                                fontSize: 12,
-                                fontWeight: role == auth.currentRole
-                                    ? FontWeight.w700
-                                    : FontWeight.w600,
-                                color: isDark
-                                    ? AppColors.textLightPrimary
-                                    : AppColors.textDarkPrimary,
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                        onChanged: (newRole) {
-                          if (newRole != null) {
-                            auth.switchRole(newRole);
-                            AppNotification.show(
-                              context,
-                              message:
-                                  'Active demo role switched to ${newRole.title}',
-                            );
-                          }
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-
-                    // 4. Text Size Selector for Easier Reading
-                    _buildSectionLabel('TEXT SIZE', isDark),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: PillBox(
-                            label: AppStrings.tr('Normal'),
-                            isSelected: auth.textScaleFactor <= 1.05,
-                            activeColor: AppColors.brandPeach,
-                            onSelected: () => auth.setTextScaleFactor(1.0),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: PillBox(
-                            label: AppStrings.tr('Large'),
-                            isSelected: auth.textScaleFactor > 1.05 &&
-                                auth.textScaleFactor < 1.25,
-                            activeColor: AppColors.brandPeach,
-                            onSelected: () => auth.setTextScaleFactor(1.15),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: PillBox(
-                            label: AppStrings.tr('Extra Large'),
-                            isSelected: auth.textScaleFactor >= 1.25,
-                            activeColor: AppColors.brandPeach,
-                            onSelected: () => auth.setTextScaleFactor(1.30),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-
-                    // 4c. First-Time Quick Guide Button
+                    // 3. First-Time Quick Guide Button
                     SizedBox(
                       width: double.infinity,
                       height: 40,
@@ -484,16 +387,14 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                               if (!canConfigureRetention) {
                                 AppNotification.show(
                                   context,
-                                  message:
-                                      'Only the Proprietor can change photo retention.',
+                                  message: 'Only the Proprietor can change photo retention.',
                                 );
                                 return;
                               }
                               auth.setPhotoRetentionMonths(6);
                               AppNotification.show(
                                 context,
-                                message:
-                                    'Site photo backend retention set to 6 Months (Default).',
+                                message: 'Site photo backend retention set to 6 Months (Default).',
                               );
                             },
                           ),
@@ -509,16 +410,14 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                               if (!canConfigureRetention) {
                                 AppNotification.show(
                                   context,
-                                  message:
-                                      'Only the Proprietor can change photo retention.',
+                                  message: 'Only the Proprietor can change photo retention.',
                                 );
                                 return;
                               }
                               auth.setPhotoRetentionMonths(12);
                               AppNotification.show(
                                 context,
-                                message:
-                                    'Site photo backend retention extended to 12 Months.',
+                                message: 'Site photo backend retention extended to 12 Months.',
                               );
                             },
                           ),
@@ -549,8 +448,7 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                                 if (!canConfigureRetention) {
                                   AppNotification.show(
                                     context,
-                                    message:
-                                        'Only the Proprietor can change CAD retention.',
+                                    message: 'Only the Proprietor can change CAD retention.',
                                   );
                                   return;
                                 }
@@ -582,8 +480,10 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                           key: const Key('side_pane_download_photos_btn'),
                           onPressed: _isDownloadingArchive
                               ? null
-                              : () =>
-                                  _downloadSegmentedPhotoArchive(context, auth),
+                              : () => _downloadSegmentedPhotoArchive(
+                                  context,
+                                  auth,
+                                ),
                           icon: _isDownloadingArchive
                               ? const SizedBox(
                                   width: 14,
@@ -612,7 +512,10 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                           Navigator.of(context).pop();
                           StudioSettingsArchiveScreen.open(context);
                         },
-                        icon: const Icon(Icons.settings_suggest_rounded, size: 16),
+                        icon: const Icon(
+                          Icons.settings_suggest_rounded,
+                          size: 16,
+                        ),
                         label: const Text('Studio Settings & Photo Archive'),
                       ),
                     ),
@@ -621,7 +524,7 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
               ),
             ),
 
-            // Footer: Sign Out Button
+            // Footer: Change Password & Sign Out
             Container(
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
               decoration: BoxDecoration(
@@ -637,28 +540,48 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                   ),
                 ),
               ),
-              child: Tooltip(
-                message: 'Sign Out',
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 40,
-                  child: OutlinedButton.icon(
-                    key: const Key('side_pane_sign_out_btn'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.error,
-                      side: BorderSide(
-                        color: AppColors.error.withValues(alpha: 0.65),
-                        width: 0.9,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    height: 38,
+                    child: OutlinedButton.icon(
+                      key: const Key('side_pane_change_password_btn'),
+                      onPressed: () {
+                        final parentCtx = Navigator.of(context).context;
+                        Navigator.of(context).pop();
+                        ChangeOwnPasswordDialog.show(parentCtx);
+                      },
+                      icon: const Icon(Icons.lock_outline_rounded, size: 15),
+                      label: Text(AppStrings.tr('Change Password')),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Tooltip(
+                    message: 'Sign Out',
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 38,
+                      child: OutlinedButton.icon(
+                        key: const Key('side_pane_sign_out_btn'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.error,
+                          side: BorderSide(
+                            color: AppColors.error.withValues(alpha: 0.65),
+                            width: 0.9,
+                          ),
+                        ),
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          auth.logout();
+                        },
+                        icon: const Icon(Icons.logout_rounded, size: 16),
+                        label: Text(AppStrings.tr('Sign Out')),
                       ),
                     ),
-                    onPressed: () {
-                      Navigator.of(context).pop();
-                      auth.logout();
-                    },
-                    icon: const Icon(Icons.logout_rounded, size: 16),
-                    label: Text(AppStrings.tr('Sign Out')),
                   ),
-                ),
+                ],
               ),
             ),
           ],

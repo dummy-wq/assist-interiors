@@ -73,7 +73,7 @@ class AppTheme {
           backgroundColor: AppColors.brandPeach,
           foregroundColor: AppColors.darkBackground,
           elevation: 0,
-          minimumSize: const Size(0, AppSizes.buttonHeight),
+          minimumSize: const Size(64, AppSizes.buttonHeight),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: AppSizes.buttonPadding,
           shape: const RoundedRectangleBorder(
@@ -91,7 +91,7 @@ class AppTheme {
           backgroundColor: AppColors.brandPeach,
           foregroundColor: AppColors.darkBackground,
           elevation: 0,
-          minimumSize: const Size(0, AppSizes.buttonHeight),
+          minimumSize: const Size(64, AppSizes.buttonHeight),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: AppSizes.buttonPadding,
           shape: const RoundedRectangleBorder(
@@ -111,7 +111,7 @@ class AppTheme {
             color: AppColors.brandPeach.withValues(alpha: 0.8),
             width: 1.0,
           ),
-          minimumSize: const Size(0, AppSizes.buttonHeight),
+          minimumSize: const Size(64, AppSizes.buttonHeight),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: AppSizes.buttonPadding,
           shape: const RoundedRectangleBorder(
@@ -127,9 +127,9 @@ class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: AppColors.brandPeach,
-          minimumSize: const Size(0, AppSizes.buttonHeight),
+          minimumSize: const Size(52, AppSizes.compactButtonHeight),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           shape: const RoundedRectangleBorder(
             borderRadius: AppSizes.borderRadiusMd,
           ),
@@ -143,16 +143,16 @@ class AppTheme {
         filled: true,
         fillColor: AppColors.darkCardElevated,
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
+          horizontal: 14,
           vertical: 18,
         ),
         prefixIconConstraints: const BoxConstraints(
-          minWidth: 38,
-          minHeight: 40,
+          minWidth: 40,
+          minHeight: 42,
         ),
         suffixIconConstraints: const BoxConstraints(
-          minWidth: 36,
-          minHeight: 40,
+          minWidth: 38,
+          minHeight: 42,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(6.0),
@@ -172,9 +172,20 @@ class AppTheme {
           borderRadius: BorderRadius.circular(6.0),
           borderSide: const BorderSide(color: AppColors.brandPeach, width: 1.2),
         ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6.0),
-          borderSide: const BorderSide(color: AppColors.error, width: 1),
+        errorBorder: const OutlineInputBorder(
+          borderRadius: AppSizes.borderRadiusMd,
+          borderSide: BorderSide(color: AppColors.error, width: 1),
+        ),
+        focusedErrorBorder: const OutlineInputBorder(
+          borderRadius: AppSizes.borderRadiusMd,
+          borderSide: BorderSide(color: AppColors.error, width: 1.2),
+        ),
+        disabledBorder: OutlineInputBorder(
+          borderRadius: AppSizes.borderRadiusMd,
+          borderSide: BorderSide(
+            color: AppColors.darkBorder.withValues(alpha: 0.45),
+            width: 0.8,
+          ),
         ),
         hintStyle: AppTypography.bodyMedium(true).copyWith(
           color: AppColors.textLightMuted,
@@ -185,6 +196,58 @@ class AppTheme {
           color: AppColors.textLightSecondary,
           fontSize: AppSizes.fontBase,
           fontWeight: FontWeight.w600,
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: AppColors.darkCardElevated,
+        surfaceTintColor: Colors.transparent,
+        elevation: 8,
+        shadowColor: Colors.black.withValues(alpha: 0.48),
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppSizes.menuBorderRadius,
+          side: BorderSide(color: AppColors.darkBorder, width: 1.0),
+        ),
+      ),
+      dropdownMenuTheme: DropdownMenuThemeData(
+        menuStyle: MenuStyle(
+          backgroundColor: const WidgetStatePropertyAll(
+            AppColors.darkCardElevated,
+          ),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          shadowColor: WidgetStatePropertyAll(
+            Colors.black.withValues(alpha: 0.48),
+          ),
+          elevation: const WidgetStatePropertyAll(8),
+          padding: const WidgetStatePropertyAll(
+            EdgeInsets.symmetric(vertical: 5, horizontal: 5),
+          ),
+          shape: const WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: AppSizes.menuBorderRadius,
+              side: BorderSide(color: AppColors.darkBorder, width: 1.0),
+            ),
+          ),
+        ),
+      ),
+      menuTheme: MenuThemeData(
+        style: MenuStyle(
+          backgroundColor: const WidgetStatePropertyAll(
+            AppColors.darkCardElevated,
+          ),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          shadowColor: WidgetStatePropertyAll(
+            Colors.black.withValues(alpha: 0.48),
+          ),
+          elevation: const WidgetStatePropertyAll(8),
+          padding: const WidgetStatePropertyAll(
+            EdgeInsets.symmetric(vertical: 5, horizontal: 5),
+          ),
+          shape: const WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: AppSizes.menuBorderRadius,
+              side: BorderSide(color: AppColors.darkBorder, width: 1.0),
+            ),
+          ),
         ),
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
@@ -270,7 +333,7 @@ class AppTheme {
           backgroundColor: AppColors.brandPeachDark,
           foregroundColor: Colors.white,
           elevation: 0,
-          minimumSize: const Size(0, AppSizes.buttonHeight),
+          minimumSize: const Size(64, AppSizes.buttonHeight),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: AppSizes.buttonPadding,
           shape: const RoundedRectangleBorder(
@@ -288,7 +351,7 @@ class AppTheme {
           backgroundColor: AppColors.brandPeachDark,
           foregroundColor: Colors.white,
           elevation: 0,
-          minimumSize: const Size(0, AppSizes.buttonHeight),
+          minimumSize: const Size(64, AppSizes.buttonHeight),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: AppSizes.buttonPadding,
           shape: const RoundedRectangleBorder(
@@ -305,7 +368,7 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.brandPeachDark,
           side: const BorderSide(color: AppColors.brandPeachDark, width: 1.0),
-          minimumSize: const Size(0, AppSizes.buttonHeight),
+          minimumSize: const Size(64, AppSizes.buttonHeight),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: AppSizes.buttonPadding,
           shape: const RoundedRectangleBorder(
@@ -321,9 +384,9 @@ class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: AppColors.brandPeachDark,
-          minimumSize: const Size(0, AppSizes.buttonHeight),
+          minimumSize: const Size(52, AppSizes.compactButtonHeight),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           shape: const RoundedRectangleBorder(
             borderRadius: AppSizes.borderRadiusMd,
           ),
@@ -337,16 +400,16 @@ class AppTheme {
         filled: true,
         fillColor: Colors.white,
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
+          horizontal: 14,
           vertical: 18,
         ),
         prefixIconConstraints: const BoxConstraints(
-          minWidth: 38,
-          minHeight: 40,
+          minWidth: 40,
+          minHeight: 42,
         ),
         suffixIconConstraints: const BoxConstraints(
-          minWidth: 36,
-          minHeight: 40,
+          minWidth: 38,
+          minHeight: 42,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(6.0),
@@ -369,9 +432,20 @@ class AppTheme {
             width: 1.2,
           ),
         ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6.0),
-          borderSide: const BorderSide(color: AppColors.error, width: 1),
+        errorBorder: const OutlineInputBorder(
+          borderRadius: AppSizes.borderRadiusMd,
+          borderSide: BorderSide(color: AppColors.error, width: 1),
+        ),
+        focusedErrorBorder: const OutlineInputBorder(
+          borderRadius: AppSizes.borderRadiusMd,
+          borderSide: BorderSide(color: AppColors.error, width: 1.2),
+        ),
+        disabledBorder: OutlineInputBorder(
+          borderRadius: AppSizes.borderRadiusMd,
+          borderSide: BorderSide(
+            color: AppColors.lightBorder.withValues(alpha: 0.55),
+            width: 0.8,
+          ),
         ),
         hintStyle: AppTypography.bodyMedium(false).copyWith(
           color: AppColors.textDarkMuted,
@@ -382,6 +456,54 @@ class AppTheme {
           color: AppColors.textDarkSecondary,
           fontSize: AppSizes.fontBase,
           fontWeight: FontWeight.w600,
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: AppColors.lightCard,
+        surfaceTintColor: Colors.transparent,
+        elevation: 8,
+        shadowColor: Colors.black.withValues(alpha: 0.14),
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppSizes.menuBorderRadius,
+          side: BorderSide(color: AppColors.lightBorder, width: 1.0),
+        ),
+      ),
+      dropdownMenuTheme: DropdownMenuThemeData(
+        menuStyle: MenuStyle(
+          backgroundColor: const WidgetStatePropertyAll(AppColors.lightCard),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          shadowColor: WidgetStatePropertyAll(
+            Colors.black.withValues(alpha: 0.14),
+          ),
+          elevation: const WidgetStatePropertyAll(8),
+          padding: const WidgetStatePropertyAll(
+            EdgeInsets.symmetric(vertical: 5, horizontal: 5),
+          ),
+          shape: const WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: AppSizes.menuBorderRadius,
+              side: BorderSide(color: AppColors.lightBorder, width: 1.0),
+            ),
+          ),
+        ),
+      ),
+      menuTheme: MenuThemeData(
+        style: MenuStyle(
+          backgroundColor: const WidgetStatePropertyAll(AppColors.lightCard),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          shadowColor: WidgetStatePropertyAll(
+            Colors.black.withValues(alpha: 0.14),
+          ),
+          elevation: const WidgetStatePropertyAll(8),
+          padding: const WidgetStatePropertyAll(
+            EdgeInsets.symmetric(vertical: 5, horizontal: 5),
+          ),
+          shape: const WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: AppSizes.menuBorderRadius,
+              side: BorderSide(color: AppColors.lightBorder, width: 1.0),
+            ),
+          ),
         ),
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(

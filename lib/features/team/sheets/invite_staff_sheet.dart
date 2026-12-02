@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_constants.dart';
@@ -32,6 +33,8 @@ class _InviteStaffSheetState extends State<InviteStaffSheet> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _phoneController = TextEditingController(text: '+91 ');
+  final _passwordController = TextEditingController();
+  bool _obscurePassword = true;
   String _selectedRoleKey = UserRole.designer.name;
 
   static const List<UserRole> _selectableRoles = [
@@ -48,6 +51,7 @@ class _InviteStaffSheetState extends State<InviteStaffSheet> {
     _nameController.dispose();
     _emailController.dispose();
     _phoneController.dispose();
+    _passwordController.dispose();
     super.dispose();
   }
 
@@ -55,11 +59,27 @@ class _InviteStaffSheetState extends State<InviteStaffSheet> {
     final fullName = _nameController.text.trim();
     final email = _emailController.text.trim();
     final phone = _phoneController.text.trim();
+    final initialPassword = _passwordController.text.trim();
 
-    if (fullName.isEmpty || email.isEmpty || !email.contains('@')) {
+    if (fullName.isEmpty || !AuthProvider.isValidEmailFormat(email)) {
       AppNotification.show(
         context,
-        message: 'Please enter a valid staff name and staff email address.',
+        message: 'Please enter a valid staff name and email address.',
+      );
+      return;
+    }
+    if (AuthProvider.normalizePhone(phone).length != 10) {
+      AppNotification.show(
+        context,
+        message: 'Please enter a valid 10-digit phone number.',
+      );
+      return;
+    }
+    if (initialPassword.length < AuthProvider.minPasswordLength) {
+      AppNotification.show(
+        context,
+        message:
+            'Initial password must be at least ${AuthProvider.minPasswordLength} characters.',
       );
       return;
     }
@@ -87,7 +107,8 @@ class _InviteStaffSheetState extends State<InviteStaffSheet> {
     final created = auth.inviteStaffMember(
       fullName: fullName,
       email: email,
-      phone: phone == '+91' ? '' : phone,
+      phone: phone,
+      initialPassword: initialPassword,
       role: resolvedRole,
       customRoleId: customRoleId,
       customRoleName: customRoleName,
@@ -105,7 +126,8 @@ class _InviteStaffSheetState extends State<InviteStaffSheet> {
     AppNotification.show(
       context,
       message:
-          '${created.fullName} (${created.effectiveRoleTitle}) added to Team & Workforce.',
+          '${created.fullName} (${created.effectiveRoleTitle}) added to Team.',
+      backgroundColor: AppColors.success,
     );
   }
 
@@ -117,10 +139,7 @@ class _InviteStaffSheetState extends State<InviteStaffSheet> {
 
     final dropdownItems = <DropdownMenuItem<String>>[
       for (final role in _selectableRoles)
-        DropdownMenuItem<String>(
-          value: role.name,
-          child: Text(role.title),
-        ),
+        DropdownMenuItem<String>(value: role.name, child: Text(role.title)),
       for (final custom in customRoles)
         DropdownMenuItem<String>(
           value: 'CUSTOM:${custom.id}',
@@ -168,7 +187,7 @@ class _InviteStaffSheetState extends State<InviteStaffSheet> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          'Invite Staff Member',
+                          'Invite Staff',
                           style: AppTypography.titleLarge(isDark),
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -182,24 +201,13 @@ class _InviteStaffSheetState extends State<InviteStaffSheet> {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
-            Text(
-              'Add an authorized team member directly to your workforce directory.',
-              style: TextStyle(
-                fontSize: 12.5,
-                color: isDark
-                    ? AppColors.textLightMuted
-                    : AppColors.textDarkMuted,
-              ),
-            ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             TextField(
               controller: _nameController,
               textInputAction: TextInputAction.next,
               textCapitalization: TextCapitalization.words,
               decoration: const InputDecoration(
                 labelText: 'Full Name',
-                hintText: 'e.g., Rohan Deshmukh',
                 prefixIcon: Icon(Icons.person_outline),
               ),
             ),
@@ -208,9 +216,9 @@ class _InviteStaffSheetState extends State<InviteStaffSheet> {
               controller: _emailController,
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.next,
+              autocorrect: false,
               decoration: const InputDecoration(
                 labelText: 'Staff Email',
-                hintText: 'rohan@assistinteriors.com',
                 prefixIcon: Icon(Icons.email_outlined),
               ),
             ),
@@ -218,11 +226,35 @@ class _InviteStaffSheetState extends State<InviteStaffSheet> {
             TextField(
               controller: _phoneController,
               keyboardType: TextInputType.phone,
-              textInputAction: TextInputAction.done,
+              textInputAction: TextInputAction.next,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9+\- ]')),
+              ],
               decoration: const InputDecoration(
                 labelText: 'Phone Number',
                 hintText: '+91 98201 00000',
                 prefixIcon: Icon(Icons.phone_outlined),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _passwordController,
+              obscureText: _obscurePassword,
+              textInputAction: TextInputAction.done,
+              autocorrect: false,
+              decoration: InputDecoration(
+                labelText: 'Initial Password (min 6 chars)',
+                prefixIcon: const Icon(Icons.lock_outline),
+                suffixIcon: IconButton(
+                  icon: Icon(
+                    _obscurePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    size: 18,
+                  ),
+                  onPressed: () =>
+                      setState(() => _obscurePassword = !_obscurePassword),
+                ),
               ),
             ),
             const SizedBox(height: 12),
@@ -248,7 +280,7 @@ class _InviteStaffSheetState extends State<InviteStaffSheet> {
               onPressed: () => _handleInvite(auth),
               icon: const Icon(Icons.send_rounded, size: 18),
               label: const Text(
-                'Send Authorization Invite',
+                'Add Staff Member',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
               style: ElevatedButton.styleFrom(

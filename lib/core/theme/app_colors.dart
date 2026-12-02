@@ -5,7 +5,6 @@ class AppColors {
   static const Color brandPeach = Color(0xFFF3B9A8);
   static const Color brandPeachDark = Color(0xFFD48B77);
   static const Color brandOrange = Color(0xFFEF6700);
-  static const Color brandBlue = Color(0xFF004187);
 
   // Dark Theme Surfaces & Backgrounds
   static const Color darkBackground = Color(0xFF0E1017);

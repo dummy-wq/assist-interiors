@@ -10,6 +10,7 @@ import '../../../core/widgets/instant_press_feedback.dart';
 import '../../../core/widgets/app_modal_sheet.dart';
 
 import '../../../core/utils/app_notification.dart';
+
 class EditProjectSheet {
   EditProjectSheet._();
 
@@ -162,9 +163,7 @@ class EditProjectSheet {
                           child: Text(AppStrings.tr('Typology / Area')),
                         ),
                         hintText: 'e.g. 5400 sq ft Villa',
-                        prefixIcon: const Icon(
-                          Icons.architecture_rounded,
-                        ),
+                        prefixIcon: const Icon(Icons.architecture_rounded),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -177,9 +176,7 @@ class EditProjectSheet {
                           alignment: Alignment.centerLeft,
                           child: Text(AppStrings.tr('Contract Budget (₹)')),
                         ),
-                        prefixIcon: const Icon(
-                          Icons.currency_rupee_rounded,
-                        ),
+                        prefixIcon: const Icon(Icons.currency_rupee_rounded),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -218,9 +215,7 @@ class EditProjectSheet {
                           child: Text(AppStrings.tr('Target Handover Date')),
                         ),
                         hintText: 'e.g. 28 Nov 2026',
-                        prefixIcon: const Icon(
-                          Icons.calendar_month_outlined,
-                        ),
+                        prefixIcon: const Icon(Icons.calendar_month_outlined),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -381,9 +376,13 @@ class EditProjectSheet {
                           onProjectUpdated(updatedProject);
                           Navigator.pop(context);
 
-                          AppNotification.show(context, message: AppStrings.tr(
-                                  'Project details updated successfully!',
-                                ), backgroundColor: AppColors.success);
+                          AppNotification.show(
+                            context,
+                            message: AppStrings.tr(
+                              'Project details updated successfully!',
+                            ),
+                            backgroundColor: AppColors.success,
+                          );
                         },
                         icon: const Icon(
                           Icons.check_circle_outline_rounded,

@@ -17,6 +17,7 @@ import '../../../core/services/storage_service.dart';
 import '../../dashboard/widgets/mobile_action_sheets.dart';
 
 import '../../../core/utils/app_notification.dart';
+
 class UploadInvoiceQrSheet {
   UploadInvoiceQrSheet._();
 
@@ -138,9 +139,9 @@ class UploadInvoiceQrSheet {
                           color: hasImage
                               ? AppColors.success.withValues(alpha: 0.6)
                               : (isDark
-                                      ? AppColors.darkBorder
-                                      : AppColors.lightBorder)
-                                  .withValues(alpha: 0.7),
+                                        ? AppColors.darkBorder
+                                        : AppColors.lightBorder)
+                                    .withValues(alpha: 0.7),
                           width: 1,
                         ),
                       ),
@@ -154,7 +155,8 @@ class UploadInvoiceQrSheet {
                                 width: 160,
                                 color: Colors.white,
                                 padding: const EdgeInsets.all(8),
-                                child: selectedPath != null &&
+                                child:
+                                    selectedPath != null &&
                                         !kIsWeb &&
                                         File(selectedPath!).existsSync()
                                     ? Image.file(
@@ -190,10 +192,23 @@ class UploadInvoiceQrSheet {
                                 const SizedBox(width: 8),
                                 InkWell(
                                   onTap: () {
+                                    final prevPath = selectedPath;
+                                    final prevBase64 = selectedBase64;
                                     setModalState(() {
                                       selectedPath = null;
                                       selectedBase64 = null;
                                     });
+                                    AppNotification.showUndo(
+                                      modalContext,
+                                      message: 'QR image cleared.',
+                                      onUndo: () {
+                                        if (!modalContext.mounted) return;
+                                        setModalState(() {
+                                          selectedPath = prevPath;
+                                          selectedBase64 = prevBase64;
+                                        });
+                                      },
+                                    );
                                   },
                                   child: const Padding(
                                     padding: EdgeInsets.all(4.0),
@@ -235,25 +250,29 @@ class UploadInvoiceQrSheet {
                                   : () async {
                                       try {
                                         final allowed =
-                                            await PermissionService
-                                                .requestCamera(modalContext);
+                                            await PermissionService.requestCamera(
+                                              modalContext,
+                                            );
                                         if (!allowed) return;
-                                        setModalState(() => isProcessing = true);
-                                        final picker = ImagePicker();
-                                        final XFile? file =
-                                            await picker.pickImage(
-                                          source: ImageSource.camera,
-                                          maxWidth: 1200,
-                                          maxHeight: 1200,
-                                          imageQuality: 90,
+                                        setModalState(
+                                          () => isProcessing = true,
                                         );
+                                        final picker = ImagePicker();
+                                        final XFile? file = await picker
+                                            .pickImage(
+                                              source: ImageSource.camera,
+                                              maxWidth: 1200,
+                                              maxHeight: 1200,
+                                              imageQuality: 90,
+                                            );
                                         if (file != null) {
-                                          final bytes =
-                                              await file.readAsBytes();
+                                          final bytes = await file
+                                              .readAsBytes();
                                           setModalState(() {
                                             selectedPath = file.path;
-                                            selectedBase64 =
-                                                base64Encode(bytes);
+                                            selectedBase64 = base64Encode(
+                                              bytes,
+                                            );
                                           });
                                         }
                                       } catch (e) {
@@ -292,27 +311,29 @@ class UploadInvoiceQrSheet {
                                   : () async {
                                       try {
                                         final allowed =
-                                            await PermissionService
-                                                .requestMediaOrStorage(
-                                                  modalContext,
-                                                );
+                                            await PermissionService.requestMediaOrStorage(
+                                              modalContext,
+                                            );
                                         if (!allowed) return;
-                                        setModalState(() => isProcessing = true);
-                                        final picker = ImagePicker();
-                                        final XFile? file =
-                                            await picker.pickImage(
-                                          source: ImageSource.gallery,
-                                          maxWidth: 1200,
-                                          maxHeight: 1200,
-                                          imageQuality: 90,
+                                        setModalState(
+                                          () => isProcessing = true,
                                         );
+                                        final picker = ImagePicker();
+                                        final XFile? file = await picker
+                                            .pickImage(
+                                              source: ImageSource.gallery,
+                                              maxWidth: 1200,
+                                              maxHeight: 1200,
+                                              imageQuality: 90,
+                                            );
                                         if (file != null) {
-                                          final bytes =
-                                              await file.readAsBytes();
+                                          final bytes = await file
+                                              .readAsBytes();
                                           setModalState(() {
                                             selectedPath = file.path;
-                                            selectedBase64 =
-                                                base64Encode(bytes);
+                                            selectedBase64 = base64Encode(
+                                              bytes,
+                                            );
                                           });
                                         }
                                       } catch (e) {
@@ -351,24 +372,26 @@ class UploadInvoiceQrSheet {
                                   : () async {
                                       try {
                                         final allowed =
-                                            await PermissionService
-                                                .requestMediaOrStorage(
-                                                  modalContext,
-                                                );
+                                            await PermissionService.requestMediaOrStorage(
+                                              modalContext,
+                                            );
                                         if (!allowed) return;
-                                        setModalState(() => isProcessing = true);
+                                        setModalState(
+                                          () => isProcessing = true,
+                                        );
                                         final result =
                                             await FilePicker.pickFile(
-                                          type: FileType.image,
-                                        );
+                                              type: FileType.image,
+                                            );
                                         if (result != null &&
                                             result.path != null) {
                                           final bytes = await File(result.path!)
                                               .readAsBytes();
                                           setModalState(() {
                                             selectedPath = result.path;
-                                            selectedBase64 =
-                                                base64Encode(bytes);
+                                            selectedBase64 = base64Encode(
+                                              bytes,
+                                            );
                                           });
                                         }
                                       } catch (e) {
@@ -469,7 +492,9 @@ class UploadInvoiceQrSheet {
                                   'upiId': upiId,
                                 };
                                 MobileActionSheets
-                                    .invoiceUpdatedNotifier.value = updatedInv;
+                                        .invoiceUpdatedNotifier
+                                        .value =
+                                    updatedInv;
                               }
 
                               if (onQrSelected != null) {
@@ -482,7 +507,12 @@ class UploadInvoiceQrSheet {
 
                               if (modalContext.mounted) {
                                 Navigator.pop(modalContext);
-                                AppNotification.show(context, message: 'Payment QR Code attached successfully!', backgroundColor: AppColors.success);
+                                AppNotification.show(
+                                  context,
+                                  message:
+                                      'Payment QR Code attached successfully!',
+                                  backgroundColor: AppColors.success,
+                                );
                               }
                             },
                       child: Text(

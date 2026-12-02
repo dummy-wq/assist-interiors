@@ -2,28 +2,97 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_sizes.dart';
-import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/app_modal_sheet.dart';
 
-/// Modal sheet for secondary and specialized enterprise modules
-/// ("Assist Interiors Suite"), freeing up the bottom navigation bar.
+class _MoreModuleSpec {
+  final int screenIndex;
+  final Key key;
+  final String title;
+  final IconData icon;
+  final Color accentColor;
+
+  const _MoreModuleSpec({
+    required this.screenIndex,
+    required this.key,
+    required this.title,
+    required this.icon,
+    required this.accentColor,
+  });
+}
+
+/// Compact, role-aware modal sheet for all modules not shown in the primary 4-tab bottom bar.
 class MoreModulesSheet extends StatelessWidget {
   final int currentScreenIndex;
   final int pendingStaffCount;
   final ValueChanged<int> onSelectTab;
+  final List<int> primaryTabIndices;
 
   const MoreModulesSheet({
     super.key,
     required this.currentScreenIndex,
     required this.pendingStaffCount,
     required this.onSelectTab,
+    this.primaryTabIndices = const [0, 1, 2, 6],
   });
+
+  static const List<_MoreModuleSpec> _allModuleSpecs = [
+    _MoreModuleSpec(
+      screenIndex: 1,
+      key: Key('more_sheet_module_sales'),
+      title: 'Sales',
+      icon: Icons.campaign_rounded,
+      accentColor: Color(0xFFEC4899),
+    ),
+    _MoreModuleSpec(
+      screenIndex: 2,
+      key: Key('more_sheet_module_projects'),
+      title: 'Projects',
+      icon: Icons.apartment_rounded,
+      accentColor: Color(0xFF3B82F6),
+    ),
+    _MoreModuleSpec(
+      screenIndex: 3,
+      key: Key('more_sheet_module_design'),
+      title: 'Drawings',
+      icon: Icons.draw_rounded,
+      accentColor: Color(0xFF6366F1),
+    ),
+    _MoreModuleSpec(
+      screenIndex: 4,
+      key: Key('more_sheet_module_materials'),
+      title: 'Materials',
+      icon: Icons.inventory_2_rounded,
+      accentColor: Color(0xFFF59E0B),
+    ),
+    _MoreModuleSpec(
+      screenIndex: 6,
+      key: Key('more_sheet_module_accounts'),
+      title: 'Accounts',
+      icon: Icons.account_balance_wallet_rounded,
+      accentColor: Color(0xFF14B8A6),
+    ),
+    _MoreModuleSpec(
+      screenIndex: 7,
+      key: Key('more_sheet_module_team'),
+      title: 'Team',
+      icon: Icons.badge_rounded,
+      accentColor: Color(0xFF10B981),
+    ),
+    _MoreModuleSpec(
+      screenIndex: 9,
+      key: Key('more_sheet_module_tasks'),
+      title: 'Tasks',
+      icon: Icons.task_alt_rounded,
+      accentColor: Color(0xFF06B6D4),
+    ),
+  ];
 
   static void show(
     BuildContext context, {
     required int currentScreenIndex,
     required int pendingStaffCount,
     required ValueChanged<int> onSelectTab,
+    List<int> primaryTabIndices = const [0, 1, 2, 6],
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -37,6 +106,7 @@ class MoreModulesSheet extends StatelessWidget {
         currentScreenIndex: currentScreenIndex,
         pendingStaffCount: pendingStaffCount,
         onSelectTab: onSelectTab,
+        primaryTabIndices: primaryTabIndices,
       ),
     );
   }
@@ -44,154 +114,55 @@ class MoreModulesSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final secondarySpecs = _allModuleSpecs
+        .where((spec) => !primaryTabIndices.contains(spec.screenIndex))
+        .toList();
+
+    final rows = <Widget>[];
+    for (int i = 0; i < secondarySpecs.length; i += 2) {
+      if (i > 0) {
+        rows.add(const SizedBox(height: 8));
+      }
+      final left = secondarySpecs[i];
+      final right = i + 1 < secondarySpecs.length
+          ? secondarySpecs[i + 1]
+          : null;
+      rows.add(
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _buildModuleCard(
+                  context: context,
+                  spec: left,
+                  isDark: isDark,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: right != null
+                    ? _buildModuleCard(
+                        context: context,
+                        spec: right,
+                        isDark: isDark,
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return SafeArea(
       top: false,
       child: Padding(
-        padding: EdgeInsets.only(
-          left: 20,
-          right: 20,
-          top: 4,
-          bottom: AppSizes.sheetBottomPadding(context),
-        ),
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Sheet Header
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: AppColors.brandPeach.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(8.0),
-                  ),
-                  child: const Icon(
-                    Icons.apps_rounded,
-                    color: AppColors.brandPeach,
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Assist Interiors Suite',
-                        style: AppTypography.titleMedium(isDark),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Specialized studio, procurement & operations',
-                        style: AppTypography.bodySmall(isDark),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  key: const Key('more_sheet_close_btn'),
-                  icon: const Icon(Icons.close_rounded, size: 20),
-                  tooltip: 'Close Sheet',
-                  onPressed: () => Navigator.pop(context),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-
-            // Static 2x2 Module Grid (non-scrollable)
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: _buildModuleCard(
-                      context: context,
-                      key: const Key('more_sheet_module_design'),
-                      screenIndex: 3,
-                      title: 'Drawings & Renders',
-                      subtitle: '2D Plans, 3D Views & PDFs',
-                      icon: Icons.draw_rounded,
-                      accentColor: const Color(0xFF6366F1),
-                      isDark: isDark,
-                      isActive: currentScreenIndex == 3,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _buildModuleCard(
-                      context: context,
-                      key: const Key('more_sheet_module_materials'),
-                      screenIndex: 4,
-                      title: 'Materials',
-                      subtitle: 'Material Requests & Stock',
-                      icon: Icons.inventory_2_rounded,
-                      accentColor: const Color(0xFFF59E0B),
-                      isDark: isDark,
-                      isActive: currentScreenIndex == 4,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: _buildModuleCard(
-                      context: context,
-                      key: const Key('more_sheet_module_amendments'),
-                      screenIndex: 5,
-                      title: 'Change Requests',
-                      subtitle: 'Client Changes & Approvals',
-                      icon: Icons.published_with_changes_rounded,
-                      accentColor: const Color(0xFF8B5CF6),
-                      isDark: isDark,
-                      isActive: currentScreenIndex == 5,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _buildModuleCard(
-                      context: context,
-                      key: const Key('more_sheet_module_team'),
-                      screenIndex: 7,
-                      title: 'Team & Staff',
-                      subtitle: 'Directory, Roles & Crew',
-                      icon: Icons.badge_rounded,
-                      accentColor: const Color(0xFF10B981),
-                      isDark: isDark,
-                      isActive: currentScreenIndex == 7,
-                      badgeText: pendingStaffCount > 0
-                          ? '$pendingStaffCount Pending'
-                          : null,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Footer Note
-            Padding(
-              padding: const EdgeInsets.only(top: 6.0, bottom: 4.0),
-              child: Center(
-                child: Text(
-                  'Primary tabs (Hub, Sales, Projects, Accounts) are accessible on the main bar.',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    color: isDark
-                        ? AppColors.textLightMuted
-                        : AppColors.textDarkMuted,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ),
-          ],
+          children: rows,
         ),
       ),
     );
@@ -199,82 +170,75 @@ class MoreModulesSheet extends StatelessWidget {
 
   Widget _buildModuleCard({
     required BuildContext context,
-    required Key key,
-    required int screenIndex,
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required Color accentColor,
+    required _MoreModuleSpec spec,
     required bool isDark,
-    required bool isActive,
-    String? badgeText,
   }) {
+    final isActive = currentScreenIndex == spec.screenIndex;
+    final badgeText = spec.screenIndex == 7 && pendingStaffCount > 0
+        ? '$pendingStaffCount Pending'
+        : null;
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        key: key,
+        key: spec.key,
         onTap: () {
           Navigator.pop(context);
-          onSelectTab(screenIndex);
+          onSelectTab(spec.screenIndex);
         },
         borderRadius: BorderRadius.circular(10.0),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 112),
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
           decoration: BoxDecoration(
             color: isActive
                 ? AppColors.brandPeach.withValues(alpha: isDark ? 0.16 : 0.12)
                 : (isDark
-                    ? AppColors.darkCardElevated
-                    : AppColors.lightBackground),
+                      ? AppColors.darkCardElevated
+                      : AppColors.lightBackground),
             borderRadius: BorderRadius.circular(10.0),
             border: Border.all(
               color: isActive
                   ? AppColors.brandPeach
                   : (isDark ? AppColors.darkBorder : AppColors.lightBorder)
-                      .withValues(alpha: 0.7),
+                        .withValues(alpha: 0.7),
               width: isActive ? 1.2 : 0.8,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-                blurRadius: 6,
-                offset: const Offset(0, 2),
-              ),
-            ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            mainAxisSize: MainAxisSize.min,
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(8),
+                    padding: const EdgeInsets.all(7),
                     decoration: BoxDecoration(
-                      color: accentColor.withValues(alpha: 0.15),
+                      color: spec.accentColor.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(8.0),
                     ),
-                    child: Icon(icon, color: accentColor, size: 20),
+                    child: Icon(spec.icon, color: spec.accentColor, size: 18),
                   ),
                   if (badgeText != null)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.brandPeachDark,
-                        borderRadius: BorderRadius.circular(4.0),
-                      ),
-                      child: Text(
-                        badgeText,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w700,
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.brandPeachDark,
+                          borderRadius: BorderRadius.circular(4.0),
+                        ),
+                        child: Text(
+                          badgeText,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     )
@@ -286,38 +250,20 @@ class MoreModulesSheet extends StatelessWidget {
                     ),
                 ],
               ),
-              const SizedBox(height: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: isActive
-                          ? AppColors.brandPeach
-                          : (isDark
-                              ? AppColors.textLightPrimary
-                              : AppColors.textDarkPrimary),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: isDark
-                          ? AppColors.textLightMuted
-                          : AppColors.textDarkMuted,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
+              const SizedBox(height: 6),
+              Text(
+                spec.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: isActive
+                      ? AppColors.brandPeach
+                      : (isDark
+                            ? AppColors.textLightPrimary
+                            : AppColors.textDarkPrimary),
+                ),
               ),
             ],
           ),

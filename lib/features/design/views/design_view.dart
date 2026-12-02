@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -14,16 +13,19 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/app_notification.dart';
 import '../../../core/widgets/expanded_detail_dialog.dart';
 import '../../../core/widgets/full_screen_media_viewer.dart';
-import '../../../core/widgets/pill_box.dart';
+import '../../../core/widgets/screen_filter_button.dart';
 import '../../../core/widgets/screen_layout.dart';
 import '../../../core/widgets/stat_card.dart';
 import '../../../core/widgets/stat_strip.dart';
-import '../../../core/widgets/quick_fade_dropdown.dart';
 import '../../auth/state/auth_provider.dart';
 import '../../dashboard/widgets/mobile_action_sheets.dart';
 
 class DesignView extends StatefulWidget {
   const DesignView({super.key});
+
+  static final ValueNotifier<int> openFilterModalTrigger = ValueNotifier<int>(
+    0,
+  );
 
   @override
   State<DesignView> createState() => _DesignViewState();
@@ -52,6 +54,7 @@ class _DesignViewState extends State<DesignView> {
     _loadDesignItems();
     MobileActionSheets.renderCreatedNotifier.addListener(_onAssetCreated);
     MobileActionSheets.projectCreatedNotifier.addListener(_onProjectCreated);
+    DesignView.openFilterModalTrigger.addListener(_onOpenFilterModalTriggered);
     StorageService.cloudSyncNotifier.addListener(_loadDesignItems);
   }
 
@@ -60,8 +63,66 @@ class _DesignViewState extends State<DesignView> {
     StorageService.cloudSyncNotifier.removeListener(_loadDesignItems);
     MobileActionSheets.renderCreatedNotifier.removeListener(_onAssetCreated);
     MobileActionSheets.projectCreatedNotifier.removeListener(_onProjectCreated);
+    DesignView.openFilterModalTrigger.removeListener(
+      _onOpenFilterModalTriggered,
+    );
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onOpenFilterModalTriggered() {
+    if (!mounted) return;
+    _openDesignFilterSheet();
+  }
+
+  void _openDesignFilterSheet() {
+    final projectsList = ['All', ...AppConstants.preExistingProjects];
+    showScreenFilterSheet(
+      context: context,
+      title: 'Filter Drawings',
+      selectedValue: _selectedCategory,
+      options: [
+        for (final cat in _categories)
+          ScreenFilterOption(
+            value: cat,
+            label: cat == 'All' ? 'All Categories' : cat,
+            icon: Icons.draw_rounded,
+            count: cat == 'All'
+                ? _designItems.length
+                : _designItems
+                      .where(
+                        (i) => (i['type'] ?? i['category'] ?? '')
+                            .toString()
+                            .toLowerCase()
+                            .contains(cat.toLowerCase()),
+                      )
+                      .length,
+          ),
+      ],
+      onSelected: (val) => setState(() => _selectedCategory = val),
+      secondarySectionTitle: 'Project',
+      selectedSecondaryValue: _selectedProject,
+      secondaryOptions: projectsList.length > 1
+          ? [
+              for (final p in projectsList)
+                ScreenFilterOption(
+                  value: p,
+                  label: p == 'All' ? 'All Projects' : p,
+                  icon: Icons.apartment_rounded,
+                  count: p == 'All'
+                      ? _designItems.length
+                      : _designItems
+                            .where((i) => (i['project'] ?? '').toString() == p)
+                            .length,
+                ),
+            ]
+          : null,
+      onSecondarySelected: (proj) => setState(() => _selectedProject = proj),
+      onReset: () => setState(() {
+        _selectedCategory = 'All';
+        _selectedProject = 'All';
+      }),
+    );
   }
 
   void _loadDesignItems() {
@@ -98,10 +159,12 @@ class _DesignViewState extends State<DesignView> {
       }
       final deliverableId =
           'DSG-${DateTime.now().millisecondsSinceEpoch % 100000}';
+      final projId = newProj['id']?.toString();
       final initialDeliverable = {
         'id': deliverableId,
         'title': '$projName - Concept Layout & Mood Board',
         'project': projName,
+        'projectId': projId,
         'type': 'CAD Plan',
         'category': 'CAD Plan',
         'version': 'v1.0',
@@ -120,8 +183,14 @@ class _DesignViewState extends State<DesignView> {
       setState(() {
         if (!_designItems.any(
           (item) =>
-              item['project'] == projName &&
-              item['title'] == initialDeliverable['title'],
+              (projId != null &&
+                  projId.isNotEmpty &&
+                  item['projectId'] == projId &&
+                  (item['title'] ?? '').toString().contains(
+                    'Concept Layout & Mood Board',
+                  )) ||
+              (item['project'] == projName &&
+                  item['title'] == initialDeliverable['title']),
         )) {
           _designItems.insert(0, initialDeliverable);
         }
@@ -181,7 +250,9 @@ class _DesignViewState extends State<DesignView> {
     int totalCad = 0;
     int totalApproved = 0;
     for (final item in _designItems) {
-      final cat = (item['type'] ?? item['category'] ?? '').toString().toLowerCase();
+      final cat = (item['type'] ?? item['category'] ?? '')
+          .toString()
+          .toLowerCase();
       final stat = (item['status'] ?? '').toString().toLowerCase();
       if (cat.contains('3d') || cat.contains('render')) totalRenders++;
       if (cat.contains('cad') || cat.contains('plan') || cat.contains('gfc')) {
@@ -218,17 +289,9 @@ class _DesignViewState extends State<DesignView> {
       return true;
     }).toList();
 
-    final projectsList = [
-      'All',
-      ...AppConstants.preExistingProjects,
-    ];
-
     return ScreenScrollView(
       children: [
-        ScreenHeader(
-          AppStrings.tr('Drawings & Renders'),
-          subtitle: AppStrings.tr('Drawings, 3D views & PDFs'),
-        ),
+        const ScreenHeader('Drawings'),
         const SizedBox(height: ScreenLayout.headerGap),
 
         // Stat Strip
@@ -270,106 +333,29 @@ class _DesignViewState extends State<DesignView> {
         ),
         const SizedBox(height: ScreenLayout.controlGap),
 
-        // Category Filter Pills
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          physics: const BouncingScrollPhysics(),
-          child: Row(
-            children: [
-              for (final cat in _categories)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8.0),
-                  child: PillBox(
-                    label: cat,
-                    isSelected: _selectedCategory == cat,
-                    activeColor: AppColors.brandPeach,
-                    onSelected: () {
-                      HapticFeedback.selectionClick();
-                      setState(() {
-                        _selectedCategory =
-                            _selectedCategory == cat && cat != 'All'
-                                ? 'All'
-                                : cat;
-                      });
-                    },
-                  ),
-                ),
-            ],
-          ),
+        // Filter Drawings Button (matches Projects filter button)
+        Builder(
+          builder: (_) {
+            final isFiltered =
+                _selectedCategory != 'All' || _selectedProject != 'All';
+            final activeLabelParts = <String>[
+              if (_selectedCategory != 'All') _selectedCategory,
+              if (_selectedProject != 'All') _selectedProject,
+            ];
+            return ScreenFilterButton(
+              buttonKey: const Key('design_filter_btn'),
+              isFiltered: isFiltered,
+              label: !isFiltered
+                  ? 'Filter Drawings (${_designItems.length})'
+                  : 'Filter: ${activeLabelParts.join(' · ')} (${filteredItems.length})',
+              onClear: () => setState(() {
+                _selectedCategory = 'All';
+                _selectedProject = 'All';
+              }),
+              onPressed: _openDesignFilterSheet,
+            );
+          },
         ),
-        if (projectsList.length > 1) ...[
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            height: AppSizes.chipHeight,
-            child: QuickFadeDropdown<String>(
-              value: _selectedProject,
-              isExpanded: true,
-              dropdownColor: isDark
-                  ? AppColors.darkCardElevated
-                  : AppColors.lightCard,
-              icon: const Icon(
-                Icons.filter_alt_rounded,
-                size: 14,
-                color: AppColors.brandPeach,
-              ),
-              style: AppTypography.labelSmall(isDark).copyWith(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: isDark
-                    ? AppColors.textLightPrimary
-                    : AppColors.textDarkPrimary,
-              ),
-              decoration: InputDecoration(
-                isDense: true,
-                filled: true,
-                fillColor: isDark
-                    ? AppColors.darkCardElevated
-                    : AppColors.lightCard,
-                prefixIcon: const Icon(
-                  Icons.apartment_rounded,
-                  size: 15,
-                  color: AppColors.brandPeach,
-                ),
-                prefixIconConstraints: const BoxConstraints(
-                  minWidth: 34,
-                  minHeight: 0,
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 7,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppSizes.chipRadius),
-                  borderSide: BorderSide(
-                    color: (isDark
-                            ? AppColors.darkBorder
-                            : AppColors.lightBorder)
-                        .withValues(alpha: 0.7),
-                    width: 0.8,
-                  ),
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppSizes.chipRadius),
-                ),
-              ),
-              onChanged: (val) {
-                if (val != null) {
-                  setState(() => _selectedProject = val);
-                }
-              },
-              items: projectsList.map((p) {
-                return DropdownMenuItem<String>(
-                  value: p,
-                  child: Text(
-                    p == 'All' ? 'All Projects' : p,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-        ],
         const SizedBox(height: ScreenLayout.listGap),
 
         // Deliverables Grid / List — smooth cross-fade on filter change
@@ -381,12 +367,14 @@ class _DesignViewState extends State<DesignView> {
                   ),
                   icon: Icons.draw_outlined,
                   title: AppStrings.tr('Drawings & Renders'),
-                  message: (_searchQuery.isNotEmpty ||
+                  message:
+                      (_searchQuery.isNotEmpty ||
                           _selectedCategory != 'All' ||
                           _selectedProject != 'All')
                       ? 'No drawings match your current filter.'
                       : 'No drawings uploaded yet. Tap below to add your first drawing or render.',
-                  action: (_searchQuery.isNotEmpty ||
+                  action:
+                      (_searchQuery.isNotEmpty ||
                           _selectedCategory != 'All' ||
                           _selectedProject != 'All')
                       ? ElevatedButton.icon(
@@ -441,12 +429,7 @@ class _DesignViewState extends State<DesignView> {
                   ),
                   children: [
                     for (final item in filteredItems)
-                      _buildDesignCard(
-                        context,
-                        item,
-                        isDark,
-                        canManageDesign,
-                      ),
+                      _buildDesignCard(context, item, isDark, canManageDesign),
                   ],
                 ),
         ),
@@ -462,7 +445,8 @@ class _DesignViewState extends State<DesignView> {
   ) {
     final title = (item['title'] ?? 'Architectural Drawing').toString();
     final project = (item['project'] ?? 'General Deliverable').toString();
-    final category = (item['type'] ?? item['category'] ?? '3D Render').toString();
+    final category = (item['type'] ?? item['category'] ?? '3D Render')
+        .toString();
     final format = (item['format'] ?? '.PDF').toString();
     final version = (item['version'] ?? 'v1.0').toString();
     final fileSize = (item['fileSize'] ?? '12.0 MB').toString();
@@ -482,303 +466,320 @@ class _DesignViewState extends State<DesignView> {
           decoration: AppSizes.cardDecoration(isDark),
           padding: AppSizes.cardPadding,
           child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Top Header Row: Category & Version + Status Badge
-          SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                Wrap(
-                  spacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    StatusTagPill(label: category),
-                    StatusTagPill(label: format),
-                    StatusTagPill(label: version),
-                  ],
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3.5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(4.0),
-                    border: Border.all(
-                      color: statusColor.withValues(alpha: 0.5),
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Text(
-                    status.toUpperCase(),
-                    style: TextStyle(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.5,
-                      color: statusColor,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Full-Width Title & Project Row extending all the way to the right side
-          Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Category Icon Block
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: AppColors.brandPeach.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(6.0),
-                  border: Border.all(
-                    color: AppColors.brandPeach.withValues(alpha: 0.3),
-                    width: 0.8,
+              // Top Header Row: Category & Version + Status Badge + Far-Right 3-Dots Menu
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        StatusTagPill(label: category),
+                        StatusTagPill(label: format),
+                        StatusTagPill(label: version),
+                      ],
+                    ),
                   ),
-                ),
-                child: Icon(catIcon, color: AppColors.brandPeach, size: 22),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: isDark
-                            ? AppColors.textLightPrimary
-                            : AppColors.textDarkPrimary,
+                  const SizedBox(width: 8),
+                  Container(
+                    height: 28,
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.15),
+                      borderRadius: AppSizes.borderRadiusMd,
+                      border: Border.all(
+                        color: statusColor.withValues(alpha: 0.5),
+                        width: 0.8,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Padding(
-                          padding: EdgeInsets.only(top: 2),
+                    child: Text(
+                      status.toUpperCase(),
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.5,
+                        color: statusColor,
+                      ),
+                    ),
+                  ),
+                  if (canManageDesign) ...[
+                    const SizedBox(width: 4),
+                    PopupMenuButton<String>(
+                      tooltip: 'Drawing Options',
+                      padding: EdgeInsets.zero,
+                      clipBehavior: Clip.antiAlias,
+                      color: isDark
+                          ? AppColors.darkCardElevated
+                          : AppColors.lightCard,
+                      onSelected: (val) {
+                        final prevStatus = item['status'];
+                        String? newStatus;
+                        String? msg;
+                        if (val == 'approve') {
+                          newStatus = 'Approved';
+                          msg = '$title marked as Approved';
+                        } else if (val == 'revision') {
+                          newStatus = 'Revision Requested';
+                          msg = '$title marked for Revision';
+                        } else if (val == 'gfc') {
+                          newStatus = 'GFC Issued';
+                          msg = '$title issued as Good For Construction (GFC)';
+                        } else if (val == 'review') {
+                          newStatus = 'Under Client Review';
+                          msg = '$title moved back to Under Client Review';
+                        }
+                        if (newStatus == null || msg == null) return;
+                        setState(() => item['status'] = newStatus);
+                        _saveItems();
+                        AppNotification.showUndo(
+                          context,
+                          message: msg,
+                          onUndo: () {
+                            if (!mounted) return;
+                            setState(
+                              () => item['status'] =
+                                  prevStatus ?? 'Under Client Review',
+                            );
+                            _saveItems();
+                          },
+                        );
+                      },
+                      itemBuilder: (context) => [
+                        const PopupMenuItem(
+                          value: 'approve',
+                          child: Text('Mark Approved'),
+                        ),
+                        const PopupMenuItem(
+                          value: 'gfc',
+                          child: Text('Issue as Site Drawing (GFC)'),
+                        ),
+                        const PopupMenuItem(
+                          value: 'revision',
+                          child: Text('Request Revision'),
+                        ),
+                        const PopupMenuItem(
+                          value: 'review',
+                          child: Text('Step Back to Client Review'),
+                        ),
+                      ],
+                      child: SizedBox(
+                        width: 36,
+                        height: 36,
+                        child: Center(
                           child: Icon(
-                            Icons.apartment_rounded,
-                            size: 13,
-                            color: AppColors.brandPeach,
+                            Icons.more_vert_rounded,
+                            size: 20,
+                            color: isDark
+                                ? AppColors.textLightMuted
+                                : AppColors.textDarkMuted,
                           ),
                         ),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: Text(
-                            project,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: isDark
-                                  ? AppColors.textLightSecondary
-                                  : AppColors.textDarkSecondary,
-                            ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 10),
+
+              // Full-Width Title & Project Row extending all the way to the right side
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Category Icon Block
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: AppColors.brandPeach.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(6.0),
+                      border: Border.all(
+                        color: AppColors.brandPeach.withValues(alpha: 0.3),
+                        width: 0.8,
+                      ),
+                    ),
+                    child: Icon(catIcon, color: AppColors.brandPeach, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            color: isDark
+                                ? AppColors.textLightPrimary
+                                : AppColors.textDarkPrimary,
                           ),
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Padding(
+                              padding: EdgeInsets.only(top: 2),
+                              child: Icon(
+                                Icons.apartment_rounded,
+                                size: 13,
+                                color: AppColors.brandPeach,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Expanded(
+                              child: Text(
+                                project,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: isDark
+                                      ? AppColors.textLightSecondary
+                                      : AppColors.textDarkSecondary,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-
-          // Metadata Chips (Size, Designer)
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              StatusTagPill(label: fileSize),
-              StatusTagPill(
-                label: 'Ar. $designer',
-                accentColor: AppColors.brandPeach,
-              ),
-            ],
-          ),
-
-          if (notes.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-              decoration: BoxDecoration(
-                color: (isDark
-                        ? AppColors.darkCardElevated
-                        : AppColors.lightBackground)
-                    .withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(4.0),
-              ),
-              child: Text(
-                notes,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontStyle: FontStyle.italic,
-                  color: isDark
-                      ? AppColors.textLightMuted
-                      : AppColors.textDarkMuted,
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-
-          // Action Buttons
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  style: AppSizes.compactOutlinedStyle(
-                    foregroundColor: isDark
-                        ? AppColors.textLightPrimary
-                        : AppColors.textDarkPrimary,
-                    borderColor: (isDark
-                            ? AppColors.darkBorder
-                            : AppColors.lightBorder)
-                        .withValues(alpha: 0.7),
                   ),
-                  onPressed: () => _viewDesignDetails(context, item, isDark),
-                  icon: const Icon(Icons.fullscreen_rounded, size: 15),
-                  label: Text(
-                    'Inspect & Preview',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.labelSmall(isDark).copyWith(
-                      fontSize: AppSizes.compactButtonFontSize,
-                      fontWeight: FontWeight.w600,
+                ],
+              ),
+              const SizedBox(height: 10),
+
+              // Metadata Chips (Size, Designer)
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  StatusTagPill(label: fileSize),
+                  StatusTagPill(
+                    label: 'Ar. $designer',
+                    accentColor: AppColors.brandPeach,
+                  ),
+                ],
+              ),
+
+              if (notes.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color:
+                        (isDark
+                                ? AppColors.darkCardElevated
+                                : AppColors.lightBackground)
+                            .withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(4.0),
+                  ),
+                  child: Text(
+                    notes,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontStyle: FontStyle.italic,
                       color: isDark
-                          ? AppColors.textLightPrimary
-                          : AppColors.textDarkPrimary,
+                          ? AppColors.textLightMuted
+                          : AppColors.textDarkMuted,
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  style: AppSizes.compactOutlinedStyle(
-                    foregroundColor: AppColors.brandPeach,
-                    borderColor: AppColors.brandPeach.withValues(alpha: 0.6),
-                  ),
-                  onPressed: () async {
-                    final cloudUrl =
-                        (item['fileUrl'] ?? item['downloadUrl'])?.toString();
-                    if (cloudUrl != null && cloudUrl.startsWith('http')) {
-                      await CloudStorageService.prepareCloudDownload(
-                        downloadUrl: cloudUrl,
-                        storagePath: item['storagePath']?.toString(),
-                        fileName: item['fileName']?.toString(),
-                        format: format,
-                        title: title,
-                        asAttachment: true,
-                      );
-                      await launchUrl(
-                        Uri.parse(cloudUrl),
-                        mode: LaunchMode.externalApplication,
-                      );
-                      return;
-                    }
-                    AppNotification.show(
-                      context,
-                      message: 'Exporting $title ($format) - $fileSize',
-                    );
-                  },
-                  icon: const Icon(Icons.download_rounded, size: 15),
-                  label: Text(
-                    'Export',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.labelSmall(isDark).copyWith(
-                      fontSize: AppSizes.compactButtonFontSize,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.brandPeach,
-                    ),
-                  ),
-                ),
-              ),
-              if (canManageDesign) ...[
-                const SizedBox(width: 6),
-                PopupMenuButton<String>(
-                  icon: Icon(
-                    Icons.more_vert_rounded,
-                    size: 18,
-                    color: isDark
-                        ? AppColors.textLightMuted
-                        : AppColors.textDarkMuted,
-                  ),
-                  color: isDark
-                      ? AppColors.darkCardElevated
-                      : AppColors.lightCard,
-                  onSelected: (val) {
-                    if (val == 'approve') {
-                      setState(() => item['status'] = 'Approved');
-                      _saveItems();
-                      AppNotification.show(
-                        context,
-                        message: '$title marked as Approved',
-                      );
-                    } else if (val == 'revision') {
-                      setState(() => item['status'] = 'Revision Requested');
-                      _saveItems();
-                      AppNotification.show(
-                        context,
-                        message: '$title marked for Revision',
-                      );
-                    } else if (val == 'gfc') {
-                      setState(() => item['status'] = 'GFC Issued');
-                      _saveItems();
-                      AppNotification.show(
-                        context,
-                        message: '$title issued as Good For Construction (GFC)',
-                      );
-                    } else if (val == 'review') {
-                      setState(() => item['status'] = 'Under Client Review');
-                      _saveItems();
-                      AppNotification.show(
-                        context,
-                        message: '$title moved back to Under Client Review',
-                      );
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    const PopupMenuItem(
-                      value: 'approve',
-                      child: Text('Mark Approved'),
-                    ),
-                    const PopupMenuItem(
-                      value: 'gfc',
-                      child: Text('Issue as Site Drawing (GFC)'),
-                    ),
-                    const PopupMenuItem(
-                      value: 'revision',
-                      child: Text('Request Revision'),
-                    ),
-                    const PopupMenuItem(
-                      value: 'review',
-                      child: Text('Step Back to Client Review'),
-                    ),
-                  ],
                 ),
               ],
+              const SizedBox(height: 10),
+
+              // Action Buttons
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: AppSizes.compactOutlinedStyle(
+                        foregroundColor: isDark
+                            ? AppColors.textLightPrimary
+                            : AppColors.textDarkPrimary,
+                        borderColor:
+                            (isDark
+                                    ? AppColors.darkBorder
+                                    : AppColors.lightBorder)
+                                .withValues(alpha: 0.7),
+                      ),
+                      onPressed: () =>
+                          _viewDesignDetails(context, item, isDark),
+                      icon: const Icon(Icons.fullscreen_rounded, size: 15),
+                      label: Text(
+                        'Inspect & Preview',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.labelSmall(isDark).copyWith(
+                          fontSize: AppSizes.compactButtonFontSize,
+                          fontWeight: FontWeight.w600,
+                          color: isDark
+                              ? AppColors.textLightPrimary
+                              : AppColors.textDarkPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: AppSizes.compactOutlinedStyle(
+                        foregroundColor: AppColors.brandPeach,
+                        borderColor: AppColors.brandPeach.withValues(
+                          alpha: 0.6,
+                        ),
+                      ),
+                      onPressed: () async {
+                        final cloudUrl =
+                            (item['fileUrl'] ?? item['downloadUrl'])
+                                ?.toString();
+                        if (cloudUrl != null && cloudUrl.startsWith('http')) {
+                          await CloudStorageService.prepareCloudDownload(
+                            downloadUrl: cloudUrl,
+                            storagePath: item['storagePath']?.toString(),
+                            fileName: item['fileName']?.toString(),
+                            format: format,
+                            title: title,
+                            asAttachment: true,
+                          );
+                          await launchUrl(
+                            Uri.parse(cloudUrl),
+                            mode: LaunchMode.externalApplication,
+                          );
+                          return;
+                        }
+                        AppNotification.show(
+                          context,
+                          message: 'Exporting $title ($format) - $fileSize',
+                        );
+                      },
+                      icon: const Icon(Icons.download_rounded, size: 15),
+                      label: Text(
+                        'Export',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.labelSmall(isDark).copyWith(
+                          fontSize: AppSizes.compactButtonFontSize,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.brandPeach,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
-        ],
+        ),
       ),
-    ),
-    ),
     );
   }
 
@@ -789,7 +790,8 @@ class _DesignViewState extends State<DesignView> {
   ) {
     final title = (item['title'] ?? 'Architectural Drawing').toString();
     final project = (item['project'] ?? 'General Deliverable').toString();
-    final category = (item['type'] ?? item['category'] ?? '3D Render').toString();
+    final category = (item['type'] ?? item['category'] ?? '3D Render')
+        .toString();
     final format = (item['format'] ?? '.PDF').toString();
     final version = (item['version'] ?? 'v1.0').toString();
     final fileSize = (item['fileSize'] ?? '12.0 MB').toString();
@@ -818,7 +820,8 @@ class _DesignViewState extends State<DesignView> {
                 title: title,
                 subtitle: '$project • $format',
                 filePath: item['filePath']?.toString(),
-                fileUrl: item['downloadUrl']?.toString() ??
+                fileUrl:
+                    item['downloadUrl']?.toString() ??
                     item['fileUrl']?.toString(),
                 base64Data: item['base64Data']?.toString(),
                 fileName: item['fileName']?.toString(),
@@ -901,7 +904,10 @@ class _DesignViewState extends State<DesignView> {
             ],
           ),
           const SizedBox(height: 14),
-          DetailSectionTitle(label: 'Deliverable Specifications', isDark: isDark),
+          DetailSectionTitle(
+            label: 'Deliverable Specifications',
+            isDark: isDark,
+          ),
           DetailInfoRow(
             icon: Icons.apartment_rounded,
             label: 'Project Site',
@@ -944,7 +950,8 @@ class _DesignViewState extends State<DesignView> {
               title: title,
               subtitle: '$project • $format',
               filePath: item['filePath']?.toString(),
-              fileUrl: item['downloadUrl']?.toString() ??
+              fileUrl:
+                  item['downloadUrl']?.toString() ??
                   item['fileUrl']?.toString(),
               base64Data: item['base64Data']?.toString(),
               fileName: item['fileName']?.toString(),

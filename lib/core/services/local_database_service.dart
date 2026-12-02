@@ -24,22 +24,16 @@ class LocalDatabaseService implements DatabaseService {
   @override
   Future<void> init() async {
     _projects.clear();
-    _projects.addAll(
-      StorageService.getProjects().map((p) => ProjectModel.fromMap(p)),
-    );
+    _projects.addAll(StorageService.getProjects().map(ProjectModel.fromMap));
 
     _tasks.clear();
-    _tasks.addAll(StorageService.getTasks().map((t) => TaskModel.fromMap(t)));
+    _tasks.addAll(StorageService.getTasks().map(TaskModel.fromMap));
 
     _vendors.clear();
-    _vendors.addAll(
-      StorageService.getVendors().map((v) => VendorModel.fromMap(v)),
-    );
+    _vendors.addAll(StorageService.getVendors().map(VendorModel.fromMap));
 
     _invoices.clear();
-    _invoices.addAll(
-      StorageService.getInvoices().map((i) => InvoiceModel.fromMap(i)),
-    );
+    _invoices.addAll(StorageService.getInvoices().map(InvoiceModel.fromMap));
 
     _notifyAll();
   }

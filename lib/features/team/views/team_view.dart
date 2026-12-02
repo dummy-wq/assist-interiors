@@ -8,7 +8,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_sizes.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/expanded_detail_dialog.dart';
-import '../../../core/widgets/pill_box.dart';
+import '../../../core/widgets/screen_filter_button.dart';
 import '../../../core/widgets/stat_card.dart';
 import '../../../core/widgets/stat_strip.dart';
 import '../../../core/widgets/screen_layout.dart';
@@ -36,11 +36,18 @@ class _TeamViewState extends State<TeamView> {
     final allMembers = auth.approvedUsers;
     final pendingList = auth.pendingUsers;
 
+    final adminMembers = allMembers
+        .where((m) => m.role == UserRole.proprietor)
+        .toList();
+    final staffMembers = allMembers
+        .where((m) => m.role != UserRole.proprietor)
+        .toList();
+
     final filteredMembers = _selectedRoleFilter == 'All'
-        ? allMembers
+        ? staffMembers
         : _selectedRoleFilter == 'Custom'
-        ? allMembers.where((m) => m.hasCustomAccess).toList()
-        : allMembers
+        ? staffMembers.where((m) => m.hasCustomAccess).toList()
+        : staffMembers
               .where(
                 (m) =>
                     m.role.title.contains(_selectedRoleFilter) ||
@@ -54,10 +61,10 @@ class _TeamViewState extends State<TeamView> {
               m.role == UserRole.supervisor || m.role == UserRole.siteEngineer,
         )
         .length;
-    final designersCount =
-        allMembers.where((m) => m.role == UserRole.designer).length;
-    final salesCount =
-        allMembers.where((m) => m.role == UserRole.sales).length;
+    final designersCount = allMembers
+        .where((m) => m.role == UserRole.designer)
+        .length;
+    final salesCount = allMembers.where((m) => m.role == UserRole.sales).length;
     final leadsCount = allMembers
         .where(
           (m) =>
@@ -69,11 +76,7 @@ class _TeamViewState extends State<TeamView> {
 
     return ScreenScrollView(
       children: [
-        const ScreenHeader(
-          'Team & Staff Directory',
-          subtitle:
-              'Manage approved staff, reset passwords & check new access requests',
-        ),
+        const ScreenHeader('Team'),
         const SizedBox(height: ScreenLayout.headerGap),
 
         // Live Headcount Stats (Computed dynamically from team roster)
@@ -137,9 +140,9 @@ class _TeamViewState extends State<TeamView> {
                         color: AppColors.warning,
                         borderRadius: BorderRadius.circular(4.0),
                       ),
-                      child: Row(
+                      child: const Row(
                         mainAxisSize: MainAxisSize.min,
-                        children: const [
+                        children: [
                           Icon(
                             Icons.warning_amber_rounded,
                             size: 13,
@@ -196,16 +199,18 @@ class _TeamViewState extends State<TeamView> {
                           vertical: 10,
                         ),
                         decoration: BoxDecoration(
-                          color: (isDark
-                                  ? AppColors.darkCardElevated
-                                  : AppColors.lightBackground)
-                              .withValues(alpha: 0.7),
+                          color:
+                              (isDark
+                                      ? AppColors.darkCardElevated
+                                      : AppColors.lightBackground)
+                                  .withValues(alpha: 0.7),
                           borderRadius: BorderRadius.circular(4.0),
                           border: Border.all(
-                            color: (isDark
-                                    ? AppColors.darkBorder
-                                    : AppColors.lightBorder)
-                                .withValues(alpha: 0.7),
+                            color:
+                                (isDark
+                                        ? AppColors.darkBorder
+                                        : AppColors.lightBorder)
+                                    .withValues(alpha: 0.7),
                             width: 0.8,
                           ),
                         ),
@@ -282,8 +287,10 @@ class _TeamViewState extends State<TeamView> {
                           backgroundColor: AppColors.warning,
                           foregroundColor: Colors.black,
                         ),
-                        onPressed: () =>
-                            showStaffManagementSheet(context, initialTabIndex: 0),
+                        onPressed: () => showStaffManagementSheet(
+                          context,
+                          initialTabIndex: 0,
+                        ),
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Row(
@@ -308,19 +315,26 @@ class _TeamViewState extends State<TeamView> {
                     Expanded(
                       child: OutlinedButton(
                         style: AppSizes.compactOutlinedStyle(
-                          foregroundColor: isDark ? Colors.white : Colors.black87,
+                          foregroundColor: isDark
+                              ? Colors.white
+                              : Colors.black87,
                           borderColor: isDark
                               ? AppColors.darkBorder
                               : AppColors.lightBorder,
                         ),
-                        onPressed: () =>
-                            showStaffManagementSheet(context, initialTabIndex: 1),
+                        onPressed: () => showStaffManagementSheet(
+                          context,
+                          initialTabIndex: 1,
+                        ),
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.people_outline_rounded, size: 14),
+                              const Icon(
+                                Icons.people_outline_rounded,
+                                size: 14,
+                              ),
                               const SizedBox(width: 5),
                               Text(
                                 'View Active Roster (${allMembers.length})',
@@ -341,80 +355,57 @@ class _TeamViewState extends State<TeamView> {
             ),
           ),
           const SizedBox(height: 20),
+        ] else if (auth.canManageTeam) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              style: AppSizes.compactOutlinedStyle(
+                foregroundColor: isDark ? Colors.white : Colors.black87,
+                borderColor: isDark
+                    ? AppColors.darkBorder
+                    : AppColors.lightBorder,
+              ),
+              onPressed: () =>
+                  showStaffManagementSheet(context, initialTabIndex: 1),
+              icon: const Icon(Icons.people_outline_rounded, size: 15),
+              label: Text(
+                'View Active Roster (${allMembers.length})',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
         ],
 
-        // Role Filter Pills — stretched across full section width with zero dead space
-        LayoutBuilder(
-          builder: (context, constraints) {
-            const filters = [
-              'All',
-              'Proprietor',
-              'Sales',
-              'Project Manager',
-              'Designer',
-              'Accounts',
-              'Supervisor',
-            ];
+        // Admin Section (Proprietor separated from Staff Directory)
+        if (adminMembers.isNotEmpty) ...[
+          Text(
+            'Admin',
+            key: const Key('team_admin_section_header'),
+            style: AppTypography.titleLarge(isDark),
+          ),
+          const SizedBox(height: ScreenLayout.controlGap),
+          ResponsiveCardGrid(
+            equalRowHeight: true,
+            children: [
+              for (final m in adminMembers)
+                _buildMemberCard(context, m, auth, isDark),
+            ],
+          ),
+          const SizedBox(height: ScreenLayout.sectionGap),
+        ],
 
-            Widget buildPill(String dept) {
-              final isSelected = _selectedRoleFilter == dept;
-              return Expanded(
-                child: PillBox(
-                  label: dept,
-                  isSelected: isSelected,
-                  activeColor: AppColors.brandPeach,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  onSelected: () => setState(() => _selectedRoleFilter = dept),
-                ),
-              );
-            }
-
-            if (constraints.maxWidth >= 720) {
-              return Row(
-                children: [
-                  for (int i = 0; i < filters.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 8),
-                    buildPill(filters[i]),
-                  ],
-                ],
-              );
-            }
-
-            const firstRow = ['All', 'Proprietor', 'Sales', 'Project Manager'];
-            const secondRow = ['Designer', 'Accounts', 'Supervisor'];
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    for (int i = 0; i < firstRow.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 6),
-                      buildPill(firstRow[i]),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    for (int i = 0; i < secondRow.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 6),
-                      buildPill(secondRow[i]),
-                    ],
-                  ],
-                ),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: ScreenLayout.listGap),
-
-        // Directory Header Row
+        // Staff Directory Header Row
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Flexible(
               child: Text(
                 'Staff Directory (${filteredMembers.length})',
+                key: const Key('team_staff_directory_header'),
                 style: AppTypography.titleLarge(isDark),
                 overflow: TextOverflow.ellipsis,
               ),
@@ -450,15 +441,62 @@ class _TeamViewState extends State<TeamView> {
         ),
         const SizedBox(height: ScreenLayout.controlGap),
 
+        // Staff Role Filter Button (without Proprietor)
+        ScreenFilterButton(
+          buttonKey: const Key('team_filter_btn'),
+          isFiltered: _selectedRoleFilter != 'All',
+          label: _selectedRoleFilter == 'All'
+              ? 'Filter Staff (${staffMembers.length})'
+              : 'Filter: $_selectedRoleFilter (${filteredMembers.length})',
+          onClear: () => setState(() => _selectedRoleFilter = 'All'),
+          onPressed: () {
+            const roleFilters = [
+              'Sales',
+              'Project Manager',
+              'Designer',
+              'Accounts',
+              'Supervisor',
+            ];
+            showScreenFilterSheet(
+              context: context,
+              title: 'Filter Staff',
+              selectedValue: _selectedRoleFilter,
+              options: [
+                ScreenFilterOption(
+                  value: 'All',
+                  label: 'All Staff',
+                  icon: Icons.badge_rounded,
+                  count: staffMembers.length,
+                ),
+                for (final dept in roleFilters)
+                  ScreenFilterOption(
+                    value: dept,
+                    label: dept,
+                    icon: Icons.person_outline_rounded,
+                    count: staffMembers
+                        .where(
+                          (m) =>
+                              m.role.title.contains(dept) ||
+                              m.effectiveRoleTitle.contains(dept),
+                        )
+                        .length,
+                  ),
+              ],
+              onSelected: (val) => setState(() => _selectedRoleFilter = val),
+              onReset: () => setState(() => _selectedRoleFilter = 'All'),
+            );
+          },
+        ),
+        const SizedBox(height: ScreenLayout.listGap),
+
         // Staff Directory — animated on filter change
         FilterSwitcher(
           child: filteredMembers.isEmpty
               ? EmptyStateCard(
                   key: ValueKey('empty_team_$_selectedRoleFilter'),
                   icon: Icons.badge_outlined,
-                  title: 'No Team Members',
-                  message:
-                      'No personnel found with role "$_selectedRoleFilter".',
+                  title: 'No Staff Members',
+                  message: 'No staff found with role "$_selectedRoleFilter".',
                   action: _selectedRoleFilter != 'All'
                       ? OutlinedButton.icon(
                           onPressed: () {
@@ -475,127 +513,122 @@ class _TeamViewState extends State<TeamView> {
                   equalRowHeight: true,
                   children: [
                     for (final m in filteredMembers)
-                      Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          borderRadius: AppSizes.borderRadiusMd,
-                          onTap: () =>
-                              _showMemberExpandedBox(context, m, auth, isDark),
-                          child: Container(
-                            padding: AppSizes.cardPadding,
-                            decoration: AppSizes.cardDecoration(isDark),
-                            child: Row(
-                            children: [
-                              CircleAvatar(
-                                radius: 20,
-                                backgroundColor: m.role.color.withValues(
-                                  alpha: 0.18,
-                                ),
-                                child: Icon(
-                                  m.role.icon,
-                                  color: m.role.color,
-                                  size: 20,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      m.fullName,
-                                      style: AppTypography.titleMedium(isDark),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      '${m.email}  ·  ${m.phone}',
-                                      style: AppTypography.bodySmall(isDark),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Flexible(
-                                flex: 0,
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 150,
-                                  ),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 9,
-                                      vertical: 5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: m.role.color.withValues(
-                                        alpha: 0.14,
-                                      ),
-                                      borderRadius: BorderRadius.circular(4.0),
-                                      border: Border.all(
-                                        color: m.role.color.withValues(
-                                          alpha: 0.35,
-                                        ),
-                                        width: 0.8,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      m.effectiveRoleTitle,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        color: m.role.color,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              SizedBox(
-                                width: 34,
-                                height: 34,
-                                child: IconButton(
-                                  padding: EdgeInsets.zero,
-                                  style: IconButton.styleFrom(
-                                    backgroundColor: (isDark
-                                            ? AppColors.darkCardElevated
-                                            : AppColors.lightBackground)
-                                        .withValues(alpha: 0.9),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(4.0),
-                                      side: BorderSide(
-                                        color: (isDark
-                                                ? AppColors.darkBorder
-                                                : AppColors.lightBorder)
-                                            .withValues(alpha: 0.8),
-                                        width: 0.8,
-                                      ),
-                                    ),
-                                  ),
-                                  icon: const Icon(
-                                    Icons.phone_outlined,
-                                    size: 17,
-                                  ),
-                                  tooltip: 'Dial ${m.fullName}',
-                                  onPressed: () => PhoneCallService.dialNumber(
-                                    context,
-                                    phoneNumber: m.phone,
-                                    contactName: m.fullName,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
+                      _buildMemberCard(context, m, auth, isDark),
                   ],
                 ),
         ),
       ],
+    );
+  }
+
+  Widget _buildMemberCard(
+    BuildContext context,
+    AppUser m,
+    AuthProvider auth,
+    bool isDark,
+  ) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: AppSizes.borderRadiusMd,
+        onTap: () => _showMemberExpandedBox(context, m, auth, isDark),
+        child: Container(
+          padding: AppSizes.cardPadding,
+          decoration: AppSizes.cardDecoration(isDark),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 20,
+                backgroundColor: m.role.color.withValues(alpha: 0.18),
+                child: Icon(m.role.icon, color: m.role.color, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      m.fullName,
+                      style: AppTypography.titleMedium(isDark),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${m.email}  ·  ${m.phone}',
+                      style: AppTypography.bodySmall(isDark),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                flex: 0,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 150),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: m.role.color.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(4.0),
+                      border: Border.all(
+                        color: m.role.color.withValues(alpha: 0.35),
+                        width: 0.8,
+                      ),
+                    ),
+                    child: Text(
+                      m.effectiveRoleTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: m.role.color,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 40,
+                height: 40,
+                child: IconButton(
+                  padding: EdgeInsets.zero,
+                  style: IconButton.styleFrom(
+                    backgroundColor:
+                        (isDark
+                                ? AppColors.darkCardElevated
+                                : AppColors.lightBackground)
+                            .withValues(alpha: 0.9),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: AppSizes.borderRadiusMd,
+                      side: BorderSide(
+                        color:
+                            (isDark
+                                    ? AppColors.darkBorder
+                                    : AppColors.lightBorder)
+                                .withValues(alpha: 0.8),
+                        width: 0.8,
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.phone_outlined, size: 18),
+                  tooltip: 'Dial ${m.fullName}',
+                  onPressed: () => PhoneCallService.dialNumber(
+                    context,
+                    phoneNumber: m.phone,
+                    contactName: m.fullName,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

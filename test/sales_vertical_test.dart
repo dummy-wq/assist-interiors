@@ -11,7 +11,6 @@ import 'package:assist_interiors_dashboard/features/sales/views/sales_view.dart'
 import 'package:assist_interiors_dashboard/features/design/views/design_view.dart';
 import 'package:assist_interiors_dashboard/features/dashboard/views/accounts_dashboard.dart';
 import 'package:assist_interiors_dashboard/features/dashboard/widgets/mobile_action_sheets.dart';
-import 'package:assist_interiors_dashboard/core/widgets/pill_box.dart';
 
 void main() {
   setUp(() async {
@@ -21,8 +20,7 @@ void main() {
   });
 
   Widget createTestWidget(Widget child, {UserRole role = UserRole.sales}) {
-    final authProvider = AuthProvider();
-    authProvider.switchRole(role);
+    final authProvider = AuthProvider()..establishTestSession(role: role);
 
     return ChangeNotifierProvider<AuthProvider>.value(
       value: authProvider,
@@ -240,10 +238,10 @@ void main() {
       expect(find.text('Client Alpha'), findsOneWidget);
       expect(find.text('Client Beta'), findsOneWidget);
 
-      // Filter by 'Approved'
-      final wonPill = find.widgetWithText(PillBox, 'Approved (1)');
-      await tester.ensureVisible(wonPill);
-      await tester.tap(wonPill);
+      // Filter by 'Approved' via ScreenFilterButton + filter sheet
+      await tester.tap(find.byKey(const Key('sales_pipeline_filter_btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('screen_filter_option_Approved')));
       await tester.pumpAndSettle();
 
       expect(find.text('Client Beta'), findsOneWidget);
@@ -296,8 +294,8 @@ void main() {
       expect(find.text('Initiate Turnkey Project'), findsOneWidget);
       expect(find.text('Originating from Sales Pipeline'), findsOneWidget);
       expect(
-        find.widgetWithText(TextField, 'Anand Mahindra Residence'),
-        findsOneWidget,
+        find.widgetWithText(TextField, 'Anand Mahindra'),
+        findsNWidgets(2),
       );
 
       // Tap Launch Project
@@ -309,21 +307,15 @@ void main() {
       final updatedLeads = StorageService.getLeads();
       expect(updatedLeads.first['isConverted'], isTrue);
       expect(updatedLeads.first['stage'], 'Approved');
-      expect(
-        updatedLeads.first['convertedToProject'],
-        'Anand Mahindra Residence',
-      );
+      expect(updatedLeads.first['convertedToProject'], 'Anand Mahindra');
 
       // Verify project is persisted in StorageService
       final projects = StorageService.getProjects();
-      expect(
-        projects.any((p) => p['name'] == 'Anand Mahindra Residence'),
-        isTrue,
-      );
+      expect(projects.any((p) => p['name'] == 'Anand Mahindra'), isTrue);
 
       // Verify SalesView now displays the converted badge and "View in Projects" button
       expect(
-        find.text('Turnkey Site Launched: "Anand Mahindra Residence"'),
+        find.text('Turnkey Site Launched: "Anand Mahindra"'),
         findsOneWidget,
       );
       expect(
@@ -369,8 +361,7 @@ void main() {
       expect(
         designItems.any(
           (d) =>
-              d['title'] ==
-              'Worli Sea Face 4BHK - Concept Layout & Mood Board',
+              d['title'] == 'Worli Sea Face 4BHK - Concept Layout & Mood Board',
         ),
         isTrue,
       );
@@ -484,7 +475,7 @@ void main() {
       await tester.tap(find.text('Project Status Report'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Executive Project Status Report'), findsOneWidget);
+      expect(find.text('Status Report'), findsOneWidget);
 
       // Verify StatCards in Project Report
       expect(find.text('ONGOING PROJECTS'), findsOneWidget);
@@ -501,36 +492,40 @@ void main() {
       expect(find.text('The Magnolias Suite'), findsOneWidget);
       expect(find.text('Oberoi Sky Mansion'), findsOneWidget);
 
-      // 3. Filter by 'Ongoing (1)'
-      final ongoingPill = find.widgetWithText(PillBox, 'Ongoing (1)');
-      await tester.tap(ongoingPill);
+      // 3. Filter by 'Ongoing'
+      await tester.tap(find.byKey(const Key('sales_report_filter_btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('screen_filter_option_Ongoing')));
       await tester.pumpAndSettle();
 
       expect(find.text('DLF Phase 5 Penthouse'), findsOneWidget);
       expect(find.text('The Magnolias Suite'), findsNothing);
       expect(find.text('Oberoi Sky Mansion'), findsNothing);
 
-      // 4. Filter by 'Completed (1)'
-      final completedPill = find.widgetWithText(PillBox, 'Completed (1)');
-      await tester.tap(completedPill);
+      // 4. Filter by 'Completed'
+      await tester.tap(find.byKey(const Key('sales_report_filter_btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('screen_filter_option_Completed')));
       await tester.pumpAndSettle();
 
       expect(find.text('The Magnolias Suite'), findsOneWidget);
       expect(find.text('DLF Phase 5 Penthouse'), findsNothing);
       expect(find.text('Oberoi Sky Mansion'), findsNothing);
 
-      // 5. Filter by 'Delayed (1)'
-      final delayedPill = find.widgetWithText(PillBox, 'Delayed (1)');
-      await tester.tap(delayedPill);
+      // 5. Filter by 'Delayed'
+      await tester.tap(find.byKey(const Key('sales_report_filter_btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('screen_filter_option_Delayed')));
       await tester.pumpAndSettle();
 
       expect(find.text('Oberoi Sky Mansion'), findsOneWidget);
       expect(find.text('The Magnolias Suite'), findsNothing);
       expect(find.text('DLF Phase 5 Penthouse'), findsNothing);
 
-      // 6. Reset to 'All (3)'
-      final allPill = find.widgetWithText(PillBox, 'All (3)');
-      await tester.tap(allPill);
+      // 6. Reset to 'All'
+      await tester.tap(find.byKey(const Key('sales_report_filter_btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('screen_filter_option_All')));
       await tester.pumpAndSettle();
 
       expect(find.text('DLF Phase 5 Penthouse'), findsOneWidget);
@@ -538,7 +533,10 @@ void main() {
       expect(find.text('Oberoi Sky Mansion'), findsOneWidget);
 
       // Verify Excel Timeline button is rendered
-      expect(find.widgetWithText(OutlinedButton, 'Excel Timeline'), findsWidgets);
+      expect(
+        find.widgetWithText(OutlinedButton, 'Excel Timeline'),
+        findsWidgets,
+      );
     },
   );
 
@@ -598,12 +596,9 @@ void main() {
 
       // 1. Verify Project list in StorageService contains newly provisioned project
       final storedProjects = StorageService.getProjects();
-      expect(
-        storedProjects.any((p) => p['name'] == 'Kavita Verma Residence'),
-        isTrue,
-      );
+      expect(storedProjects.any((p) => p['name'] == 'Kavita Verma'), isTrue);
       final provisionedProj = storedProjects.firstWhere(
-        (p) => p['name'] == 'Kavita Verma Residence',
+        (p) => p['name'] == 'Kavita Verma',
       );
       expect(provisionedProj['status'], 'In Progress');
       expect(provisionedProj['originLeadId'], 'lead_close_won_99');
@@ -616,17 +611,14 @@ void main() {
       final storedLeads = StorageService.getLeads();
       expect(storedLeads.first['isConverted'], isTrue);
       expect(storedLeads.first['stage'], 'Approved');
-      expect(
-        storedLeads.first['convertedToProject'],
-        'Kavita Verma Residence',
-      );
+      expect(storedLeads.first['convertedToProject'], 'Kavita Verma');
 
       // 3. Switch to Project Status Report tab in SalesView
       await tester.tap(find.text('Project Status Report'));
       await tester.pumpAndSettle();
 
       // Verify the new project appears in the report under Ongoing
-      expect(find.text('Kavita Verma Residence'), findsOneWidget);
+      expect(find.text('Kavita Verma'), findsWidgets);
       expect(find.text('1 Active'), findsOneWidget);
       expect(find.text('Originated from Sales Pipeline Lead'), findsOneWidget);
     },
@@ -699,20 +691,12 @@ void main() {
       final updatedLeads = StorageService.getLeads();
       expect(updatedLeads.first['isConverted'], isTrue);
       expect(updatedLeads.first['stage'], 'Approved');
-      expect(
-        updatedLeads.first['convertedToProject'],
-        'Sunil Mittal Residence',
-      );
+      expect(updatedLeads.first['convertedToProject'], 'Sunil Mittal');
 
       // Verify Turnkey Project created with 7 stages & Excel spreadsheet
       final projects = StorageService.getProjects();
-      expect(
-        projects.any((p) => p['name'] == 'Sunil Mittal Residence'),
-        isTrue,
-      );
-      final newProj = projects.firstWhere(
-        (p) => p['name'] == 'Sunil Mittal Residence',
-      );
+      expect(projects.any((p) => p['name'] == 'Sunil Mittal'), isTrue);
+      final newProj = projects.firstWhere((p) => p['name'] == 'Sunil Mittal');
       expect(newProj['status'], 'In Progress');
       expect(newProj['budget'], '₹ 1,50,00,000');
       expect(newProj['originLeadId'], 'lead_pipeline_5_step');
@@ -724,9 +708,7 @@ void main() {
       final designItems = StorageService.getDesignItems();
       expect(
         designItems.any(
-          (d) =>
-              d['title'] ==
-              'Sunil Mittal Residence - Concept Layout & Mood Board',
+          (d) => d['title'] == 'Sunil Mittal - Concept Layout & Mood Board',
         ),
         isTrue,
       );
@@ -735,9 +717,7 @@ void main() {
       final matRequests = StorageService.getMaterialRequests();
       expect(
         matRequests.any(
-          (m) =>
-              m['itemName'] ==
-              'Phase 1 Core Procurement: Cement, GI Drywall Channels & Conduiting',
+          (m) => m['itemName'] == 'Phase 1 Core Procurement: Cement, GI Drywall Channels & Conduiting',
         ),
         isTrue,
       );
@@ -746,22 +726,17 @@ void main() {
       final invoices = StorageService.getInvoices();
       expect(
         invoices.any(
-          (i) =>
-              i['title'] ==
-              'Sunil Mittal Residence - Mobilization Advance (10%)',
+          (i) => i['title'] == 'Sunil Mittal - Mobilization Advance (10%)',
         ),
         isTrue,
       );
 
       // d. Amendments Tab / System Constants: Project registered
-      expect(
-        AppConstants.preExistingProjects.contains('Sunil Mittal Residence'),
-        isTrue,
-      );
+      expect(AppConstants.preExistingProjects.contains('Sunil Mittal'), isTrue);
 
       // e. SalesView UI updates in real-time
       expect(
-        find.text('Turnkey Site Launched: "Sunil Mittal Residence"'),
+        find.text('Turnkey Site Launched: "Sunil Mittal"'),
         findsOneWidget,
       );
       expect(find.text('Approved & Converted'), findsOneWidget);
@@ -774,7 +749,7 @@ void main() {
       await tester.tap(find.text('Project Status Report'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Sunil Mittal Residence'), findsOneWidget);
+      expect(find.text('Sunil Mittal'), findsWidgets);
       expect(find.text('1 Active'), findsOneWidget);
     },
   );
@@ -810,9 +785,7 @@ void main() {
 
       List<String> currentChipLabels() {
         final chips = tester.widgetList<ChoiceChip>(find.byType(ChoiceChip));
-        return chips
-            .map((c) => ((c.label as Text).data ?? '').trim())
-            .toList();
+        return chips.map((c) => ((c.label as Text).data ?? '').trim()).toList();
       }
 
       const expectedOrder = [
@@ -918,7 +891,11 @@ void main() {
 
       expect(find.text('0.0%'), findsOneWidget);
 
-      final approvedLead1 = {...lead1, 'stage': 'Approved', 'status': 'Approved'};
+      final approvedLead1 = {
+        ...lead1,
+        'stage': 'Approved',
+        'status': 'Approved',
+      };
       await StorageService.saveLeads([approvedLead1, lead2]);
       MobileActionSheets.leadUpdatedNotifier.value = approvedLead1;
       await tester.pumpAndSettle();
@@ -964,7 +941,9 @@ void main() {
       await tester.tap(find.text('Project Status Report'));
       await tester.pumpAndSettle();
 
-      final handoverCell = find.byKey(const Key('sales_handover_calendar_proj_cal_1'));
+      final handoverCell = find.byKey(
+        const Key('sales_handover_calendar_proj_cal_1'),
+      );
       expect(handoverCell, findsOneWidget);
       expect(find.text('15 Dec 2026'), findsOneWidget);
 

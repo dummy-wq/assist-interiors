@@ -1,83 +1,102 @@
-import 'dart:io';
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../theme/app_colors.dart';
 import '../../utils/app_notification.dart';
 import '../../utils/currency_utils.dart';
+import 'pdf_platform.dart';
 
-/// Utilities for currency formatting, amount parsing, and PDF file operations.
+export 'pdf_platform.dart' show PdfPlatform, PdfSaveOutcome;
+
+/// Utilities for currency formatting, amount parsing, and cross-platform PDF file operations.
 class PdfFileUtils {
   PdfFileUtils._();
 
+  /// Sanitizes arbitrary text so standard Type1 PDF fonts (Helvetica / Courier)
+  /// never encounter unsupported Unicode glyphs (such as ₹, •, narrow no-break spaces).
+  static String sanitizeText(dynamic raw) {
+    if (raw == null) return '';
+    final replaced = raw
+        .toString()
+        .replaceAll('₹', 'INR ')
+        .replaceAll('\u202F', ' ')
+        .replaceAll('\u00A0', ' ')
+        .replaceAll('•', '|')
+        .replaceAll('—', '-')
+        .replaceAll('–', '-')
+        .replaceAll('✓', '[OK]')
+        .replaceAll(RegExp(r' {2,}'), ' ');
+    final sb = StringBuffer();
+    for (final codeUnit in replaced.codeUnits) {
+      if (codeUnit == 10 ||
+          codeUnit == 13 ||
+          codeUnit == 9 ||
+          (codeUnit >= 32 && codeUnit <= 126)) {
+        sb.writeCharCode(codeUnit);
+      }
+    }
+    return sb.toString();
+  }
+
+  /// Converts a human-readable document title (such as "Executive Financial & P&L Statement")
+  /// into a clean cross-platform `.pdf` filename.
+  static String sanitizeFileName(String rawTitle) {
+    final normalized = rawTitle
+        .trim()
+        .replaceAll(RegExp(r'P\s*&\s*L', caseSensitive: false), 'PnL')
+        .replaceAll('&', 'and')
+        .replaceAll(RegExp(r'[^\w\.-]+'), '_')
+        .replaceAll(RegExp(r'_+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    final base = normalized.isEmpty ? 'Studio_Document' : normalized;
+    return base.toLowerCase().endsWith('.pdf') ? base : '$base.pdf';
+  }
+
   /// Formats currency safely for standard PDF Helvetica font (avoiding unicode symbol crashes).
   static String formatInr(num amount) =>
-      CurrencyUtils.formatInr(amount, symbol: 'INR ');
+      sanitizeText(CurrencyUtils.formatInr(amount, symbol: 'INR '));
 
   /// Parses raw strings like "₹ 3,50,000" or "450000" into a safe double.
   static double parseAmount(String? raw) => CurrencyUtils.parseDouble(raw);
 
-  /// Exports and saves the generated PDF bytes to the user's Downloads or Documents directory.
-  static Future<File?> savePdfToDisk({
+  /// Saves generated PDF [bytes] to the user's Downloads location across Web, Android, iOS, and Desktop.
+  static Future<PdfSaveOutcome> savePdfToDownloads({
     required Uint8List bytes,
     required String fileName,
-  }) async {
-    try {
-      Directory? targetDir;
-      final home = Platform.environment['HOME'];
-      if (home != null && home.isNotEmpty) {
-        final downloads = Directory('$home/Downloads');
-        if (downloads.existsSync()) {
-          targetDir = downloads;
-        } else {
-          final documents = Directory('$home/Documents');
-          if (documents.existsSync()) {
-            targetDir = documents;
-          }
-        }
-      }
-      targetDir ??= Directory.current;
-
-      final sanitized = fileName
-          .replaceAll(RegExp(r'[^\w\.-]'), '_')
-          .replaceAll(RegExp(r'_+'), '_');
-      final finalName = sanitized.endsWith('.pdf')
-          ? sanitized
-          : '$sanitized.pdf';
-      final file = File('${targetDir.path}/$finalName');
-      await file.writeAsBytes(bytes, flush: true);
-      return file;
-    } catch (e) {
-      debugPrint('Error saving PDF to disk: $e');
-      return null;
-    }
+  }) {
+    final cleanName = sanitizeFileName(fileName);
+    return PdfPlatform.saveToDownloads(bytes: bytes, fileName: cleanName);
   }
 
-  /// Launches the PDF file with the system default viewer or xdg-open.
-  static Future<bool> openPdfFile(String filePath) async {
-    try {
-      if (Platform.isLinux) {
-        final result = await Process.run('xdg-open', [filePath]);
-        if (result.exitCode == 0) return true;
-      }
-      final uri = Uri.file(filePath);
-      if (await canLaunchUrl(uri)) {
-        return await launchUrl(uri);
-      }
-    } catch (e) {
-      debugPrint('Could not open file: $e');
-    }
-    return false;
+  /// Opens generated PDF [bytes] in the browser's PDF tab (Web), native PDF reader (Android/iOS),
+  /// or default desktop PDF viewer (Linux/macOS/Windows).
+  static Future<bool> openPdfInViewer({
+    required Uint8List bytes,
+    required String fileName,
+    String? existingFilePath,
+  }) {
+    final cleanName = sanitizeFileName(fileName);
+    return PdfPlatform.openInViewer(
+      bytes: bytes,
+      fileName: cleanName,
+      existingFilePath: existingFilePath,
+    );
   }
 
-  /// Displays a clean floating notification indicating the PDF file was saved,
-  /// equipped with Open and Dismiss actions plus a dedicated close button.
-  static void showExportSuccessSnackBar(BuildContext context, File file) {
+  /// Displays a floating notification indicating the PDF was saved to Downloads,
+  /// equipped with an OPEN action button.
+  static void showExportSuccessSnackBar(
+    BuildContext context, {
+    required String displayLocation,
+    required Uint8List bytes,
+    required String fileName,
+    String? filePath,
+  }) {
     AppNotification.show(
       context,
-      message: 'Saved to ${file.path}',
+      message: 'Saved to $displayLocation',
       backgroundColor: AppColors.success,
       showCloseIcon: true,
       closeIconColor: Colors.white,
@@ -86,17 +105,18 @@ class PdfFileUtils {
           const Icon(
             Icons.check_circle_outline_rounded,
             color: Colors.white,
-            size: 20,
+            size: 18,
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Saved to ${file.path}',
+              'Saved to $displayLocation',
               style: const TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.w600,
                 fontSize: 13,
               ),
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),
@@ -105,7 +125,15 @@ class PdfFileUtils {
       action: SnackBarAction(
         textColor: Colors.white,
         label: 'OPEN',
-        onPressed: () => openPdfFile(file.path),
+        onPressed: () {
+          unawaited(
+            openPdfInViewer(
+              bytes: bytes,
+              fileName: fileName,
+              existingFilePath: filePath,
+            ),
+          );
+        },
       ),
     );
   }

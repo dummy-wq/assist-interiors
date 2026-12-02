@@ -312,14 +312,14 @@ class _SnappyReorderableStagesListState
     return Container(
       key: ValueKey(stageId),
       margin: const EdgeInsets.symmetric(vertical: 3),
-      padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 8),
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
       decoration: BoxDecoration(
         color: isFloating
             ? (isDark ? AppColors.darkCardElevated : AppColors.lightCard)
             : (isDark
                   ? AppColors.darkCard.withValues(alpha: 0.5)
                   : AppColors.lightBackground.withValues(alpha: 0.9)),
-        borderRadius: BorderRadius.circular(4.0),
+        borderRadius: BorderRadius.circular(6.0),
         border: isFloating
             ? null
             : Border.all(
@@ -346,12 +346,12 @@ class _SnappyReorderableStagesListState
                   padding: const EdgeInsets.only(
                     right: 10,
                     left: 2,
-                    top: 4,
-                    bottom: 4,
+                    top: 6,
+                    bottom: 6,
                   ),
                   child: Icon(
                     Icons.reorder_rounded,
-                    size: 18,
+                    size: 19,
                     color: isDark
                         ? AppColors.textLightMuted
                         : AppColors.textDarkMuted,
@@ -372,11 +372,11 @@ class _SnappyReorderableStagesListState
                   },
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
-              width: 20,
-              height: 20,
+              width: 22,
+              height: 22,
               decoration: BoxDecoration(
                 color: isDone ? color : Colors.transparent,
-                borderRadius: BorderRadius.circular(4.0),
+                borderRadius: BorderRadius.circular(5.0),
                 border: Border.all(
                   color: isDone
                       ? color
@@ -388,7 +388,7 @@ class _SnappyReorderableStagesListState
               child: isDone
                   ? const Icon(
                       Icons.check_rounded,
-                      size: 14,
+                      size: 15,
                       color: Colors.black,
                     )
                   : null,
@@ -400,7 +400,7 @@ class _SnappyReorderableStagesListState
           Text(
             '${(stageIdx + 1).toString().padLeft(2, '0')}.',
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 11.5,
               fontFamily: 'monospace',
               fontWeight: FontWeight.w600,
               color: isDone
@@ -446,10 +446,10 @@ class _SnappyReorderableStagesListState
           // Subtle remove stage button (hidden in read-only mode)
           if (!widget.isReadOnly && widget.stages.isNotEmpty)
             IconButton(
-              icon: const Icon(Icons.close_rounded, size: 14),
-              splashRadius: 16,
+              icon: const Icon(Icons.close_rounded, size: 17),
+              splashRadius: 18,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
               color: isDark
                   ? AppColors.textLightMuted
                   : AppColors.textDarkMuted,

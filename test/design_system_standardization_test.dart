@@ -10,8 +10,10 @@ import 'package:assist_interiors_dashboard/core/widgets/screen_layout.dart';
 import 'package:assist_interiors_dashboard/features/auth/state/auth_provider.dart';
 import 'package:assist_interiors_dashboard/main.dart';
 
+import 'helpers/test_fixtures.dart';
+
 Widget _buildWideTestApp({UserRole role = UserRole.proprietor}) {
-  final authProvider = AuthProvider()..switchRole(role);
+  final authProvider = AuthProvider()..establishTestSession(role: role);
   return MultiProvider(
     providers: [
       ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
@@ -26,7 +28,7 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await StorageService.init();
-    await StorageService.seedFillerProjectsIfEmpty();
+    await TestFixtures.seedFillerProjectsIfEmpty();
   });
 
   testWidgets(
@@ -41,8 +43,11 @@ void main() {
       await tester.pumpAndSettle();
 
       // Hub (Tab 0) renders standardized sub-header bar + ScreenHeader
-      expect(find.text('EXECUTIVE STUDIO HUB'), findsOneWidget);
-      final hubHeaderFinder = find.text('Executive Studio Hub');
+      expect(find.text('HUB'), findsOneWidget);
+      final hubHeaderFinder = find.descendant(
+        of: find.byType(ScreenHeader),
+        matching: find.text('Hub'),
+      );
       expect(hubHeaderFinder, findsOneWidget);
       final hubHeaderRect = tester.getRect(hubHeaderFinder);
 
@@ -50,14 +55,61 @@ void main() {
       await tester.tap(find.text('Projects').first);
       await tester.pumpAndSettle();
 
-      expect(find.text('PROJECTS PORTFOLIO'), findsOneWidget);
-      final projHeaderFinder = find.text('Projects Portfolio');
+      expect(find.text('PROJECTS'), findsOneWidget);
+      final projHeaderFinder = find.descendant(
+        of: find.byType(ScreenHeader),
+        matching: find.text('Projects'),
+      );
       expect(projHeaderFinder, findsOneWidget);
       final projHeaderRect = tester.getRect(projHeaderFinder);
 
       // Both headers must start at the exact same left X and top Y (zero vertical jump)
       expect(hubHeaderRect.left, closeTo(projHeaderRect.left, 0.5));
       expect(hubHeaderRect.top, closeTo(projHeaderRect.top, 0.5));
+
+      final projFilterRect = tester.getRect(
+        find.byKey(const Key('action_bar_filter_projects')),
+      );
+      expect(projFilterRect.height, equals(44.0));
+
+      // Sales, Design, Materials, Change Requests, and Team all use the identical 44px filter button
+      await tester.tap(find.text('Sales').first);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .getRect(find.byKey(const Key('sales_pipeline_filter_btn')))
+            .height,
+        equals(44.0),
+      );
+
+      await tester.tap(find.text('Design').first);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.byKey(const Key('design_filter_btn'))).height,
+        equals(44.0),
+      );
+
+      await tester.tap(find.text('Materials').first);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.byKey(const Key('materials_filter_btn'))).height,
+        equals(44.0),
+      );
+
+      await tester.tap(find.text('Change Requests').first);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.byKey(const Key('amendments_filter_btn'))).height,
+        equals(44.0),
+      );
+
+      await tester.ensureVisible(find.text('Team').first);
+      await tester.tap(find.text('Team').first);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.byKey(const Key('team_filter_btn'))).height,
+        equals(44.0),
+      );
     },
   );
 
@@ -104,45 +156,42 @@ void main() {
     },
   );
 
-  test(
-    'CloudStorageService preserves extensions and infers MIME types for new and legacy filenames',
-    () {
-      expect(
-        CloudStorageService.safeFileName('Living Room Plan.pdf'),
-        equals('Living_Room_Plan.pdf'),
-      );
-      expect(
-        CloudStorageService.safeFileName('Floor Plan', format: '.PDF'),
-        equals('Floor_Plan.pdf'),
-      );
-      expect(
-        CloudStorageService.safeFileName(
-          '1732482910_Floor_Plan_pdf',
-          format: '.PDF',
-        ),
-        equals('1732482910_Floor_Plan.pdf'),
-      );
-      expect(
-        CloudStorageService.inferContentType('Living Room Plan.pdf'),
-        equals('application/pdf'),
-      );
-      expect(
-        CloudStorageService.inferContentType(
-          '1732482910_Floor_Plan_pdf',
-          format: '.PDF',
-        ),
-        equals('application/pdf'),
-      );
-      expect(
-        CloudStorageService.inferContentType('Schedule.xlsx'),
-        equals(
-          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        ),
-      );
-      expect(
-        CloudStorageService.inferContentType('Master_Render.png'),
-        equals('image/png'),
-      );
-    },
-  );
+  test('CloudStorageService preserves extensions and infers MIME types for new and legacy filenames', () {
+    expect(
+      CloudStorageService.safeFileName('Living Room Plan.pdf'),
+      equals('Living_Room_Plan.pdf'),
+    );
+    expect(
+      CloudStorageService.safeFileName('Floor Plan', format: '.PDF'),
+      equals('Floor_Plan.pdf'),
+    );
+    expect(
+      CloudStorageService.safeFileName(
+        '1732482910_Floor_Plan_pdf',
+        format: '.PDF',
+      ),
+      equals('1732482910_Floor_Plan.pdf'),
+    );
+    expect(
+      CloudStorageService.inferContentType('Living Room Plan.pdf'),
+      equals('application/pdf'),
+    );
+    expect(
+      CloudStorageService.inferContentType(
+        '1732482910_Floor_Plan_pdf',
+        format: '.PDF',
+      ),
+      equals('application/pdf'),
+    );
+    expect(
+      CloudStorageService.inferContentType('Schedule.xlsx'),
+      equals(
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      ),
+    );
+    expect(
+      CloudStorageService.inferContentType('Master_Render.png'),
+      equals('image/png'),
+    );
+  });
 }

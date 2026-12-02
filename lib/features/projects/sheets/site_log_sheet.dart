@@ -10,6 +10,7 @@ import '../../../core/widgets/app_modal_sheet.dart';
 import '../../dashboard/widgets/mobile_action_sheets.dart';
 
 import '../../../core/utils/app_notification.dart';
+
 class SiteLogSheet {
   SiteLogSheet._();
 
@@ -195,9 +196,30 @@ class SiteLogSheet {
                                 const SizedBox(width: 6),
                                 InkWell(
                                   onTap: () {
+                                    final removedIdx = attachedPhotos.indexOf(
+                                      photo,
+                                    );
+                                    if (removedIdx == -1) return;
                                     setModalState(() {
-                                      attachedPhotos.remove(photo);
+                                      attachedPhotos.removeAt(removedIdx);
                                     });
+                                    AppNotification.showUndo(
+                                      context,
+                                      message: 'Removed "$photo".',
+                                      onUndo: () {
+                                        if (!context.mounted) return;
+                                        setModalState(() {
+                                          final insertIdx = removedIdx.clamp(
+                                            0,
+                                            attachedPhotos.length,
+                                          );
+                                          attachedPhotos.insert(
+                                            insertIdx,
+                                            photo,
+                                          );
+                                        });
+                                      },
+                                    );
                                   },
                                   child: const Icon(
                                     Icons.close_rounded,
@@ -269,9 +291,13 @@ class SiteLogSheet {
                             newLog;
 
                         Navigator.pop(context);
-                        AppNotification.show(context, message: attachedPhotos.isNotEmpty
-                                  ? 'Daily site log posted with ${attachedPhotos.length} photos!'
-                                  : 'Daily site log posted!', backgroundColor: AppColors.success);
+                        AppNotification.show(
+                          context,
+                          message: attachedPhotos.isNotEmpty
+                              ? 'Daily site log posted with ${attachedPhotos.length} photos!'
+                              : 'Daily site log posted!',
+                          backgroundColor: AppColors.success,
+                        );
                       },
                     ),
                   ],

@@ -53,15 +53,6 @@ class SalesPipelineService {
     return 0; // Default to 'Lead' (covers 'New Inquiry', 'Lead', etc.)
   }
 
-  /// Determines the next stage in the pipeline progression.
-  static String getNextStage(String currentStage) {
-    final idx = getStageIndex(currentStage);
-    if (idx < pipelineSequence.length - 1) {
-      return pipelineSequence[idx + 1];
-    }
-    return pipelineSequence.last;
-  }
-
   /// Returns true if the lead is in the final approved or closed won state.
   static bool isApproved(String stage) {
     return getStageIndex(stage) == 4;
@@ -95,10 +86,7 @@ class SalesPipelineService {
       await StorageService.updateLead(leadId, updatedFields);
     }
 
-    final updatedLead = {
-      ...lead,
-      ...updatedFields,
-    };
+    final updatedLead = {...lead, ...updatedFields};
 
     MobileActionSheets.leadUpdatedNotifier.value = updatedLead;
     return updatedLead;
@@ -123,30 +111,29 @@ class SalesPipelineService {
     final leadId = (lead['id'] ?? '').toString();
     final projName = (lead['convertedToProject'] as String?)?.isNotEmpty == true
         ? lead['convertedToProject'] as String
-        : '$clientName Residence';
+        : clientName;
 
     final rawBudget = (lead['estValue'] as String? ?? '').trim();
     final budgetStr = rawBudget.isNotEmpty ? rawBudget : '₹ 25,00,000';
-    final locationStr =
-        (lead['location'] as String? ?? 'Site Location').trim();
+    final locationStr = (lead['location'] as String? ?? 'Site Location').trim();
     final scopeStr = (lead['scope'] as String? ?? 'Turnkey Site').trim();
 
     // -------------------------------------------------------------------------
     // 1. PROJECTS TAB: Create / Update Turnkey Project
     // -------------------------------------------------------------------------
     final currentProjects = StorageService.getProjects();
-    int existingIdx = currentProjects.indexWhere(
+    final int existingIdx = currentProjects.indexWhere(
       (p) =>
           (p['originLeadId'] != null && p['originLeadId'] == leadId) ||
           (p['name'] != null &&
               p['name'].toString().toLowerCase() == projName.toLowerCase()) ||
           (p['client'] != null &&
-              p['client'].toString().toLowerCase() ==
-                  clientName.toLowerCase()),
+              p['client'].toString().toLowerCase() == clientName.toLowerCase()),
     );
 
     Map<String, dynamic> project;
     final swatch = AppColors.getProjectSwatch(projName);
+    String? createdProjectId;
 
     if (existingIdx != -1) {
       project = Map<String, dynamic>.from(currentProjects[existingIdx]);
@@ -160,8 +147,10 @@ class SalesPipelineService {
       }
       currentProjects[existingIdx] = project;
     } else {
+      final newProjId = 'proj_${DateTime.now().millisecondsSinceEpoch}';
+      createdProjectId = newProjId;
       project = <String, dynamic>{
-        'id': 'proj_${DateTime.now().millisecondsSinceEpoch}',
+        'id': newProjId,
         'name': projName,
         'location': locationStr.isNotEmpty ? locationStr : 'Site Location',
         'client': clientName,
@@ -174,56 +163,25 @@ class SalesPipelineService {
         'status': 'In Progress',
         'isDelayed': false,
         'startDate': DateFormat('dd MMM yyyy').format(DateTime.now()),
-        'endDate': DateFormat('dd MMM yyyy').format(
-          DateTime.now().add(const Duration(days: 120)),
-        ),
+        'endDate': DateFormat('dd MMM yyyy')
+            .format(DateTime.now().add(const Duration(days: 120))),
         'progress': 0.10,
         'spent': '₹ 0',
         'pm': 'Assigned PM',
         'supervisor': 'Site Supervisor',
-        'handover': DateFormat('dd MMM yyyy').format(
-          DateTime.now().add(const Duration(days: 120)),
-        ),
+        'handover': DateFormat('dd MMM yyyy')
+            .format(DateTime.now().add(const Duration(days: 120))),
         'color': swatch['color'],
         'swatchName': swatch['name'],
         'material': swatch['material'],
         'isChecklistOpen': false,
         'originLeadId': leadId,
-        'stages': <Map<String, dynamic>>[
-          {
-            'title': 'Site Measurement & As-Built CAD',
-            'isDone': true,
-          },
-          {
-            'title': 'Concept 3D & Moodboard Sign-off',
-            'isDone': true,
-          },
-          {
-            'title': 'Civil Demolition & Wet Masonry',
-            'isDone': false,
-          },
-          {
-            'title': 'False Ceiling Framing & Laser Alignment',
-            'isDone': false,
-          },
-          {
-            'title': 'Modular Joinery & PU Finishing',
-            'isDone': false,
-          },
-          {
-            'title': 'Electrical Fixtures & Lighting Automation',
-            'isDone': false,
-          },
-          {
-            'title': 'Final Deep Clean & Client Handover',
-            'isDone': false,
-          },
-        ],
+        'stages': <Map<String, dynamic>>[],
         'photos': <Map<String, dynamic>>[],
         'designAssets': <Map<String, dynamic>>[],
-        'timelineSpreadsheet': SpreadsheetService
-            .generateDefaultTimelineForProject(projName)
-            .toMap(),
+        'timelineSpreadsheet':
+            SpreadsheetService.generateDefaultTimelineForProject(projName)
+                .toMap(),
       };
       currentProjects.insert(0, project);
     }
@@ -239,13 +197,17 @@ class SalesPipelineService {
     // -------------------------------------------------------------------------
     final designItems = StorageService.getDesignItems();
     final deliverableTitle = '$projName - Concept Layout & Mood Board';
+    String? createdDesignId;
     if (!designItems.any(
       (d) => d['project'] == projName && d['title'] == deliverableTitle,
     )) {
+      final dsgId = 'DSG-${DateTime.now().millisecondsSinceEpoch % 100000}';
+      createdDesignId = dsgId;
       final initialDeliverable = {
-        'id': 'DSG-${DateTime.now().millisecondsSinceEpoch % 100000}',
+        'id': dsgId,
         'title': deliverableTitle,
         'project': projName,
+        'projectId': project['id'],
         'type': 'CAD Plan',
         'category': 'CAD Plan',
         'version': 'v1.0',
@@ -253,8 +215,7 @@ class SalesPipelineService {
         'designer': 'Lead Architect',
         'format': 'DWG / PDF / 3D Render',
         'fileSize': '24.5 MB',
-        'notes':
-            'Approved architectural layout & BOQ specification handed over from sales approval.',
+        'notes': 'Approved architectural layout & BOQ specification handed over from sales approval.',
         'date': DateFormat('dd MMM yyyy').format(DateTime.now()),
         'color': AppColors.info,
         'statusColor': AppColors.success,
@@ -271,79 +232,42 @@ class SalesPipelineService {
     final materialRequests = StorageService.getMaterialRequests();
     final materialReqName =
         'Phase 1 Core Procurement: Cement, GI Drywall Channels & Conduiting';
+    String? createdMaterialRequestId;
     if (!materialRequests.any(
       (m) => m['project'] == projName && m['itemName'] == materialReqName,
     )) {
+      final mrId = 'MR-${DateTime.now().millisecondsSinceEpoch % 100000}';
+      createdMaterialRequestId = mrId;
+      final parsedProjBudget = CurrencyUtils.parseBudget(budgetStr);
+      final estCoreProcurement = parsedProjBudget > 0
+          ? (parsedProjBudget * 0.072).round()
+          : 180000;
       final newMatReq = {
-        'id': 'MR-${DateTime.now().millisecondsSinceEpoch % 100000}',
+        'id': mrId,
         'itemName': materialReqName,
         'category': 'Civil & Masonry',
         'project': projName,
+        'projectId': project['id'],
         'quantity': 'Initial BOQ Indent',
         'urgency': 'Standard',
-        'status': 'Approved',
+        'status': 'Pending Approval',
+        'approvalStatus': 'Pending Approval',
         'requestedBy': 'Sales Handover / PM',
         'assignedSupplier': 'Studio Vendor Network',
-        'estimatedCost': '₹ 1,80,000',
+        'estimatedCost': CurrencyUtils.formatInr(estCoreProcurement),
         'requestDate': DateFormat('dd MMM yyyy').format(DateTime.now()),
-        'requiredDate': DateFormat('dd MMM yyyy').format(
-          DateTime.now().add(const Duration(days: 14)),
-        ),
-        'notes':
-            'Phase 1 core site materials requisition initiated upon BOQ approval.',
-        'color': AppColors.info,
+        'requiredDate': DateFormat('dd MMM yyyy')
+            .format(DateTime.now().add(const Duration(days: 14))),
+        'notes': 'Phase 1 core site materials requisition initiated upon BOQ approval.',
+        'color': AppColors.warning,
         'createdAt': DateTime.now().toIso8601String(),
       };
       materialRequests.insert(0, newMatReq);
       await StorageService.saveMaterialRequests(materialRequests);
     }
 
-    // -------------------------------------------------------------------------
-    // 4. ACCOUNTS TAB: Auto-seed 10% Mobilization Advance Invoice
-    // -------------------------------------------------------------------------
-    final invoices = StorageService.getInvoices();
-    final invoiceTitle = '$projName - Mobilization Advance (10%)';
-    if (!invoices.any(
-      (i) => i['project'] == projName && i['title'] == invoiceTitle,
-    )) {
-      final rawInt = CurrencyUtils.parseAmount(budgetStr);
-      final advanceAmount =
-          rawInt > 0 ? (rawInt * 0.10).round() : 250000;
-      final advanceFormatted = CurrencyUtils.formatInr(advanceAmount);
-
-      final invId = 'INV-${DateTime.now().millisecondsSinceEpoch % 100000}';
-      final newInvoice = {
-        'id': invId,
-        'invoiceNumber': invId,
-        'title': invoiceTitle,
-        'project': projName,
-        'projectId': project['id'],
-        'client': clientName,
-        'leadId': leadId,
-        'leadName': clientName,
-        'amount': advanceFormatted,
-        'status': 'Sent',
-        'date': DateFormat('dd MMM yyyy').format(DateTime.now()),
-        'dueDate': DateFormat('dd MMM yyyy').format(
-          DateTime.now().add(const Duration(days: 7)),
-        ),
-        'qrCodeBase64': AppConstants.samplePaymentQrBase64,
-        'upiId': AppConstants.defaultUpiId,
-        'notes':
-            '10% mobilization advance invoice issued upon client BOQ approval.',
-        'color': AppColors.info,
-        'statusColor': AppColors.warning,
-        'createdAt': DateTime.now().toIso8601String(),
-      };
-      invoices.insert(0, newInvoice);
-      await StorageService.saveInvoices(invoices);
-      MobileActionSheets.invoiceCreatedNotifier.value = newInvoice;
-
-      // Link invoice to project
-      project['invoices'] = [invId];
-      project['originLeadId'] = leadId;
-      await StorageService.saveProjects(currentProjects);
-    }
+    project['originLeadId'] = leadId;
+    await StorageService.saveProjects(currentProjects);
 
     // -------------------------------------------------------------------------
     // 5. SALES TAB: Update Lead to Approved / Closed Won
@@ -354,7 +278,8 @@ class SalesPipelineService {
     }
     existingNotes.insert(0, {
       'date': DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now()),
-      'text': transitionNote ??
+      'text':
+          transitionNote ??
           'BOQ approved by client! Converted to turnkey site "$projName" and provisioned across Projects, Design, Materials & Accounts.',
     });
 
@@ -386,6 +311,103 @@ class SalesPipelineService {
     return {
       'project': project,
       'lead': updatedLead,
+      'createdProjectId': createdProjectId,
+      'createdDesignId': createdDesignId,
+      'createdMaterialRequestId': createdMaterialRequestId,
+      'createdInvoiceId': null,
     };
+  }
+
+  /// Reverts an approved/converted lead back to [targetStage] (defaults to `'BOQ'`)
+  /// and optionally rolls back records newly auto-created during conversion.
+  static Future<Map<String, dynamic>> revertLeadApproval(
+    Map<String, dynamic> lead, {
+    String targetStage = 'BOQ',
+    bool rollbackAutoCreated = false,
+    Map<String, dynamic>? approvalResult,
+    String? note,
+  }) async {
+    final leadId = (lead['id'] ?? '').toString();
+
+    if (rollbackAutoCreated && approvalResult != null) {
+      final createdProjectId = approvalResult['createdProjectId']?.toString();
+      if (createdProjectId != null && createdProjectId.isNotEmpty) {
+        final projects = StorageService.getProjects();
+        final removed = projects
+            .where((p) => p['id'] == createdProjectId)
+            .toList();
+        projects.removeWhere((p) => p['id'] == createdProjectId);
+        await StorageService.saveProjects(projects);
+        await BackendManager.instance.deleteProject(createdProjectId);
+        for (final r in removed) {
+          final n = r['name']?.toString();
+          if (n != null) {
+            AppConstants.preExistingProjects.remove(n);
+          }
+        }
+      }
+
+      final createdDesignId = approvalResult['createdDesignId']?.toString();
+      if (createdDesignId != null && createdDesignId.isNotEmpty) {
+        final items = StorageService.getDesignItems();
+        items.removeWhere((d) => d['id'] == createdDesignId);
+        await StorageService.saveDesignItems(items);
+        await BackendManager.instance.deleteDocument(
+          'design_items',
+          createdDesignId,
+        );
+      }
+
+      final createdMatId = approvalResult['createdMaterialRequestId']
+          ?.toString();
+      if (createdMatId != null && createdMatId.isNotEmpty) {
+        final reqs = StorageService.getMaterialRequests();
+        reqs.removeWhere((m) => m['id'] == createdMatId);
+        await StorageService.saveMaterialRequests(reqs);
+        await BackendManager.instance.deleteDocument(
+          'material_requests',
+          createdMatId,
+        );
+      }
+
+      final createdInvId = approvalResult['createdInvoiceId']?.toString();
+      if (createdInvId != null && createdInvId.isNotEmpty) {
+        final invs = StorageService.getInvoices();
+        invs.removeWhere((i) => i['id'] == createdInvId);
+        await StorageService.saveInvoices(invs);
+        await BackendManager.instance.deleteInvoice(createdInvId);
+      }
+    }
+
+    List<dynamic> existingNotes = [];
+    if (lead['notes'] is List) {
+      existingNotes = List.from(lead['notes'] as List);
+    }
+    existingNotes.insert(0, {
+      'date': DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now()),
+      'text': note ?? 'Lead approval reverted back to "$targetStage".',
+    });
+
+    final updatedFields = <String, dynamic>{
+      'stage': targetStage,
+      'status': targetStage,
+      'isConverted': false,
+      'convertedToProject': '',
+      'projectId': null,
+      'convertedAt': null,
+      'notes': existingNotes,
+      'updatedAt': DateTime.now().toIso8601String(),
+    };
+
+    if (leadId.isNotEmpty) {
+      await StorageService.updateLead(leadId, updatedFields);
+    }
+
+    final revertedLead = {...lead, ...updatedFields};
+
+    MobileActionSheets.leadUpdatedNotifier.value = revertedLead;
+    StorageService.cloudSyncNotifier.value =
+        StorageService.cloudSyncNotifier.value + 1;
+    return revertedLead;
   }
 }

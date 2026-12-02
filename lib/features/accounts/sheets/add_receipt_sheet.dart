@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
@@ -35,19 +36,14 @@ class AddReceiptSheet {
     'Cash',
   ];
 
-  static void show(
-    BuildContext context, {
-    String? initialProject,
-  }) {
+  static void show(BuildContext context, {String? initialProject}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: isDark ? AppColors.darkCard : AppColors.lightCard,
       shape: AppSizes.sheetShape,
-      builder: (_) => _AddReceiptSheetContent(
-        initialProject: initialProject,
-      ),
+      builder: (_) => _AddReceiptSheetContent(initialProject: initialProject),
     );
   }
 }
@@ -64,11 +60,11 @@ class _AddReceiptSheetContent extends StatefulWidget {
 
 class _AddReceiptSheetContentState extends State<_AddReceiptSheetContent> {
   final _titleController = TextEditingController();
-  final _partyController = TextEditingController();
   final _amountController = TextEditingController();
   final _notesController = TextEditingController();
 
   String _selectedProject = 'General Studio';
+  String _selectedParty = 'Cash';
   String _selectedType = AddReceiptSheet._receiptTypes.first;
   String _selectedMode = AddReceiptSheet._paymentModes.first;
 
@@ -96,7 +92,6 @@ class _AddReceiptSheetContentState extends State<_AddReceiptSheetContent> {
   @override
   void dispose() {
     _titleController.dispose();
-    _partyController.dispose();
     _amountController.dispose();
     _notesController.dispose();
     super.dispose();
@@ -212,7 +207,7 @@ class _AddReceiptSheetContentState extends State<_AddReceiptSheetContent> {
   Future<void> _submit() async {
     if (_isSaving) return;
     final rawTitle = _titleController.text.trim();
-    final party = _partyController.text.trim();
+    final party = _selectedParty.trim();
     final amountRaw = _amountController.text.trim();
 
     if (rawTitle.isEmpty && party.isEmpty) {
@@ -235,8 +230,9 @@ class _AddReceiptSheetContentState extends State<_AddReceiptSheetContent> {
     setState(() => _isSaving = true);
 
     final parsedAmt = CurrencyUtils.parseAmount(amountRaw);
-    final formattedAmount =
-        parsedAmt > 0 ? CurrencyUtils.formatInr(parsedAmt) : '₹ $amountRaw';
+    final formattedAmount = parsedAmt > 0
+        ? CurrencyUtils.formatInr(parsedAmt)
+        : '₹ $amountRaw';
     final now = DateTime.now();
     final receiptId = 'RCP-${now.millisecondsSinceEpoch % 1000000}';
     final dateStr = DateFormat('dd MMM yyyy').format(now);
@@ -274,7 +270,7 @@ class _AddReceiptSheetContentState extends State<_AddReceiptSheetContent> {
     await StorageService.saveReceipts(allReceipts);
     MobileActionSheets.receiptCreatedNotifier.value = newReceipt;
 
-    _uploadReceiptAttachment(receiptId, _selectedProject);
+    unawaited(_uploadReceiptAttachment(receiptId, _selectedProject));
 
     if (!mounted) return;
     Navigator.pop(context);
@@ -333,23 +329,9 @@ class _AddReceiptSheetContentState extends State<_AddReceiptSheetContent> {
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Add Payment Receipt',
-                              style: AppTypography.titleLarge(isDark),
-                            ),
-                            Text(
-                              'Upload bill scan, remittance slip, or payment proof',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: isDark
-                                    ? AppColors.textLightMuted
-                                    : AppColors.textDarkMuted,
-                              ),
-                            ),
-                          ],
+                        child: Text(
+                          'Add Incoming',
+                          style: AppTypography.titleLarge(isDark),
                         ),
                       ),
                     ],
@@ -382,6 +364,7 @@ class _AddReceiptSheetContentState extends State<_AddReceiptSheetContent> {
             ),
             const SizedBox(height: 12),
             CustomEntryDropdown(
+              persistenceKey: 'receipt_types',
               value: _selectedType,
               options: AddReceiptSheet._receiptTypes,
               customFieldLabel: 'Custom Receipt Type',
@@ -396,6 +379,7 @@ class _AddReceiptSheetContentState extends State<_AddReceiptSheetContent> {
             ),
             const SizedBox(height: 12),
             CustomEntryDropdown(
+              persistenceKey: 'payment_modes',
               value: _selectedMode,
               options: AddReceiptSheet._paymentModes,
               customFieldLabel: 'Custom Payment Mode',
@@ -423,17 +407,44 @@ class _AddReceiptSheetContentState extends State<_AddReceiptSheetContent> {
               ),
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: _partyController,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                label: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text('Received From / Party'),
-                ),
-                prefixIcon: Icon(Icons.person_outline_rounded),
-              ),
+            Builder(
+              builder: (_) {
+                final partyOptions = <String>['Cash'];
+                for (final l in StorageService.getLeads()) {
+                  final n = (l['client'] ?? l['name'])?.toString().trim() ?? '';
+                  if (n.isNotEmpty && !partyOptions.contains(n)) {
+                    partyOptions.add(n);
+                  }
+                }
+                for (final p in projects) {
+                  final n = (p['client'] ?? '').toString().trim();
+                  if (n.isNotEmpty && !partyOptions.contains(n)) {
+                    partyOptions.add(n);
+                  }
+                }
+                for (final v in StorageService.getVendors()) {
+                  final n = (v['name'] ?? '').toString().trim();
+                  if (n.isNotEmpty && !partyOptions.contains(n)) {
+                    partyOptions.add(n);
+                  }
+                }
+                return CustomEntryDropdown(
+                  key: const Key('receipt_party_dropdown'),
+                  persistenceKey: 'accounts_party_names',
+                  value: _selectedParty,
+                  options: partyOptions,
+                  customOptionLabel: '+ Add Custom Party / Name...',
+                  customFieldLabel: 'Custom Party / Name',
+                  customFieldHint: 'e.g. Rajesh, Cash...',
+                  decoration: const InputDecoration(
+                    labelText: 'Received From / Party',
+                    prefixIcon: Icon(Icons.person_outline_rounded),
+                  ),
+                  onChanged: (val) {
+                    setState(() => _selectedParty = val);
+                  },
+                );
+              },
             ),
             const SizedBox(height: 12),
             TextField(
@@ -476,10 +487,11 @@ class _AddReceiptSheetContentState extends State<_AddReceiptSheetContent> {
                     : AppColors.lightBackground,
                 borderRadius: BorderRadius.circular(6.0),
                 border: Border.all(
-                  color: (_attachmentName != null
-                          ? AppColors.success
-                          : AppColors.brandPeach)
-                      .withValues(alpha: 0.45),
+                  color:
+                      (_attachmentName != null
+                              ? AppColors.success
+                              : AppColors.brandPeach)
+                          .withValues(alpha: 0.45),
                   width: 0.8,
                 ),
               ),
@@ -505,8 +517,8 @@ class _AddReceiptSheetContentState extends State<_AddReceiptSheetContent> {
                             color: _attachmentName != null
                                 ? AppColors.success
                                 : (isDark
-                                    ? AppColors.textLightPrimary
-                                    : AppColors.textDarkPrimary),
+                                      ? AppColors.textLightPrimary
+                                      : AppColors.textDarkPrimary),
                           ),
                         ),
                       ),
@@ -519,12 +531,30 @@ class _AddReceiptSheetContentState extends State<_AddReceiptSheetContent> {
                             color: AppColors.error,
                           ),
                           onPressed: () {
+                            final prevPath = _attachmentPath;
+                            final prevBase64 = _attachmentBase64;
+                            final prevBytes = _attachmentBytes;
+                            final prevName = _attachmentName;
                             setState(() {
                               _attachmentPath = null;
                               _attachmentBase64 = null;
                               _attachmentBytes = null;
                               _attachmentName = null;
                             });
+                            AppNotification.showUndo(
+                              context,
+                              message:
+                                  'Removed attachment "${prevName ?? 'file'}".',
+                              onUndo: () {
+                                if (!mounted) return;
+                                setState(() {
+                                  _attachmentPath = prevPath;
+                                  _attachmentBase64 = prevBase64;
+                                  _attachmentBytes = prevBytes;
+                                  _attachmentName = prevName;
+                                });
+                              },
+                            );
                           },
                         ),
                     ],
@@ -548,8 +578,14 @@ class _AddReceiptSheetContentState extends State<_AddReceiptSheetContent> {
                           onPressed: _isPickingAttachment
                               ? null
                               : () => _pickReceiptImage(ImageSource.camera),
-                          icon: const Icon(Icons.photo_camera_outlined, size: 15),
-                          label: const Text('Camera', style: TextStyle(fontSize: 11.5)),
+                          icon: const Icon(
+                            Icons.photo_camera_outlined,
+                            size: 15,
+                          ),
+                          label: const Text(
+                            'Camera',
+                            style: TextStyle(fontSize: 11.5),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -558,17 +594,27 @@ class _AddReceiptSheetContentState extends State<_AddReceiptSheetContent> {
                           onPressed: _isPickingAttachment
                               ? null
                               : () => _pickReceiptImage(ImageSource.gallery),
-                          icon: const Icon(Icons.photo_library_outlined, size: 15),
-                          label: const Text('Gallery', style: TextStyle(fontSize: 11.5)),
+                          icon: const Icon(
+                            Icons.photo_library_outlined,
+                            size: 15,
+                          ),
+                          label: const Text(
+                            'Gallery',
+                            style: TextStyle(fontSize: 11.5),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 6),
                       Expanded(
                         child: OutlinedButton.icon(
-                          onPressed:
-                              _isPickingAttachment ? null : _pickReceiptFile,
+                          onPressed: _isPickingAttachment
+                              ? null
+                              : _pickReceiptFile,
                           icon: const Icon(Icons.attach_file_rounded, size: 15),
-                          label: const Text('PDF / File', style: TextStyle(fontSize: 11.5)),
+                          label: const Text(
+                            'PDF / File',
+                            style: TextStyle(fontSize: 11.5),
+                          ),
                         ),
                       ),
                     ],
@@ -585,7 +631,7 @@ class _AddReceiptSheetContentState extends State<_AddReceiptSheetContent> {
               onPressed: _isSaving ? null : _submit,
               icon: const Icon(Icons.check_circle_outline_rounded),
               label: const Text(
-                'Save Receipt',
+                'Save Incoming',
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
             ),

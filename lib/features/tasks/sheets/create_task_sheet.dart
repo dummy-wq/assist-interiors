@@ -13,6 +13,7 @@ import '../../../core/services/storage_service.dart';
 import '../../dashboard/widgets/mobile_action_sheets.dart';
 
 import '../../../core/utils/app_notification.dart';
+
 class CreateTaskSheet {
   CreateTaskSheet._();
 
@@ -161,7 +162,7 @@ class CreateTaskSheet {
                       dropdownColor: isDark
                           ? AppColors.darkCardElevated
                           : AppColors.lightCard,
-                      borderRadius: BorderRadius.circular(4.0),
+                      borderRadius: AppSizes.menuBorderRadius,
                       icon: const Icon(
                         Icons.keyboard_arrow_down_rounded,
                         color: AppColors.brandPeach,
@@ -231,7 +232,7 @@ class CreateTaskSheet {
                     CustomEntryDropdown(
                       value: selectedDepartment,
                       options: departments,
-                      borderRadius: BorderRadius.circular(4.0),
+                      borderRadius: AppSizes.menuBorderRadius,
                       customFieldLabel: 'Custom Department',
                       customFieldHint: 'Enter department name...',
                       decoration: const InputDecoration(
@@ -256,7 +257,7 @@ class CreateTaskSheet {
                     CustomEntryDropdown(
                       value: selectedPriority,
                       options: priorities,
-                      borderRadius: BorderRadius.circular(4.0),
+                      borderRadius: AppSizes.menuBorderRadius,
                       customFieldLabel: 'Custom Priority',
                       customFieldHint: 'Enter priority level...',
                       decoration: InputDecoration(
@@ -268,12 +269,12 @@ class CreateTaskSheet {
                           color: isUrgent ? AppColors.error : null,
                         ),
                         enabledBorder: isUrgent
-                            ? OutlineInputBorder(
-                                borderSide: const BorderSide(
+                            ? const OutlineInputBorder(
+                                borderSide: BorderSide(
                                   color: AppColors.error,
                                   width: 1.5,
                                 ),
-                                borderRadius: BorderRadius.circular(4.0),
+                                borderRadius: AppSizes.borderRadiusMd,
                               )
                             : null,
                       ),
@@ -305,9 +306,7 @@ class CreateTaskSheet {
                                   fontWeight: p == 'Urgent'
                                       ? FontWeight.w700
                                       : FontWeight.w600,
-                                  color: p == 'Urgent'
-                                      ? AppColors.error
-                                      : null,
+                                  color: p == 'Urgent' ? AppColors.error : null,
                                 ),
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -338,14 +337,14 @@ class CreateTaskSheet {
                           ),
                           borderRadius: BorderRadius.circular(4.0),
                         ),
-                        child: Row(
+                        child: const Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.error_outline_rounded,
                               color: AppColors.error,
                               size: 18,
                             ),
-                            const SizedBox(width: 8),
+                            SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 'URGENT: This task will be flagged with high-visibility red alert and prioritized across site teams.',
@@ -369,7 +368,7 @@ class CreateTaskSheet {
                       dropdownColor: isDark
                           ? AppColors.darkCardElevated
                           : AppColors.lightCard,
-                      borderRadius: BorderRadius.circular(4.0),
+                      borderRadius: AppSizes.menuBorderRadius,
                       icon: const Icon(
                         Icons.keyboard_arrow_down_rounded,
                         color: AppColors.brandPeach,
@@ -529,10 +528,23 @@ class CreateTaskSheet {
                               icon: const Icon(Icons.close_rounded, size: 18),
                               tooltip: 'Remove Photo',
                               onPressed: () {
+                                final prevName = attachedPhotoName;
+                                final prevUrl = attachedPhotoUrl;
                                 setModalState(() {
                                   attachedPhotoName = null;
                                   attachedPhotoUrl = null;
                                 });
+                                AppNotification.showUndo(
+                                  context,
+                                  message: 'Photo removed.',
+                                  onUndo: () {
+                                    if (!context.mounted) return;
+                                    setModalState(() {
+                                      attachedPhotoName = prevName;
+                                      attachedPhotoUrl = prevUrl;
+                                    });
+                                  },
+                                );
                               },
                             ),
                           ],
@@ -589,7 +601,10 @@ class CreateTaskSheet {
                         onPressed: () {
                           final taskTitle = titleController.text.trim();
                           if (taskTitle.isEmpty) {
-                            AppNotification.show(context, message: 'Please enter a task title.');
+                            AppNotification.show(
+                              context,
+                              message: 'Please enter a task title.',
+                            );
                             return;
                           }
 
@@ -626,9 +641,13 @@ class CreateTaskSheet {
                               newTask;
 
                           Navigator.pop(context);
-                          AppNotification.show(context, message: 'Task added to $selectedProject!', backgroundColor: selectedPriority == 'Urgent'
-                                  ? AppColors.error
-                                  : AppColors.success);
+                          AppNotification.show(
+                            context,
+                            message: 'Task added to $selectedProject!',
+                            backgroundColor: selectedPriority == 'Urgent'
+                                ? AppColors.error
+                                : AppColors.success,
+                          );
                         },
                         icon: const Icon(Icons.add_task_rounded),
                         label: const Text(

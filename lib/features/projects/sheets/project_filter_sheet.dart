@@ -72,11 +72,7 @@ class ProjectFilterSheet {
       context: context,
       isScrollControlled: true,
       backgroundColor: isDark ? AppColors.darkCard : AppColors.lightCard,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppSizes.radiusMd),
-        ),
-      ),
+      shape: AppSizes.sheetShape,
       builder: (bottomSheetContext) {
         return SafeArea(
           top: false,
@@ -96,7 +92,9 @@ class ProjectFilterSheet {
                           Container(
                             padding: const EdgeInsets.all(7),
                             decoration: BoxDecoration(
-                              color: AppColors.brandPeach.withValues(alpha: 0.15),
+                              color: AppColors.brandPeach.withValues(
+                                alpha: 0.15,
+                              ),
                               borderRadius: BorderRadius.circular(
                                 AppSizes.radiusSm,
                               ),
@@ -120,12 +118,13 @@ class ProjectFilterSheet {
                                 ),
                                 Text(
                                   'Select status to refine project portfolio',
-                                  style: AppTypography.bodySmall(isDark).copyWith(
-                                    color: isDark
-                                        ? AppColors.textLightMuted
-                                        : AppColors.textDarkMuted,
-                                    fontSize: 11,
-                                  ),
+                                  style: AppTypography.bodySmall(isDark)
+                                      .copyWith(
+                                        color: isDark
+                                            ? AppColors.textLightMuted
+                                            : AppColors.textDarkMuted,
+                                        fontSize: 11,
+                                      ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -180,9 +179,7 @@ class ProjectFilterSheet {
                                   alpha: isDark ? 0.20 : 0.12,
                                 )
                               : Colors.transparent,
-                          borderRadius: BorderRadius.circular(
-                            AppSizes.radiusSm,
-                          ),
+                          borderRadius: AppSizes.borderRadiusMd,
                           border: Border.all(
                             color: isSelected
                                 ? AppColors.brandPeach

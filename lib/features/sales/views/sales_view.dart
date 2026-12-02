@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -14,7 +16,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/app_notification.dart';
 import '../../../core/utils/currency_utils.dart';
 import '../../../core/widgets/expanded_detail_dialog.dart';
-import '../../../core/widgets/pill_box.dart';
+import '../../../core/widgets/screen_filter_button.dart';
 import '../../../core/widgets/screen_layout.dart';
 import '../../../core/widgets/stat_card.dart';
 import '../../../core/widgets/stat_strip.dart';
@@ -43,7 +45,8 @@ class _SalesViewState extends State<SalesView> {
   final TextEditingController _searchController = TextEditingController();
 
   // Project Report filters
-  String _selectedProjectStatusFilter = 'All'; // 'All' | 'Ongoing' | 'Completed' | 'Delayed'
+  String _selectedProjectStatusFilter =
+      'All'; // 'All' | 'Ongoing' | 'Completed' | 'Delayed'
   String _projectSearchQuery = '';
   final TextEditingController _projectSearchController =
       TextEditingController();
@@ -103,17 +106,13 @@ class _SalesViewState extends State<SalesView> {
 
   void _onLeadChanged() {
     if (mounted) {
-      setState(() {
-        _loadLeads();
-      });
+      setState(_loadLeads);
     }
   }
 
   void _onProjectChanged() {
     if (mounted) {
-      setState(() {
-        _loadProjects();
-      });
+      setState(_loadProjects);
     }
   }
 
@@ -157,8 +156,9 @@ class _SalesViewState extends State<SalesView> {
     if (status == 'Completed') return 'Completed';
     final stages = project['stages'];
     if (stages is List && stages.isNotEmpty) {
-      final doneCount =
-          stages.where((s) => s is Map && s['isDone'] == true).length;
+      final doneCount = stages
+          .where((s) => s is Map && s['isDone'] == true)
+          .length;
       if (doneCount == stages.length) return 'Completed';
     }
     return 'Ongoing';
@@ -251,14 +251,12 @@ class _SalesViewState extends State<SalesView> {
     }
 
     return ScreenScrollView(
+      maxWidth: _selectedSalesViewTab == 'project_report'
+          ? double.infinity
+          : null,
       children: [
         ScreenHeader(
-          _selectedSalesViewTab == 'pipeline'
-              ? 'Sales & Client Acquisition'
-              : 'Executive Project Status Report',
-          subtitle: _selectedSalesViewTab == 'pipeline'
-              ? 'Track client inquiries, follow-ups, site visits & conversion pipeline'
-              : 'Track active, completed, and delayed turnkey sites with financial totals',
+          _selectedSalesViewTab == 'pipeline' ? 'Sales' : 'Status Report',
         ),
         const SizedBox(height: ScreenLayout.headerGap),
         // Top View Switcher: Sales Pipeline vs Detailed Project Status Report
@@ -291,6 +289,7 @@ class _SalesViewState extends State<SalesView> {
 
   Widget _buildViewSwitcher(bool isDark) {
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: isDark ? AppColors.darkCard : AppColors.lightCard,
@@ -346,7 +345,10 @@ class _SalesViewState extends State<SalesView> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         curve: Curves.easeInOut,
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+        constraints: const BoxConstraints(
+          minHeight: AppSizes.segmentedTabHeight,
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
         decoration: BoxDecoration(
           color: isSelected
               ? AppColors.brandPeach.withValues(alpha: isDark ? 0.22 : 0.2)
@@ -362,12 +364,12 @@ class _SalesViewState extends State<SalesView> {
           children: [
             Icon(
               icon,
-              size: 15,
+              size: 16,
               color: isSelected
                   ? AppColors.brandPeach
                   : (isDark
-                      ? AppColors.textLightSecondary
-                      : AppColors.textDarkSecondary),
+                        ? AppColors.textLightSecondary
+                        : AppColors.textDarkSecondary),
             ),
             const SizedBox(width: 6),
             Flexible(
@@ -376,13 +378,13 @@ class _SalesViewState extends State<SalesView> {
                 child: Text(
                   title,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 12.5,
                     fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                     color: isSelected
                         ? (isDark ? Colors.white : Colors.black87)
                         : (isDark
-                            ? AppColors.textLightSecondary
-                            : AppColors.textDarkSecondary),
+                              ? AppColors.textLightSecondary
+                              : AppColors.textDarkSecondary),
                   ),
                   maxLines: 1,
                 ),
@@ -405,8 +407,8 @@ class _SalesViewState extends State<SalesView> {
                   color: isSelected
                       ? Colors.black
                       : (isDark
-                          ? AppColors.textLightPrimary
-                          : AppColors.textDarkPrimary),
+                            ? AppColors.textLightPrimary
+                            : AppColors.textDarkPrimary),
                 ),
               ),
             ),
@@ -475,7 +477,8 @@ class _SalesViewState extends State<SalesView> {
       final stage = (lead['stage'] ?? lead['status'] ?? '').toString();
       final refSource = (lead['referralSource'] ?? '').toString();
 
-      final matchesSearch = _searchQuery.isEmpty ||
+      final matchesSearch =
+          _searchQuery.isEmpty ||
           client.contains(_searchQuery.toLowerCase()) ||
           scope.contains(_searchQuery.toLowerCase()) ||
           location.contains(_searchQuery.toLowerCase());
@@ -633,84 +636,66 @@ class _SalesViewState extends State<SalesView> {
       ],
       const SizedBox(height: ScreenLayout.controlGap),
 
-      // Stage Filter Pills (evenly stretched when screen fits, smooth scroll on narrow)
-      LayoutBuilder(
-        builder: (context, constraints) {
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minWidth: constraints.maxWidth),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  PillBox(
-                    label: 'All (${_leads.length})',
-                    isSelected: _selectedStageFilter == 'All',
-                    activeColor: AppColors.brandPeach,
-                    onSelected: () =>
-                        setState(() => _selectedStageFilter = 'All'),
-                  ),
-                  const SizedBox(width: 6),
-                  PillBox(
-                    label: 'Lead ($leadCount)',
-                    isSelected: _selectedStageFilter == 'Lead' ||
-                        _selectedStageFilter == 'New Inquiry',
-                    activeColor: AppColors.brandPeach,
-                    onSelected: () =>
-                        setState(() => _selectedStageFilter = 'Lead'),
-                  ),
-                  const SizedBox(width: 6),
-                  PillBox(
-                    label: 'Followup ($followupCount)',
-                    isSelected: _selectedStageFilter == 'Followup' ||
-                        _selectedStageFilter == 'Followup (Call)',
-                    activeColor: const Color(0xFFD97706),
-                    onSelected: () =>
-                        setState(() => _selectedStageFilter = 'Followup'),
-                  ),
-                  const SizedBox(width: 6),
-                  PillBox(
-                    label: 'Site Visit ($siteVisitCount)',
-                    isSelected: _selectedStageFilter == 'Site Visit' ||
-                        _selectedStageFilter == 'Site Visit Scheduled',
-                    activeColor: AppColors.brandOrange,
-                    onSelected: () =>
-                        setState(() => _selectedStageFilter = 'Site Visit'),
-                  ),
-                  const SizedBox(width: 6),
-                  PillBox(
-                    label: 'BOQ ($boqCount)',
-                    isSelected: _selectedStageFilter == 'BOQ' ||
-                        _selectedStageFilter == 'Design Pitch & BOQ' ||
-                        _selectedStageFilter == 'Design Pitch',
-                    activeColor: AppColors.info,
-                    onSelected: () =>
-                        setState(() => _selectedStageFilter = 'BOQ'),
-                  ),
-                  const SizedBox(width: 6),
-                  PillBox(
-                    label: 'Approved ($approvedCount)',
-                    isSelected: _selectedStageFilter == 'Approved' ||
-                        _selectedStageFilter == 'Closed Won',
-                    activeColor: AppColors.success,
-                    onSelected: () =>
-                        setState(() => _selectedStageFilter = 'Approved'),
-                  ),
-                  if (lostCount > 0) ...[
-                    const SizedBox(width: 6),
-                    PillBox(
-                      label: 'Lost ($lostCount)',
-                      isSelected: _selectedStageFilter == 'Lost / Dropped' ||
-                          _selectedStageFilter == 'Lost',
-                      activeColor: AppColors.error,
-                      onSelected: () => setState(
-                        () => _selectedStageFilter = 'Lost / Dropped',
-                      ),
-                    ),
-                  ],
-                ],
+      // Filter Leads Button (matches Projects filter button)
+      ScreenFilterButton(
+        buttonKey: const Key('sales_pipeline_filter_btn'),
+        isFiltered: _selectedStageFilter != 'All',
+        label: _selectedStageFilter == 'All'
+            ? 'Filter Leads (${_leads.length})'
+            : 'Filter: $_selectedStageFilter (${filteredLeads.length})',
+        onClear: () => setState(() => _selectedStageFilter = 'All'),
+        onPressed: () {
+          showScreenFilterSheet(
+            context: context,
+            title: 'Filter Leads',
+            selectedValue: _selectedStageFilter,
+            options: [
+              ScreenFilterOption(
+                value: 'All',
+                label: 'All Leads',
+                icon: Icons.people_alt_rounded,
+                count: _leads.length,
               ),
-            ),
+              ScreenFilterOption(
+                value: 'Lead',
+                label: 'Lead',
+                icon: Icons.person_add_alt_1_rounded,
+                count: leadCount,
+              ),
+              ScreenFilterOption(
+                value: 'Followup',
+                label: 'Followup',
+                icon: Icons.phone_callback_rounded,
+                count: followupCount,
+              ),
+              ScreenFilterOption(
+                value: 'Site Visit',
+                label: 'Site Visit',
+                icon: Icons.place_rounded,
+                count: siteVisitCount,
+              ),
+              ScreenFilterOption(
+                value: 'BOQ',
+                label: 'BOQ',
+                icon: Icons.request_quote_rounded,
+                count: boqCount,
+              ),
+              ScreenFilterOption(
+                value: 'Approved',
+                label: 'Approved',
+                icon: Icons.verified_rounded,
+                count: approvedCount,
+              ),
+              if (lostCount > 0)
+                ScreenFilterOption(
+                  value: 'Lost / Dropped',
+                  label: 'Lost',
+                  icon: Icons.cancel_outlined,
+                  count: lostCount,
+                ),
+            ],
+            onSelected: (val) => setState(() => _selectedStageFilter = val),
+            onReset: () => setState(() => _selectedStageFilter = 'All'),
           );
         },
       ),
@@ -729,12 +714,13 @@ class _SalesViewState extends State<SalesView> {
                     : 'No Matching Leads Found',
                 message: _leads.isEmpty
                     ? (canManageSales
-                        ? AppStrings.tr(
-                            'No client leads yet. Tap below to add your first lead.',
-                          )
-                        : 'No client inquiries yet.')
+                          ? AppStrings.tr(
+                              'No client leads yet. Tap below to add your first lead.',
+                            )
+                          : 'No client inquiries yet.')
                     : 'Try adjusting your search, stage, or referral channel filter to view active leads.',
-                action: (_selectedStageFilter != 'All' ||
+                action:
+                    (_selectedStageFilter != 'All' ||
                         _selectedReferralFilter != 'All Sources' ||
                         _searchQuery.isNotEmpty)
                     ? OutlinedButton.icon(
@@ -751,20 +737,20 @@ class _SalesViewState extends State<SalesView> {
                         label: const Text('Show All Leads'),
                       )
                     : (_leads.isEmpty && canManageSales
-                        ? FilledButton.icon(
-                            onPressed: () =>
-                                MobileActionSheets.showAddLeadSheet(context),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: AppColors.brandPeach,
-                              foregroundColor: Colors.black,
-                            ),
-                            icon: const Icon(
-                              Icons.person_add_alt_1_rounded,
-                              size: 18,
-                            ),
-                            label: Text(AppStrings.tr('Add New Lead')),
-                          )
-                        : null),
+                          ? FilledButton.icon(
+                              onPressed: () =>
+                                  MobileActionSheets.showAddLeadSheet(context),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.brandPeach,
+                                foregroundColor: Colors.black,
+                              ),
+                              icon: const Icon(
+                                Icons.person_add_alt_1_rounded,
+                                size: 18,
+                              ),
+                              label: Text(AppStrings.tr('Add New Lead')),
+                            )
+                          : null),
               )
             : ResponsiveCardGrid(
                 key: ValueKey(
@@ -833,8 +819,9 @@ class _SalesViewState extends State<SalesView> {
       width: 1,
       height: 24,
       margin: const EdgeInsets.symmetric(horizontal: 6),
-      color: (isDark ? AppColors.darkBorder : AppColors.lightBorder)
-          .withValues(alpha: 0.6),
+      color: (isDark ? AppColors.darkBorder : AppColors.lightBorder).withValues(
+        alpha: 0.6,
+      ),
     );
   }
 
@@ -882,47 +869,51 @@ class _SalesViewState extends State<SalesView> {
     return PopupMenuButton<String>(
       tooltip: 'Filter by Referral Source',
       initialValue: _selectedReferralFilter,
+      clipBehavior: Clip.antiAlias,
+      position: PopupMenuPosition.under,
       onSelected: (source) {
         HapticFeedback.selectionClick();
         setState(() => _selectedReferralFilter = source);
       },
-      itemBuilder: (context) => const [
-        'All Sources',
-        'Client Referral',
-        'Architect Partner',
-        'Real Estate Consultant',
-        'Instagram / Social Media',
-        'Direct Walk-in',
-      ]
-          .map(
-            (source) => PopupMenuItem<String>(
-              value: source,
-              child: Row(
-                children: [
-                  Icon(
-                    _selectedReferralFilter == source
-                        ? Icons.radio_button_checked_rounded
-                        : Icons.radio_button_off_rounded,
-                    size: 16,
-                    color: _selectedReferralFilter == source
-                        ? AppColors.brandPeach
-                        : Colors.grey,
+      itemBuilder: (context) =>
+          const [
+                'All Sources',
+                'Client Referral',
+                'Architect Partner',
+                'Real Estate Consultant',
+                'Instagram / Social Media',
+                'Direct Walk-in',
+              ]
+              .map(
+                (source) => PopupMenuItem<String>(
+                  value: source,
+                  child: Row(
+                    children: [
+                      Icon(
+                        _selectedReferralFilter == source
+                            ? Icons.radio_button_checked_rounded
+                            : Icons.radio_button_off_rounded,
+                        size: 16,
+                        color: _selectedReferralFilter == source
+                            ? AppColors.brandPeach
+                            : Colors.grey,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(source, style: const TextStyle(fontSize: 13)),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  Text(source, style: const TextStyle(fontSize: 13)),
-                ],
-              ),
-            ),
-          )
-          .toList(),
+                ),
+              )
+              .toList(),
       child: Container(
-        height: 42,
-        padding: const EdgeInsets.symmetric(horizontal: 11),
+        height: AppSizes.controlBoxHeight,
+        constraints: const BoxConstraints(minWidth: AppSizes.controlBoxHeight),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: isFiltered
               ? AppColors.brandPeach.withValues(alpha: 0.16)
               : (isDark ? AppColors.darkCard : AppColors.lightCard),
-          borderRadius: BorderRadius.circular(6.0),
+          borderRadius: AppSizes.borderRadiusMd,
           border: Border.all(
             color: isFiltered
                 ? AppColors.brandPeach
@@ -939,8 +930,8 @@ class _SalesViewState extends State<SalesView> {
               color: isFiltered
                   ? AppColors.brandPeach
                   : (isDark
-                      ? AppColors.textLightSecondary
-                      : AppColors.textDarkSecondary),
+                        ? AppColors.textLightSecondary
+                        : AppColors.textDarkSecondary),
             ),
             if (isFiltered) ...[
               const SizedBox(width: 4),
@@ -982,7 +973,8 @@ class _SalesViewState extends State<SalesView> {
       auth.currentRole,
       user: auth.currentUser,
     );
-    final isConverted = lead['isConverted'] == true ||
+    final isConverted =
+        lead['isConverted'] == true ||
         (lead['convertedToProject'] as String? ?? '').isNotEmpty;
     final convertedProjectName = (lead['convertedToProject'] as String? ?? '');
 
@@ -1004,433 +996,455 @@ class _SalesViewState extends State<SalesView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-          // Row 1: Client Name, Phone, Budget
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: stageColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(4.0),
-                ),
-                child: Icon(
-                  Icons.person_pin_circle_rounded,
-                  color: stageColor,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+              // Row 1: Client Name, Phone, Budget
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: stageColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(4.0),
+                    ),
+                    child: Icon(
+                      Icons.person_pin_circle_rounded,
+                      color: stageColor,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Text(
-                            clientName,
-                            style: AppTypography.titleMedium(isDark).copyWith(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                clientName,
+                                style: AppTypography.titleMedium(isDark)
+                                    .copyWith(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
                             ),
-                          ),
+                            Text(
+                              estValue,
+                              style: AppTypography.titleMedium(isDark).copyWith(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.brandPeach,
+                              ),
+                            ),
+                          ],
                         ),
+                        const SizedBox(height: 2),
                         Text(
-                          estValue,
-                          style: AppTypography.titleMedium(isDark).copyWith(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.brandPeach,
-                          ),
+                          '$scope • $location',
+                          style: AppTypography.bodySmall(isDark)
+                              .copyWith(fontSize: 11.5),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '$scope • $location',
-                      style: AppTypography.bodySmall(isDark)
-                          .copyWith(fontSize: 11.5),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-
-          if (isConverted) ...[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: AppColors.success.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(4.0),
-                border: Border.all(
-                  color: AppColors.success.withValues(alpha: 0.45),
-                  width: 0.8,
-                ),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.check_circle_rounded,
-                    size: 14,
-                    color: AppColors.success,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'Turnkey Site Launched: "$convertedProjectName"',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.success,
-                      ),
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ],
               ),
-            ),
-          ],
-          const SizedBox(height: 10),
 
-          // Sleek 5-Stage Pipeline Progress Strip
-          _buildPipelineStepper(
-            context: context,
-            lead: lead,
-            stage: stage,
-            isDark: isDark,
-          ),
-          const SizedBox(height: 10),
-
-          // Full-Width Metadata Row: Stage Pill
-          Row(
-            children: [
-              Expanded(
-                child: InkWell(
-                  onTap: () => MobileActionSheets.showUpdateLeadStatusSheet(
-                    context,
-                    lead,
-                    onUpdated: _loadLeads,
-                  ),
-                  borderRadius: BorderRadius.circular(4.0),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: stageColor.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(4.0),
-                      border: Border.all(
-                        color: stageColor.withValues(alpha: 0.7),
-                        width: 0.8,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.timeline_rounded,
-                          size: 12,
-                          color: stageColor,
-                        ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              stage,
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: stageColor,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 2),
-                        Icon(
-                          Icons.arrow_drop_down_rounded,
-                          size: 14,
-                          color: stageColor,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-
-          // Subtle Referral Attribution Line
-          Row(
-            children: [
-              Icon(
-                Icons.share_location_rounded,
-                size: 12,
-                color: isDark
-                    ? AppColors.textLightSecondary
-                    : AppColors.textDarkSecondary,
-              ),
-              const SizedBox(width: 5),
-              Expanded(
-                child: Text(
-                  referralBy.isNotEmpty
-                      ? 'Ref: $referralSource ($referralBy)'
-                      : 'Ref: $referralSource',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: isDark
-                        ? AppColors.textLightSecondary
-                        : AppColors.textDarkSecondary,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-
-          if (reminderNote.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                const Icon(
-                  Icons.edit_note_rounded,
-                  size: 13,
-                  color: AppColors.brandPeach,
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    'Reminder: "$reminderNote"',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontStyle: FontStyle.italic,
-                      fontWeight: FontWeight.w600,
-                      color: isDark
-                          ? AppColors.textLightSecondary
-                          : AppColors.textDarkSecondary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 10),
-
-          // Mapped Invoices & Payment QR
-          Builder(
-            builder: (context) {
-              final leadId = lead['id']?.toString() ?? '';
-              final convertedProj = lead['convertedToProject'] as String?;
-              final allInvoices = StorageService.getInvoices();
-              final mappedInvoices = allInvoices.where((inv) {
-                if (leadId.isNotEmpty && inv['leadId'] == leadId) return true;
-                if (convertedProj != null &&
-                    convertedProj.isNotEmpty &&
-                    inv['project'] == convertedProj) {
-                  return true;
-                }
-                final invClient = inv['client']?.toString().toLowerCase();
-                final cName = clientName.toLowerCase();
-                return invClient != null && invClient.contains(cName);
-              }).toList();
-
-              if (mappedInvoices.isEmpty) return const SizedBox.shrink();
-
-              final latestInv = mappedInvoices.first;
-              final invStatus = latestInv['status'] as String? ?? 'Sent';
-              final isSettled = invStatus.toLowerCase() == 'settled' ||
-                  invStatus.toLowerCase() == 'paid';
-              final statusColor =
-                  isSettled ? AppColors.success : AppColors.warning;
-              final invAmount = latestInv['amount'] as String? ?? '';
-              final invTitle = latestInv['title'] as String? ??
-                  '${latestInv['id']} Invoice';
-
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Container(
+              if (isConverted) ...[
+                const SizedBox(height: 8),
+                Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
-                    vertical: 8,
+                    vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: isDark
-                        ? AppColors.darkCardElevated
-                        : AppColors.lightBackground,
+                    color: AppColors.success.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(4.0),
                     border: Border.all(
-                      color: AppColors.brandPeach.withValues(alpha: 0.35),
+                      color: AppColors.success.withValues(alpha: 0.45),
                       width: 0.8,
                     ),
                   ),
                   child: Row(
                     children: [
                       const Icon(
-                        Icons.receipt_long_rounded,
-                        size: 16,
-                        color: AppColors.brandPeach,
+                        Icons.check_circle_rounded,
+                        size: 14,
+                        color: AppColors.success,
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              invTitle,
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 1),
-                            Text(
-                              '$invAmount • Status: $invStatus',
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w600,
-                                color: statusColor,
-                              ),
-                            ),
-                          ],
+                        child: Text(
+                          'Turnkey Site Launched: "$convertedProjectName"',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.success,
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],
                   ),
                 ),
-              );
-            },
-          ),
+              ],
+              const SizedBox(height: 10),
 
-          // Row 3: Full-Width Project Launch / View Action
-          Row(
-            children: [
-              Expanded(
-                child: SizedBox(
-                  width: double.infinity,
-                  height: AppSizes.compactButtonHeight,
-                  child: isConverted
-                      ? OutlinedButton.icon(
-                          style: AppSizes.compactOutlinedStyle(
-                            foregroundColor: AppColors.success,
-                            borderColor: AppColors.success,
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
+              // Sleek 5-Stage Pipeline Progress Strip
+              _buildPipelineStepper(
+                context: context,
+                lead: lead,
+                stage: stage,
+                isDark: isDark,
+              ),
+              const SizedBox(height: 10),
+
+              // Full-Width Metadata Row: Stage Pill
+              Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => MobileActionSheets.showUpdateLeadStatusSheet(
+                        context,
+                        lead,
+                        onUpdated: _loadLeads,
+                      ),
+                      borderRadius: AppSizes.borderRadiusMd,
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 38),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: stageColor.withValues(alpha: 0.14),
+                          borderRadius: AppSizes.borderRadiusMd,
+                          border: Border.all(
+                            color: stageColor.withValues(alpha: 0.7),
+                            width: 0.9,
                           ),
-                          icon: const Icon(Icons.apartment_rounded, size: 14),
-                          label: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              'View in Projects',
-                              maxLines: 1,
-                              style: AppTypography.labelSmall(isDark).copyWith(
-                                fontSize: AppSizes.compactButtonFontSize,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.success,
-                              ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.timeline_rounded,
+                              size: 15,
+                              color: stageColor,
                             ),
-                          ),
-                          onPressed: () {
-                            HapticFeedback.selectionClick();
-                            MobileActionSheets.projectFilterNotifier.value =
-                                'All';
-                            MainDashboardScreen.navigateToTab(2);
-                          },
-                        )
-                      : (canCreateProject
-                            ? ElevatedButton.icon(
-                                style: AppSizes.compactElevatedStyle(
-                                  backgroundColor: AppColors.brandPeach,
-                                  foregroundColor: Colors.black,
-                                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                                ),
-                                icon: const Icon(
-                                  Icons.rocket_launch_rounded,
-                                  size: 14,
-                                ),
-                                label: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    'Launch',
-                                    maxLines: 1,
-                                    style: AppTypography.labelSmall(
-                                      isDark,
-                                    ).copyWith(
-                                      fontSize: AppSizes.compactButtonFontSize,
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.black,
-                                    ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  stage,
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: stageColor,
                                   ),
                                 ),
-                                onPressed: () {
-                                  MobileActionSheets.showInitiateProjectSheet(
-                                    context,
-                                    initialName: '$clientName Residence',
-                                    initialClient: clientName,
-                                    initialBudget: estValue.replaceAll(
-                                      RegExp(r'[^0-9]'),
-                                      '',
-                                    ),
-                                    leadId: lead['id'] as String?,
-                                  );
-                                },
-                              )
-                            : Container(
-                                alignment: Alignment.center,
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 8),
-                                decoration: BoxDecoration(
-                                  color: (isDark
-                                          ? AppColors.darkBorder
-                                          : AppColors.lightBorder)
-                                      .withValues(alpha: 0.3),
-                                  borderRadius: BorderRadius.circular(6.0),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.arrow_drop_down_rounded,
+                              size: 18,
+                              color: stageColor,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+
+              // Subtle Referral Attribution Line
+              Row(
+                children: [
+                  Icon(
+                    Icons.share_location_rounded,
+                    size: 12,
+                    color: isDark
+                        ? AppColors.textLightSecondary
+                        : AppColors.textDarkSecondary,
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      referralBy.isNotEmpty
+                          ? 'Ref: $referralSource ($referralBy)'
+                          : 'Ref: $referralSource',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: isDark
+                            ? AppColors.textLightSecondary
+                            : AppColors.textDarkSecondary,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+
+              if (reminderNote.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.edit_note_rounded,
+                      size: 13,
+                      color: AppColors.brandPeach,
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        'Reminder: "$reminderNote"',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontStyle: FontStyle.italic,
+                          fontWeight: FontWeight.w600,
+                          color: isDark
+                              ? AppColors.textLightSecondary
+                              : AppColors.textDarkSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 10),
+
+              // Mapped Invoices & Payment QR
+              Builder(
+                builder: (context) {
+                  final leadId = lead['id']?.toString() ?? '';
+                  final convertedProj = lead['convertedToProject'] as String?;
+                  final allInvoices = StorageService.getInvoices();
+                  final mappedInvoices = allInvoices.where((inv) {
+                    if (leadId.isNotEmpty && inv['leadId'] == leadId) {
+                      return true;
+                    }
+                    if (convertedProj != null &&
+                        convertedProj.isNotEmpty &&
+                        inv['project'] == convertedProj) {
+                      return true;
+                    }
+                    final invClient = inv['client']?.toString().toLowerCase();
+                    final cName = clientName.toLowerCase();
+                    return invClient != null && invClient.contains(cName);
+                  }).toList();
+
+                  if (mappedInvoices.isEmpty) return const SizedBox.shrink();
+
+                  final latestInv = mappedInvoices.first;
+                  final invStatus = latestInv['status'] as String? ?? 'Sent';
+                  final isSettled =
+                      invStatus.toLowerCase() == 'settled' ||
+                      invStatus.toLowerCase() == 'paid';
+                  final statusColor = isSettled
+                      ? AppColors.success
+                      : AppColors.warning;
+                  final invAmount = latestInv['amount'] as String? ?? '';
+                  final invTitle =
+                      latestInv['title'] as String? ??
+                      '${latestInv['id']} Invoice';
+
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? AppColors.darkCardElevated
+                            : AppColors.lightBackground,
+                        borderRadius: BorderRadius.circular(4.0),
+                        border: Border.all(
+                          color: AppColors.brandPeach.withValues(alpha: 0.35),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.receipt_long_rounded,
+                            size: 16,
+                            color: AppColors.brandPeach,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  invTitle,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.lock_outline_rounded,
-                                      size: 12,
-                                      color: isDark
-                                          ? AppColors.textLightMuted
-                                          : AppColors.textDarkMuted,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Flexible(
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: Text(
-                                          'Pending Handover',
-                                          maxLines: 1,
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: isDark
-                                                ? AppColors.textLightMuted
-                                                : AppColors.textDarkMuted,
-                                          ),
-                                        ),
+                                const SizedBox(height: 1),
+                                Text(
+                                  '$invAmount • Status: $invStatus',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: statusColor,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+
+              // Row 3: Full-Width Project Launch / View Action
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: AppSizes.compactButtonHeight,
+                      child: isConverted
+                          ? OutlinedButton.icon(
+                              style: AppSizes.compactOutlinedStyle(
+                                foregroundColor: AppColors.success,
+                                borderColor: AppColors.success,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.apartment_rounded,
+                                size: 14,
+                              ),
+                              label: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'View in Projects',
+                                  maxLines: 1,
+                                  style: AppTypography.labelSmall(isDark)
+                                      .copyWith(
+                                        fontSize:
+                                            AppSizes.compactButtonFontSize,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.success,
+                                      ),
+                                ),
+                              ),
+                              onPressed: () {
+                                HapticFeedback.selectionClick();
+                                MobileActionSheets.projectFilterNotifier.value =
+                                    'All';
+                                MainDashboardScreen.navigateToTab(2);
+                              },
+                            )
+                          : (canCreateProject
+                                ? ElevatedButton.icon(
+                                    style: AppSizes.compactElevatedStyle(
+                                      backgroundColor: AppColors.brandPeach,
+                                      foregroundColor: Colors.black,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
                                       ),
                                     ),
-                                  ],
-                                ),
-                              )),
-                ),
+                                    icon: const Icon(
+                                      Icons.rocket_launch_rounded,
+                                      size: 14,
+                                    ),
+                                    label: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        'Launch',
+                                        maxLines: 1,
+                                        style: AppTypography.labelSmall(isDark)
+                                            .copyWith(
+                                              fontSize: AppSizes
+                                                  .compactButtonFontSize,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.black,
+                                            ),
+                                      ),
+                                    ),
+                                    onPressed: () {
+                                      MobileActionSheets.showInitiateProjectSheet(
+                                        context,
+                                        initialName: clientName,
+                                        initialClient: clientName,
+                                        initialBudget: estValue.replaceAll(
+                                          RegExp(r'[^0-9]'),
+                                          '',
+                                        ),
+                                        leadId: lead['id'] as String?,
+                                      );
+                                    },
+                                  )
+                                : Container(
+                                    alignment: Alignment.center,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          (isDark
+                                                  ? AppColors.darkBorder
+                                                  : AppColors.lightBorder)
+                                              .withValues(alpha: 0.3),
+                                      borderRadius: BorderRadius.circular(6.0),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          Icons.lock_outline_rounded,
+                                          size: 12,
+                                          color: isDark
+                                              ? AppColors.textLightMuted
+                                              : AppColors.textDarkMuted,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Flexible(
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Text(
+                                              'Pending Handover',
+                                              maxLines: 1,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: isDark
+                                                    ? AppColors.textLightMuted
+                                                    : AppColors.textDarkMuted,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  )),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
+        ),
       ),
-    ),
-    ),
     );
   }
 
@@ -1458,7 +1472,8 @@ class _SalesViewState extends State<SalesView> {
       auth.currentRole,
       user: auth.currentUser,
     );
-    final isConverted = lead['isConverted'] == true ||
+    final isConverted =
+        lead['isConverted'] == true ||
         (lead['convertedToProject'] as String? ?? '').isNotEmpty;
     final convertedProjectName = (lead['convertedToProject'] as String? ?? '');
 
@@ -1565,13 +1580,18 @@ class _SalesViewState extends State<SalesView> {
           ],
           if (mappedInvoices.isNotEmpty) ...[
             const SizedBox(height: 16),
-            DetailSectionTitle(label: 'Mapped Invoices & Payment', isDark: isDark),
+            DetailSectionTitle(
+              label: 'Mapped Invoices & Payment',
+              isDark: isDark,
+            ),
             ...mappedInvoices.map((inv) {
               final invStatus = inv['status'] as String? ?? 'Sent';
-              final isSettled = invStatus.toLowerCase() == 'settled' ||
+              final isSettled =
+                  invStatus.toLowerCase() == 'settled' ||
                   invStatus.toLowerCase() == 'paid';
-              final statusColor =
-                  isSettled ? AppColors.success : AppColors.warning;
+              final statusColor = isSettled
+                  ? AppColors.success
+                  : AppColors.warning;
               return Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Container(
@@ -1599,8 +1619,7 @@ class _SalesViewState extends State<SalesView> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              inv['title'] as String? ??
-                                  '${inv['id']} Invoice',
+                              inv['title'] as String? ?? '${inv['id']} Invoice',
                               style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
@@ -1658,7 +1677,7 @@ class _SalesViewState extends State<SalesView> {
               Navigator.of(dialogCtx).pop();
               MobileActionSheets.showInitiateProjectSheet(
                 context,
-                initialName: '$clientName Residence',
+                initialName: clientName,
                 initialClient: clientName,
                 initialBudget: () {
                   final parsed = CurrencyUtils.parseBudget(estValue);
@@ -1678,7 +1697,8 @@ class _SalesViewState extends State<SalesView> {
     required String stage,
     required bool isDark,
   }) {
-    final isLost = stage.toLowerCase().contains('lost') ||
+    final isLost =
+        stage.toLowerCase().contains('lost') ||
         stage.toLowerCase().contains('dropped');
     final currIdx = SalesPipelineService.getStageIndex(stage);
     final stages = SalesPipelineService.pipelineSequence;
@@ -1686,134 +1706,417 @@ class _SalesViewState extends State<SalesView> {
     final clientName = (lead['client'] ?? lead['name'] ?? 'Client') as String;
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Stage label + Quick Advance button on one clean line
+        // Stage label + Quick Advance / Revert controls with generous touch targets
         Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
-              child: Text(
-                isLost
-                    ? 'Lost / Dropped'
-                    : 'Stage ${currIdx + 1}/5: ${stages[currIdx]}',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  color: stageColor,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  isLost
+                      ? 'Lost / Dropped'
+                      : 'Stage ${currIdx + 1}/5: ${stages[currIdx]}',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: stageColor,
+                  ),
+                  maxLines: 1,
                 ),
-                overflow: TextOverflow.ellipsis,
               ),
             ),
             const SizedBox(width: 8),
-            if (!isLost && currIdx < 4)
+            if (isLost)
               InkWell(
+                key: Key('sales_restore_lead_${lead['id']}'),
                 onTap: () async {
-                  HapticFeedback.selectionClick();
-                  if (currIdx == 3) {
-                    await SalesPipelineService.approveLeadAndMoveToProjects(
-                      lead,
-                    );
-                    if (context.mounted) {
-                      AppNotification.show(
-                        context,
-                        message:
-                            'BOQ Approved! "$clientName Residence" moved to Projects, Design, Materials & Accounts.',
-                        backgroundColor: AppColors.success,
+                  unawaited(HapticFeedback.selectionClick());
+                  final prevStage = stage;
+                  await SalesPipelineService.updateLeadStage(
+                    lead: lead,
+                    newStage: 'Lead',
+                    note: 'Restored from Lost / Dropped back to Lead.',
+                  );
+                  if (!context.mounted) return;
+                  setState(_loadLeads);
+                  AppNotification.showUndo(
+                    context,
+                    message: 'Restored "$clientName" to Lead.',
+                    backgroundColor: AppColors.brandPeach,
+                    onUndo: () async {
+                      await SalesPipelineService.updateLeadStage(
+                        lead: lead,
+                        newStage: prevStage,
                       );
-                      setState(() {
-                        _loadLeads();
-                        _loadProjects();
-                      });
-                    }
-                  } else {
-                    final nextStage = stages[currIdx + 1];
-                    await SalesPipelineService.updateLeadStage(
-                      lead: lead,
-                      newStage: nextStage,
-                    );
-                    if (context.mounted) {
-                      AppNotification.show(
-                        context,
-                        message: 'Lead moved to "$nextStage".',
-                        backgroundColor: _getStageColor(nextStage),
-                      );
-                      setState(() {
-                        _loadLeads();
-                      });
-                    }
-                  }
+                      if (mounted) {
+                        setState(_loadLeads);
+                      }
+                    },
+                  );
                 },
-                borderRadius: BorderRadius.circular(4.0),
+                borderRadius: AppSizes.borderRadiusMd,
                 child: Container(
+                  constraints: const BoxConstraints(
+                    minHeight: AppSizes.inlineActionHeight,
+                  ),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
+                    horizontal: 14,
+                    vertical: 8,
                   ),
                   decoration: BoxDecoration(
-                    color: currIdx == 3
-                        ? AppColors.success
-                        : AppColors.brandPeach,
-                    borderRadius: BorderRadius.circular(4.0),
+                    color: AppColors.brandPeach.withValues(alpha: 0.16),
+                    borderRadius: AppSizes.borderRadiusMd,
+                    border: Border.all(
+                      color: AppColors.brandPeach.withValues(alpha: 0.7),
+                      width: 0.9,
+                    ),
                   ),
-                  child: Row(
+                  child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        currIdx == 3
-                            ? Icons.rocket_launch_rounded
-                            : Icons.fast_forward_rounded,
-                        size: 11,
-                        color: currIdx == 3 ? Colors.white : Colors.black,
+                        Icons.restore_rounded,
+                        size: AppSizes.inlineActionIconSize,
+                        color: AppColors.brandPeach,
                       ),
-                      const SizedBox(width: 4),
+                      SizedBox(width: 6),
                       Text(
-                        currIdx == 3
-                            ? 'Approve BOQ'
-                            : 'Next: ${_getShortStageName(stages[currIdx + 1])}',
+                        'Restore',
                         style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.bold,
-                          color: currIdx == 3 ? Colors.white : Colors.black,
+                          fontSize: AppSizes.inlineActionFontSize,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.brandPeach,
                         ),
                       ),
                     ],
                   ),
                 ),
               )
-            else if (currIdx == 4)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: AppColors.success.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(4.0),
-                  border: Border.all(
-                    color: AppColors.success.withValues(alpha: 0.55),
-                    width: 0.8,
-                  ),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.check_circle_rounded,
-                      size: 11,
-                      color: AppColors.success,
-                    ),
-                    SizedBox(width: 3),
-                    Text(
-                      'Approved & Converted',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.success,
+            else if (currIdx < 4)
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (currIdx > 0)
+                    Tooltip(
+                      message: 'Step Back to ${stages[currIdx - 1]}',
+                      child: InkWell(
+                        key: Key('sales_step_back_${lead['id']}'),
+                        onTap: () async {
+                          unawaited(HapticFeedback.selectionClick());
+                          final prevStage = stage;
+                          final targetStage = stages[currIdx - 1];
+                          await SalesPipelineService.updateLeadStage(
+                            lead: lead,
+                            newStage: targetStage,
+                          );
+                          if (!context.mounted) return;
+                          setState(_loadLeads);
+                          AppNotification.showUndo(
+                            context,
+                            message: 'Lead stepped back to "$targetStage".',
+                            backgroundColor: _getStageColor(targetStage),
+                            onUndo: () async {
+                              await SalesPipelineService.updateLeadStage(
+                                lead: lead,
+                                newStage: prevStage,
+                              );
+                              if (mounted) {
+                                setState(_loadLeads);
+                              }
+                            },
+                          );
+                        },
+                        borderRadius: AppSizes.borderRadiusMd,
+                        child: Container(
+                          constraints: const BoxConstraints(
+                            minHeight: AppSizes.inlineActionHeight,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? AppColors.darkCardElevated
+                                : AppColors.lightBackground,
+                            borderRadius: AppSizes.borderRadiusMd,
+                            border: Border.all(
+                              color:
+                                  (isDark
+                                          ? AppColors.darkBorder
+                                          : AppColors.lightBorder)
+                                      .withValues(alpha: 0.9),
+                              width: 0.9,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.undo_rounded,
+                                size: AppSizes.inlineActionIconSize,
+                                color: isDark
+                                    ? AppColors.textLightPrimary
+                                    : AppColors.textDarkPrimary,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                'Back',
+                                style: TextStyle(
+                                  fontSize: AppSizes.inlineActionFontSize,
+                                  fontWeight: FontWeight.w600,
+                                  color: isDark
+                                      ? AppColors.textLightPrimary
+                                      : AppColors.textDarkPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                  ],
-                ),
+                  InkWell(
+                    onTap: () async {
+                      unawaited(HapticFeedback.selectionClick());
+                      final prevStage = stage;
+                      if (currIdx == 3) {
+                        final res =
+                            await SalesPipelineService.approveLeadAndMoveToProjects(
+                              lead,
+                            );
+                        if (context.mounted) {
+                          setState(() {
+                            _loadLeads();
+                            _loadProjects();
+                          });
+                          AppNotification.showUndo(
+                            context,
+                            message:
+                                'BOQ Approved! "$clientName" moved to Projects, Design, Materials & Accounts.',
+                            backgroundColor: AppColors.success,
+                            onUndo: () async {
+                              await SalesPipelineService.revertLeadApproval(
+                                lead,
+                                targetStage: prevStage,
+                                rollbackAutoCreated: true,
+                                approvalResult: res,
+                              );
+                              if (mounted) {
+                                setState(() {
+                                  _loadLeads();
+                                  _loadProjects();
+                                });
+                              }
+                            },
+                          );
+                        }
+                      } else {
+                        final nextStage = stages[currIdx + 1];
+                        await SalesPipelineService.updateLeadStage(
+                          lead: lead,
+                          newStage: nextStage,
+                        );
+                        if (context.mounted) {
+                          setState(_loadLeads);
+                          AppNotification.showUndo(
+                            context,
+                            message: 'Lead moved to "$nextStage".',
+                            backgroundColor: _getStageColor(nextStage),
+                            onUndo: () async {
+                              await SalesPipelineService.updateLeadStage(
+                                lead: lead,
+                                newStage: prevStage,
+                              );
+                              if (mounted) {
+                                setState(_loadLeads);
+                              }
+                            },
+                          );
+                        }
+                      }
+                    },
+                    borderRadius: AppSizes.borderRadiusMd,
+                    child: Container(
+                      constraints: const BoxConstraints(
+                        minHeight: AppSizes.inlineActionHeight,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 13,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: currIdx == 3
+                            ? AppColors.success
+                            : AppColors.brandPeach,
+                        borderRadius: AppSizes.borderRadiusMd,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            currIdx == 3
+                                ? Icons.rocket_launch_rounded
+                                : Icons.fast_forward_rounded,
+                            size: AppSizes.inlineActionIconSize,
+                            color: currIdx == 3 ? Colors.white : Colors.black,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              currIdx == 3
+                                  ? 'Approve BOQ'
+                                  : 'Next: ${_getShortStageName(stages[currIdx + 1])}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: AppSizes.inlineActionFontSize,
+                                fontWeight: FontWeight.w700,
+                                color: currIdx == 3
+                                    ? Colors.white
+                                    : Colors.black,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            else if (currIdx == 4)
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Tooltip(
+                    message: 'Revert back to BOQ',
+                    child: InkWell(
+                      key: Key('sales_revert_approval_${lead['id']}'),
+                      onTap: () async {
+                        unawaited(HapticFeedback.selectionClick());
+                        await SalesPipelineService.revertLeadApproval(
+                          lead,
+                          targetStage: 'BOQ',
+                        );
+                        if (!context.mounted) return;
+                        setState(() {
+                          _loadLeads();
+                          _loadProjects();
+                        });
+                        AppNotification.showUndo(
+                          context,
+                          message: 'Reverted "$clientName" back to BOQ.',
+                          backgroundColor: AppColors.warning,
+                          onUndo: () async {
+                            await SalesPipelineService.approveLeadAndMoveToProjects(
+                              lead,
+                            );
+                            if (mounted) {
+                              setState(() {
+                                _loadLeads();
+                                _loadProjects();
+                              });
+                            }
+                          },
+                        );
+                      },
+                      borderRadius: AppSizes.borderRadiusMd,
+                      child: Container(
+                        constraints: const BoxConstraints(
+                          minHeight: AppSizes.inlineActionHeight,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? AppColors.darkCardElevated
+                              : AppColors.lightBackground,
+                          borderRadius: AppSizes.borderRadiusMd,
+                          border: Border.all(
+                            color:
+                                (isDark
+                                        ? AppColors.darkBorder
+                                        : AppColors.lightBorder)
+                                    .withValues(alpha: 0.9),
+                            width: 0.9,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.undo_rounded,
+                              size: AppSizes.inlineActionIconSize,
+                              color: isDark
+                                  ? AppColors.textLightPrimary
+                                  : AppColors.textDarkPrimary,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              'Revert',
+                              style: TextStyle(
+                                fontSize: AppSizes.inlineActionFontSize,
+                                fontWeight: FontWeight.w600,
+                                color: isDark
+                                    ? AppColors.textLightPrimary
+                                    : AppColors.textDarkPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Container(
+                    constraints: const BoxConstraints(
+                      minHeight: AppSizes.inlineActionHeight,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.success.withValues(alpha: 0.14),
+                      borderRadius: AppSizes.borderRadiusMd,
+                      border: Border.all(
+                        color: AppColors.success.withValues(alpha: 0.55),
+                        width: 0.8,
+                      ),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.check_circle_rounded,
+                          size: 14,
+                          color: AppColors.success,
+                        ),
+                        SizedBox(width: 5),
+                        Text(
+                          'Approved & Converted',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.success,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
 
         // Sleek 5-Segment Horizontal Progress Bar
         Row(
@@ -1825,8 +2128,9 @@ class _SalesViewState extends State<SalesView> {
                   message: stages[i],
                   child: InkWell(
                     onTap: () async {
-                      HapticFeedback.selectionClick();
+                      unawaited(HapticFeedback.selectionClick());
                       final currentIdx = isLost ? -1 : currIdx;
+                      final prevStage = stage;
                       if (i == currentIdx) {
                         MobileActionSheets.showUpdateLeadStatusSheet(
                           context,
@@ -1834,20 +2138,62 @@ class _SalesViewState extends State<SalesView> {
                           onUpdated: _loadLeads,
                         );
                       } else if (i == 4) {
-                        await SalesPipelineService.approveLeadAndMoveToProjects(
-                          lead,
-                        );
+                        final res =
+                            await SalesPipelineService.approveLeadAndMoveToProjects(
+                              lead,
+                            );
                         if (context.mounted) {
-                          AppNotification.show(
-                            context,
-                            message:
-                                'BOQ Approved! "$clientName Residence" moved to Projects, Design, Materials & Accounts.',
-                            backgroundColor: AppColors.success,
-                          );
                           setState(() {
                             _loadLeads();
                             _loadProjects();
                           });
+                          AppNotification.showUndo(
+                            context,
+                            message:
+                                'BOQ Approved! "$clientName" moved to Projects, Design, Materials & Accounts.',
+                            backgroundColor: AppColors.success,
+                            onUndo: () async {
+                              await SalesPipelineService.revertLeadApproval(
+                                lead,
+                                targetStage: prevStage,
+                                rollbackAutoCreated: true,
+                                approvalResult: res,
+                              );
+                              if (mounted) {
+                                setState(() {
+                                  _loadLeads();
+                                  _loadProjects();
+                                });
+                              }
+                            },
+                          );
+                        }
+                      } else if (currentIdx == 4) {
+                        await SalesPipelineService.revertLeadApproval(
+                          lead,
+                          targetStage: stages[i],
+                        );
+                        if (context.mounted) {
+                          setState(() {
+                            _loadLeads();
+                            _loadProjects();
+                          });
+                          AppNotification.showUndo(
+                            context,
+                            message: 'Lead reverted to "${stages[i]}".',
+                            backgroundColor: _getStageColor(stages[i]),
+                            onUndo: () async {
+                              await SalesPipelineService.approveLeadAndMoveToProjects(
+                                lead,
+                              );
+                              if (mounted) {
+                                setState(() {
+                                  _loadLeads();
+                                  _loadProjects();
+                                });
+                              }
+                            },
+                          );
                         }
                       } else {
                         await SalesPipelineService.updateLeadStage(
@@ -1855,14 +2201,21 @@ class _SalesViewState extends State<SalesView> {
                           newStage: stages[i],
                         );
                         if (context.mounted) {
-                          AppNotification.show(
+                          setState(_loadLeads);
+                          AppNotification.showUndo(
                             context,
                             message: 'Lead stage set to "${stages[i]}".',
                             backgroundColor: _getStageColor(stages[i]),
+                            onUndo: () async {
+                              await SalesPipelineService.updateLeadStage(
+                                lead: lead,
+                                newStage: prevStage,
+                              );
+                              if (mounted) {
+                                setState(_loadLeads);
+                              }
+                            },
                           );
-                          setState(() {
-                            _loadLeads();
-                          });
                         }
                       }
                     },
@@ -1876,10 +2229,10 @@ class _SalesViewState extends State<SalesView> {
                           color: !isLost && i < currIdx
                               ? AppColors.success
                               : (!isLost && i == currIdx
-                                  ? stageColor
-                                  : (isDark
-                                      ? AppColors.darkBorder
-                                      : AppColors.lightBorder)),
+                                    ? stageColor
+                                    : (isDark
+                                          ? AppColors.darkBorder
+                                          : AppColors.lightBorder)),
                           borderRadius: BorderRadius.circular(3.0),
                         ),
                       ),
@@ -1967,9 +2320,7 @@ class _SalesViewState extends State<SalesView> {
             value: '$delayedCount Flagged',
             trend: delayedCount > 0 ? 'Critical Schedule' : 'Zero Delays',
             icon: Icons.warning_amber_rounded,
-            accentColor: delayedCount > 0
-                ? AppColors.error
-                : AppColors.success,
+            accentColor: delayedCount > 0 ? AppColors.error : AppColors.success,
           ),
           StatCard(
             title: 'Total Portfolio Value',
@@ -1985,73 +2336,56 @@ class _SalesViewState extends State<SalesView> {
       // Project Report Search Field
       ScreenSearchField(
         controller: _projectSearchController,
-        hintText: 'Search report by project name, client, PM, or site location...',
+        hintText:
+            'Search report by project name, client, PM, or site location...',
         onChanged: (q) => setState(() => _projectSearchQuery = q),
       ),
       const SizedBox(height: ScreenLayout.controlGap),
 
-      // Project Status Filter Pills: All, Ongoing, Completed, Delayed
-      Row(
-        children: [
-          Expanded(
-            child: SizedBox(
-              width: double.infinity,
-              child: PillBox(
-                label: 'All (${_projects.length})',
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                isSelected: _selectedProjectStatusFilter == 'All',
-                activeColor: AppColors.brandPeach,
-                onSelected: () =>
-                    setState(() => _selectedProjectStatusFilter = 'All'),
+      // Project Status Filter Button (matches Projects filter button)
+      ScreenFilterButton(
+        buttonKey: const Key('sales_report_filter_btn'),
+        isFiltered: _selectedProjectStatusFilter != 'All',
+        label: _selectedProjectStatusFilter == 'All'
+            ? 'Filter Projects (${_projects.length})'
+            : 'Filter: $_selectedProjectStatusFilter (${filteredProjects.length})',
+        onClear: () => setState(() => _selectedProjectStatusFilter = 'All'),
+        onPressed: () {
+          showScreenFilterSheet(
+            context: context,
+            title: 'Filter Status Report',
+            selectedValue: _selectedProjectStatusFilter,
+            options: [
+              ScreenFilterOption(
+                value: 'All',
+                label: 'All Projects',
+                icon: Icons.apartment_rounded,
+                count: _projects.length,
               ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: SizedBox(
-              width: double.infinity,
-              child: PillBox(
-                label: 'Ongoing ($ongoingCount)',
+              ScreenFilterOption(
+                value: 'Ongoing',
+                label: 'Ongoing',
                 icon: Icons.construction_rounded,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                isSelected: _selectedProjectStatusFilter == 'Ongoing',
-                activeColor: AppColors.brandPeach,
-                onSelected: () =>
-                    setState(() => _selectedProjectStatusFilter = 'Ongoing'),
+                count: ongoingCount,
               ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: SizedBox(
-              width: double.infinity,
-              child: PillBox(
-                label: 'Completed ($completedCount)',
+              ScreenFilterOption(
+                value: 'Completed',
+                label: 'Completed',
                 icon: Icons.verified_rounded,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                isSelected: _selectedProjectStatusFilter == 'Completed',
-                activeColor: AppColors.success,
-                onSelected: () =>
-                    setState(() => _selectedProjectStatusFilter = 'Completed'),
+                count: completedCount,
               ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: SizedBox(
-              width: double.infinity,
-              child: PillBox(
-                label: 'Delayed ($delayedCount)',
+              ScreenFilterOption(
+                value: 'Delayed',
+                label: 'Delayed',
                 icon: Icons.warning_amber_rounded,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                isSelected: _selectedProjectStatusFilter == 'Delayed',
-                activeColor: AppColors.error,
-                onSelected: () =>
-                    setState(() => _selectedProjectStatusFilter = 'Delayed'),
+                count: delayedCount,
               ),
-            ),
-          ),
-        ],
+            ],
+            onSelected: (val) =>
+                setState(() => _selectedProjectStatusFilter = val),
+            onReset: () => setState(() => _selectedProjectStatusFilter = 'All'),
+          );
+        },
       ),
       const SizedBox(height: ScreenLayout.listGap),
 
@@ -2059,9 +2393,7 @@ class _SalesViewState extends State<SalesView> {
       FilterSwitcher(
         child: filteredProjects.isEmpty
             ? EmptyStateCard(
-                key: ValueKey(
-                  'empty_projects_$_selectedProjectStatusFilter',
-                ),
+                key: ValueKey('empty_projects_$_selectedProjectStatusFilter'),
                 icon: Icons.assignment_outlined,
                 title: _projects.isEmpty
                     ? 'No Active Projects in System'
@@ -2069,7 +2401,8 @@ class _SalesViewState extends State<SalesView> {
                 message: _projects.isEmpty
                     ? 'No turnkey interior projects are recorded. When sales leads are closed won, projects appear here automatically.'
                     : 'Try clearing your search query or selecting a different status filter.',
-                action: (_selectedProjectStatusFilter != 'All' ||
+                action:
+                    (_selectedProjectStatusFilter != 'All' ||
                         _projectSearchQuery.isNotEmpty)
                     ? OutlinedButton.icon(
                         onPressed: () {
@@ -2086,9 +2419,7 @@ class _SalesViewState extends State<SalesView> {
                     : null,
               )
             : ListView.separated(
-                key: ValueKey(
-                  'projects_report_$_selectedProjectStatusFilter',
-                ),
+                key: ValueKey('projects_report_$_selectedProjectStatusFilter'),
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 itemCount: filteredProjects.length,
@@ -2165,371 +2496,369 @@ class _SalesViewState extends State<SalesView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-          // Header Row: Swatch, Project Name, Status Pill
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 12,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: swatch['color'] as Color? ?? AppColors.brandPeach,
-                  borderRadius: BorderRadius.circular(3.0),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      projName,
-                      style: AppTypography.titleMedium(isDark).copyWith(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
+              // Header Row: Swatch, Project Name, Status Pill
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 12,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: swatch['color'] as Color? ?? AppColors.brandPeach,
+                      borderRadius: BorderRadius.circular(3.0),
                     ),
-                    const SizedBox(height: 2),
-                    Row(
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(
-                          Icons.person_outline_rounded,
-                          size: 13,
-                          color: Colors.grey,
+                        Text(
+                          projName,
+                          style: AppTypography.titleMedium(
+                            isDark,
+                          ).copyWith(fontSize: 15, fontWeight: FontWeight.w700),
                         ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            client,
-                            style: AppTypography.bodySmall(isDark).copyWith(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.person_outline_rounded,
+                              size: 13,
+                              color: Colors.grey,
                             ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Text('•', style: TextStyle(color: Colors.grey)),
-                        const SizedBox(width: 6),
-                        const Icon(
-                          Icons.place_outlined,
-                          size: 13,
-                          color: Colors.grey,
-                        ),
-                        const SizedBox(width: 3),
-                        Flexible(
-                          child: Text(
-                            location,
-                            style: AppTypography.bodySmall(isDark).copyWith(
-                              fontSize: 11.5,
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                client,
+                                style: AppTypography.bodySmall(isDark).copyWith(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                            overflow: TextOverflow.ellipsis,
+                            const SizedBox(width: 6),
+                            const Text(
+                              '•',
+                              style: TextStyle(color: Colors.grey),
+                            ),
+                            const SizedBox(width: 6),
+                            const Icon(
+                              Icons.place_outlined,
+                              size: 13,
+                              color: Colors.grey,
+                            ),
+                            const SizedBox(width: 3),
+                            Flexible(
+                              child: Text(
+                                location,
+                                style: AppTypography.bodySmall(isDark)
+                                    .copyWith(fontSize: 11.5),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+
+                  // Status Pill: Ongoing, Completed, Delayed
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(4.0),
+                      border: Border.all(color: statusColor, width: 0.9),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(statusIcon, size: 14, color: statusColor),
+                        const SizedBox(width: 5),
+                        Text(
+                          status,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: statusColor,
                           ),
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-
-              // Status Pill: Ongoing, Completed, Delayed
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(4.0),
-                  border: Border.all(color: statusColor, width: 0.9),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(statusIcon, size: 14, color: statusColor),
-                    const SizedBox(width: 5),
-                    Text(
-                      status,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: statusColor,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-
-          if (originLeadId != null && originLeadId.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppColors.brandPeach.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(4.0),
-                border: Border.all(
-                  color: AppColors.brandPeach.withValues(alpha: 0.3),
-                  width: 0.8,
-                ),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.trending_up_rounded,
-                    size: 13,
-                    color: AppColors.brandPeach,
-                  ),
-                  SizedBox(width: 5),
-                  Text(
-                    'Originated from Sales Pipeline Lead',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.brandPeach,
-                    ),
                   ),
                 ],
               ),
-            ),
-          ],
-          const SizedBox(height: 10),
 
-          // Key Project Execution Metrics Strip
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? AppColors.darkBackground
-                  : AppColors.lightBackground,
-              borderRadius: BorderRadius.circular(6.0),
-              border: Border.all(
-                color: (isDark ? AppColors.darkBorder : AppColors.lightBorder)
-                    .withValues(alpha: 0.6),
-                width: 0.8,
-              ),
-            ),
-            child: Wrap(
-              spacing: 16,
-              runSpacing: 8,
-              children: [
-                _buildProjectMetricCell(
-                  label: 'Contract Budget',
-                  value: budget,
-                  icon: Icons.account_balance_wallet_outlined,
-                  color: AppColors.brandPeach,
-                  isDark: isDark,
-                ),
-                _buildProjectMetricCell(
-                  label: 'Cumulative Spent',
-                  value: spent,
-                  icon: Icons.receipt_long_outlined,
-                  color: Colors.grey,
-                  isDark: isDark,
-                ),
-                _buildProjectMetricCell(
-                  key: Key('sales_handover_calendar_${project['id'] ?? projName}'),
-                  label: 'Handover Target',
-                  value: handover,
-                  icon: Icons.calendar_month_rounded,
-                  color: status == 'Delayed'
-                      ? AppColors.error
-                      : AppColors.brandPeach,
-                  isDark: isDark,
-                  onTap: () => _pickHandoverDate(context, project),
-                ),
-                _buildProjectMetricCell(
-                  label: 'Project Manager',
-                  value: pm,
-                  icon: Icons.engineering_outlined,
-                  color: AppColors.textDarkPrimary,
-                  isDark: isDark,
-                ),
-                _buildProjectMetricCell(
-                  label: 'Site Supervisor',
-                  value: supervisor,
-                  icon: Icons.construction_outlined,
-                  color: AppColors.textDarkPrimary,
-                  isDark: isDark,
+              if (originLeadId != null && originLeadId.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.brandPeach.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(4.0),
+                    border: Border.all(
+                      color: AppColors.brandPeach.withValues(alpha: 0.3),
+                      width: 0.8,
+                    ),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.trending_up_rounded,
+                        size: 13,
+                        color: AppColors.brandPeach,
+                      ),
+                      SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          'Originated from Sales Pipeline Lead',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.brandPeach,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
-            ),
-          ),
-          const SizedBox(height: 10),
+              const SizedBox(height: 10),
 
-          // Milestone Progress Bar
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Flexible(
-                    child: Text(
-                      'Milestone Progress: $doneStages of ${stages.length} Completed',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: isDark
-                            ? AppColors.textLightPrimary
-                            : AppColors.textDarkPrimary,
+              // Key Project Execution Metrics Strip
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? AppColors.darkBackground
+                      : AppColors.lightBackground,
+                  borderRadius: BorderRadius.circular(6.0),
+                  border: Border.all(
+                    color:
+                        (isDark ? AppColors.darkBorder : AppColors.lightBorder)
+                            .withValues(alpha: 0.6),
+                    width: 0.8,
+                  ),
+                ),
+                child: Wrap(
+                  spacing: 16,
+                  runSpacing: 8,
+                  children: [
+                    _buildProjectMetricCell(
+                      label: 'Contract Budget',
+                      value: budget,
+                      icon: Icons.account_balance_wallet_outlined,
+                      color: AppColors.brandPeach,
+                      isDark: isDark,
+                    ),
+                    _buildProjectMetricCell(
+                      label: 'Cumulative Spent',
+                      value: spent,
+                      icon: Icons.receipt_long_outlined,
+                      color: Colors.grey,
+                      isDark: isDark,
+                    ),
+                    _buildProjectMetricCell(
+                      key: Key(
+                        'sales_handover_calendar_${project['id'] ?? projName}',
                       ),
-                      overflow: TextOverflow.ellipsis,
+                      label: 'Handover Target',
+                      value: handover,
+                      icon: Icons.calendar_month_rounded,
+                      color: status == 'Delayed'
+                          ? AppColors.error
+                          : AppColors.brandPeach,
+                      isDark: isDark,
+                      onTap: () => _pickHandoverDate(context, project),
+                    ),
+                    _buildProjectMetricCell(
+                      label: 'Project Manager',
+                      value: pm,
+                      icon: Icons.engineering_outlined,
+                      color: isDark
+                          ? AppColors.textLightSecondary
+                          : AppColors.textDarkPrimary,
+                      isDark: isDark,
+                    ),
+                    _buildProjectMetricCell(
+                      label: 'Site Supervisor',
+                      value: supervisor,
+                      icon: Icons.construction_outlined,
+                      color: isDark
+                          ? AppColors.textLightSecondary
+                          : AppColors.textDarkPrimary,
+                      isDark: isDark,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+
+              // Milestone Progress Bar
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'Milestone Progress: $doneStages of ${stages.length} Completed',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: isDark
+                                ? AppColors.textLightPrimary
+                                : AppColors.textDarkPrimary,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${(progressPercent * 100).toInt()}%',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: statusColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4.0),
+                    child: LinearProgressIndicator(
+                      value: progressPercent,
+                      backgroundColor: isDark
+                          ? AppColors.darkBorder
+                          : AppColors.lightBorder,
+                      valueColor: AlwaysStoppedAnimation<Color>(statusColor),
+                      minHeight: 6,
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(height: 4),
                   Text(
-                    '${(progressPercent * 100).toInt()}%',
+                    'Active Milestone: $currentActiveStage',
                     style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: statusColor,
+                      fontSize: 11,
+                      fontStyle: FontStyle.italic,
+                      color: isDark
+                          ? AppColors.textLightSecondary
+                          : AppColors.textDarkSecondary,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 5),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4.0),
-                child: LinearProgressIndicator(
-                  value: progressPercent,
-                  backgroundColor: isDark
-                      ? AppColors.darkBorder
-                      : AppColors.lightBorder,
-                  valueColor: AlwaysStoppedAnimation<Color>(statusColor),
-                  minHeight: 6,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Active Milestone: $currentActiveStage',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontStyle: FontStyle.italic,
-                  color: isDark
-                      ? AppColors.textLightSecondary
-                      : AppColors.textDarkSecondary,
-                ),
+              const SizedBox(height: 12),
+
+              // Action Buttons: Open Excel Timeline & View in Projects
+              Builder(
+                builder: (context) {
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            style: AppSizes.compactOutlinedStyle(
+                              foregroundColor: AppColors.brandPeach,
+                              borderColor: AppColors.brandPeach.withValues(
+                                alpha: 0.7,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                            ),
+                            icon: const Icon(
+                              Icons.table_chart_rounded,
+                              size: 14,
+                              color: AppColors.brandPeach,
+                            ),
+                            label: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'Excel Timeline',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.brandPeach,
+                                ),
+                              ),
+                            ),
+                            onPressed: () {
+                              ProjectTimelineSheetDialog.show(
+                                context,
+                                project: project,
+                                projectAccent: statusColor,
+                                onSheetUpdated: (updated) =>
+                                    _saveUpdatedTimelineSpreadsheet(
+                                      project,
+                                      updated.toMap(),
+                                    ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            style: AppSizes.compactElevatedStyle(
+                              backgroundColor: AppColors.brandPeach,
+                              foregroundColor: Colors.black,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                            ),
+                            icon: const Icon(Icons.apartment_rounded, size: 14),
+                            label: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'View in Projects',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              MobileActionSheets.projectFilterNotifier.value =
+                                  'All';
+                              MainDashboardScreen.navigateToTab(2);
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ],
           ),
-          const SizedBox(height: 12),
-
-          // Action Buttons: Open Excel Timeline & View in Projects
-          Builder(
-            builder: (context) {
-              return Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(4.0),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 8,
-                          ),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        icon: const Icon(
-                          Icons.table_chart_rounded,
-                          size: 14,
-                          color: AppColors.brandPeach,
-                        ),
-                        label: const FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            'Excel Timeline',
-                            maxLines: 1,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.brandPeach,
-                            ),
-                          ),
-                        ),
-                        onPressed: () {
-                          ProjectTimelineSheetDialog.show(
-                            context,
-                            project: project,
-                            projectAccent: statusColor,
-                            onSheetUpdated: (updated) async {
-                              project['timelineSpreadsheet'] = updated.toMap();
-                              final allProjects = StorageService.getProjects();
-                              final pIdx = allProjects.indexWhere(
-                                (p) =>
-                                    p['id'] == project['id'] ||
-                                    p['name'] == project['name'],
-                              );
-                              if (pIdx != -1) {
-                                allProjects[pIdx]['timelineSpreadsheet'] =
-                                    updated.toMap();
-                                await StorageService.saveProjects(allProjects);
-                                BackendManager.instance.updateProject(
-                                  ProjectModel.fromMap(allProjects[pIdx]),
-                                );
-                              }
-                              if (mounted) {
-                                setState(() {
-                                  _loadProjects();
-                                });
-                              }
-                            },
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.brandPeach,
-                          foregroundColor: Colors.black,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(4.0),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 8,
-                          ),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        icon: const Icon(Icons.apartment_rounded, size: 14),
-                        label: const FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            'View in Projects',
-                            maxLines: 1,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        onPressed: () {
-                          HapticFeedback.selectionClick();
-                          MobileActionSheets.projectFilterNotifier.value = 'All';
-                          MainDashboardScreen.navigateToTab(2);
-                        },
-                      ),
-                    ),
-                  ),
-                ],
-              );
-        },
+        ),
       ),
-    ],
-  ),
-),
-),
-);
+    );
   }
 
   void _showProjectReportExpandedBox(
@@ -2610,8 +2939,8 @@ class _SalesViewState extends State<SalesView> {
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
               value: progressPercent.clamp(0.0, 1.0),
-              backgroundColor:
-                  (isDark ? Colors.white : Colors.black).withValues(alpha: 0.08),
+              backgroundColor: (isDark ? Colors.white : Colors.black)
+                  .withValues(alpha: 0.08),
               valueColor: AlwaysStoppedAnimation<Color>(statusColor),
               minHeight: 8,
             ),
@@ -2650,31 +2979,15 @@ class _SalesViewState extends State<SalesView> {
               context,
               project: project,
               projectAccent: statusColor,
-              onSheetUpdated: (updated) async {
-                project['timelineSpreadsheet'] = updated.toMap();
-                final allProjects = StorageService.getProjects();
-                final pIdx = allProjects.indexWhere(
-                  (p) =>
-                      p['id'] == project['id'] || p['name'] == project['name'],
-                );
-                if (pIdx != -1) {
-                  allProjects[pIdx]['timelineSpreadsheet'] = updated.toMap();
-                  await StorageService.saveProjects(allProjects);
-                  BackendManager.instance.updateProject(
-                    ProjectModel.fromMap(allProjects[pIdx]),
-                  );
-                }
-                if (mounted) {
-                  setState(() {
-                    _loadProjects();
-                  });
-                }
-              },
+              onSheetUpdated: (updated) =>
+                  _saveUpdatedTimelineSpreadsheet(project, updated.toMap()),
             );
           },
         ),
         OutlinedButton.icon(
-          key: Key('sales_dialog_handover_calendar_${project['id'] ?? projName}'),
+          key: Key(
+            'sales_dialog_handover_calendar_${project['id'] ?? projName}',
+          ),
           style: OutlinedButton.styleFrom(
             foregroundColor: AppColors.brandPeach,
             side: BorderSide(
@@ -2713,11 +3026,36 @@ class _SalesViewState extends State<SalesView> {
     );
   }
 
+  Future<void> _saveUpdatedTimelineSpreadsheet(
+    Map<String, dynamic> project,
+    Map<String, dynamic> sheetMap,
+  ) async {
+    project['timelineSpreadsheet'] = sheetMap;
+    final allProjects = StorageService.getProjects();
+    final pIdx = allProjects.indexWhere(
+      (p) => p['id'] == project['id'] || p['name'] == project['name'],
+    );
+    if (pIdx != -1) {
+      allProjects[pIdx]['timelineSpreadsheet'] = sheetMap;
+      await StorageService.saveProjects(allProjects);
+      unawaited(
+        BackendManager.instance.updateProject(
+          ProjectModel.fromMap(allProjects[pIdx]),
+        ),
+      );
+    }
+    if (mounted) {
+      setState(_loadProjects);
+    }
+  }
+
   Future<String?> _pickHandoverDate(
     BuildContext pickerContext,
     Map<String, dynamic> project,
   ) async {
-    final raw = (project['handover'] ?? project['endDate'] ?? '').toString().trim();
+    final raw = (project['handover'] ?? project['endDate'] ?? '')
+        .toString()
+        .trim();
     DateTime initialDate = DateTime.now().add(const Duration(days: 60));
     if (raw.isNotEmpty && raw.toUpperCase() != 'TBD') {
       try {
@@ -2750,7 +3088,9 @@ class _SalesViewState extends State<SalesView> {
       await StorageService.saveProjects(allProjects);
       final updated = Map<String, dynamic>.from(allProjects[idx]);
       MobileActionSheets.projectUpdatedNotifier.value = updated;
-      BackendManager.instance.updateProject(ProjectModel.fromMap(updated));
+      unawaited(
+        BackendManager.instance.updateProject(ProjectModel.fromMap(updated)),
+      );
     }
 
     if (mounted) {
@@ -2806,8 +3146,8 @@ class _SalesViewState extends State<SalesView> {
                     color: onTap != null
                         ? AppColors.brandPeach
                         : (isDark
-                            ? AppColors.textLightPrimary
-                            : AppColors.textDarkPrimary),
+                              ? AppColors.textLightPrimary
+                              : AppColors.textDarkPrimary),
                   ),
                 ),
                 if (onTap != null) ...[

@@ -48,10 +48,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Compact Sheet Body'), findsOneWidget);
 
-      await tester.drag(
-        find.text('Compact Sheet Body'),
-        const Offset(0, 260),
-      );
+      await tester.drag(find.text('Compact Sheet Body'), const Offset(0, 260));
       await tester.pumpAndSettle();
 
       expect(find.text('Compact Sheet Body'), findsNothing);
@@ -225,106 +222,111 @@ void main() {
       },
     );
 
-    testWidgets('MoreModulesSheet dismisses with swipe down on mobile viewport', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(390, 520);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
+    testWidgets(
+      'MoreModulesSheet dismisses with swipe down on mobile viewport',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 520);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => ElevatedButton(
-                onPressed: () {
-                  MoreModulesSheet.show(
-                    context,
-                    currentScreenIndex: 0,
-                    pendingStaffCount: 2,
-                    onSelectTab: (_) {},
-                  );
-                },
-                child: const Text('Open More'),
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => ElevatedButton(
+                  onPressed: () {
+                    MoreModulesSheet.show(
+                      context,
+                      currentScreenIndex: 0,
+                      pendingStaffCount: 2,
+                      onSelectTab: (_) {},
+                    );
+                  },
+                  child: const Text('Open More'),
+                ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      await tester.tap(find.text('Open More'));
-      await tester.pumpAndSettle();
-      expect(find.text('Assist Interiors Suite'), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(MoreModulesSheet),
-          matching: find.byType(Scrollable),
-        ),
-        findsNothing,
-      );
+        await tester.tap(find.text('Open More'));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('more_sheet_module_design')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(MoreModulesSheet),
+            matching: find.byType(Scrollable),
+          ),
+          findsNothing,
+        );
 
-      await tester.drag(
-        find.text('Assist Interiors Suite'),
-        const Offset(0, 250),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Assist Interiors Suite'), findsNothing);
-    });
+        await tester.drag(
+          find.byKey(const Key('more_sheet_module_design')),
+          const Offset(0, 250),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('more_sheet_module_design')), findsNothing);
+      },
+    );
 
-    testWidgets('ReviewSnagsSheet and ScheduleCallSheet dismiss on swipe down', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(420, 820);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
+    testWidgets(
+      'ReviewSnagsSheet and ScheduleCallSheet dismiss on swipe down',
+      (tester) async {
+        tester.view.physicalSize = const Size(420, 820);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => Column(
-                children: [
-                  ElevatedButton(
-                    onPressed: () => ReviewSnagsSheet.show(context),
-                    child: const Text('Open Snags'),
-                  ),
-                  ElevatedButton(
-                    onPressed: () => ScheduleCallSheet.show(context, {
-                      'id': 'L1',
-                      'client': 'Arjun Mehta',
-                      'phone': '9876543210',
-                    }),
-                    child: const Text('Open Call'),
-                  ),
-                ],
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => Column(
+                  children: [
+                    ElevatedButton(
+                      onPressed: () => ReviewSnagsSheet.show(context),
+                      child: const Text('Open Snags'),
+                    ),
+                    ElevatedButton(
+                      onPressed: () => ScheduleCallSheet.show(context, {
+                        'id': 'L1',
+                        'client': 'Arjun Mehta',
+                        'phone': '9876543210',
+                      }),
+                      child: const Text('Open Call'),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      await tester.tap(find.text('Open Snags'));
-      await tester.pumpAndSettle();
-      expect(find.text('Site Snags & Delay Bottlenecks'), findsOneWidget);
+        await tester.tap(find.text('Open Snags'));
+        await tester.pumpAndSettle();
+        expect(find.text('Site Snags & Delay Bottlenecks'), findsOneWidget);
 
-      await tester.drag(
-        find.text('Site Snags & Delay Bottlenecks'),
-        const Offset(0, 280),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Site Snags & Delay Bottlenecks'), findsNothing);
+        await tester.drag(
+          find.text('Site Snags & Delay Bottlenecks'),
+          const Offset(0, 280),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Site Snags & Delay Bottlenecks'), findsNothing);
 
-      await tester.tap(find.text('Open Call'));
-      await tester.pumpAndSettle();
-      expect(find.text('Schedule Call & Reminder'), findsOneWidget);
+        await tester.tap(find.text('Open Call'));
+        await tester.pumpAndSettle();
+        expect(find.text('Schedule Call & Reminder'), findsOneWidget);
 
-      await tester.drag(
-        find.text('Schedule Call & Reminder'),
-        const Offset(0, 280),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Schedule Call & Reminder'), findsNothing);
-    });
+        await tester.drag(
+          find.text('Schedule Call & Reminder'),
+          const Offset(0, 280),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Schedule Call & Reminder'), findsNothing);
+      },
+    );
 
     testWidgets(
       'InvoiceQrPaymentDialog (Scan & Pay Invoice) slides down and dismisses on mobile viewports',
@@ -381,10 +383,12 @@ void main() {
 
           await tester.tap(find.text('Pay via QR'));
           await tester.pumpAndSettle();
-          final sheetSurface = find.ancestor(
-            of: find.text('Scan & Pay Invoice'),
-            matching: find.byType(Material),
-          ).first;
+          final sheetSurface = find
+              .ancestor(
+                of: find.text('Scan & Pay Invoice'),
+                matching: find.byType(Material),
+              )
+              .first;
           final beforeTop = tester.getTopLeft(sheetSurface).dy;
           final gesture = await tester.startGesture(
             tester.getCenter(find.text('Scan & Pay Invoice')),

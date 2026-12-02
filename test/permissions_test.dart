@@ -32,24 +32,27 @@ void main() {
       expect(AppPermissions.canManageTeam(role), isTrue);
     });
 
-    test('Accounts role cannot touch projects or tasks, but manages finances', () {
-      const role = UserRole.accounts;
-      // Restricted
-      expect(AppPermissions.canCreateProject(role), isFalse);
-      expect(AppPermissions.canEditProjectDetails(role), isFalse);
-      expect(AppPermissions.canModifyProjectStatus(role), isFalse);
-      expect(AppPermissions.canToggleOrReorderStages(role), isFalse);
-      expect(AppPermissions.canCreateTask(role), isFalse);
-      expect(AppPermissions.canUpdateTaskStatus(role), isFalse);
-      expect(AppPermissions.canDeleteTask(role), isFalse);
-      expect(AppPermissions.canManageSales(role), isFalse);
-      expect(AppPermissions.canManageTeam(role), isFalse);
+    test(
+      'Accounts role cannot touch projects or tasks, but manages finances',
+      () {
+        const role = UserRole.accounts;
+        // Restricted
+        expect(AppPermissions.canCreateProject(role), isFalse);
+        expect(AppPermissions.canEditProjectDetails(role), isFalse);
+        expect(AppPermissions.canModifyProjectStatus(role), isFalse);
+        expect(AppPermissions.canToggleOrReorderStages(role), isFalse);
+        expect(AppPermissions.canCreateTask(role), isFalse);
+        expect(AppPermissions.canUpdateTaskStatus(role), isFalse);
+        expect(AppPermissions.canDeleteTask(role), isFalse);
+        expect(AppPermissions.canManageSales(role), isFalse);
+        expect(AppPermissions.canManageTeam(role), isFalse);
 
-      // Allowed
-      expect(AppPermissions.canManageAccounts(role), isTrue);
-      expect(AppPermissions.canExportFinancials(role), isTrue);
-      expect(AppPermissions.canManageVendors(role), isTrue);
-    });
+        // Allowed
+        expect(AppPermissions.canManageAccounts(role), isTrue);
+        expect(AppPermissions.canExportFinancials(role), isTrue);
+        expect(AppPermissions.canManageVendors(role), isTrue);
+      },
+    );
 
     test('Sales role cannot touch projects, tasks, or financial ledger', () {
       const role = UserRole.sales;
@@ -99,18 +102,21 @@ void main() {
       expect(AppPermissions.canExportFinancials(role), isFalse);
     });
 
-    test('Site Supervisor can update execution stages and mark tasks complete', () {
-      const role = UserRole.supervisor;
-      expect(AppPermissions.canCreateProject(role), isFalse);
-      expect(AppPermissions.canEditProjectDetails(role), isFalse);
-      expect(AppPermissions.canModifyProjectStatus(role), isFalse);
-      expect(AppPermissions.canToggleOrReorderStages(role), isTrue);
-      expect(AppPermissions.canUpdateTaskStatus(role), isTrue);
-      expect(AppPermissions.canCreateTask(role), isFalse);
-      expect(AppPermissions.canDeleteTask(role), isFalse);
-      expect(AppPermissions.canManageAccounts(role), isFalse);
-      expect(AppPermissions.canExportFinancials(role), isFalse);
-    });
+    test(
+      'Site Supervisor can update execution stages and mark tasks complete',
+      () {
+        const role = UserRole.supervisor;
+        expect(AppPermissions.canCreateProject(role), isFalse);
+        expect(AppPermissions.canEditProjectDetails(role), isFalse);
+        expect(AppPermissions.canModifyProjectStatus(role), isFalse);
+        expect(AppPermissions.canToggleOrReorderStages(role), isTrue);
+        expect(AppPermissions.canUpdateTaskStatus(role), isTrue);
+        expect(AppPermissions.canCreateTask(role), isFalse);
+        expect(AppPermissions.canDeleteTask(role), isFalse);
+        expect(AppPermissions.canManageAccounts(role), isFalse);
+        expect(AppPermissions.canExportFinancials(role), isFalse);
+      },
+    );
 
     test('Role access summaries are populated for all roles', () {
       for (final role in UserRole.values) {
@@ -120,25 +126,32 @@ void main() {
     });
   });
 
-  group('Demo Role Switching in AuthProvider', () {
-    test('AuthProvider allows switching roles instantly for demo', () {
+  group('Authenticated Role Session Permissions in AuthProvider', () {
+    test('Unauthenticated AuthProvider denies privileged governance and enforces active user role', () {
       final auth = AuthProvider();
-      expect(auth.currentRole, equals(UserRole.proprietor));
+      expect(auth.isAuthenticated, isFalse);
+      expect(auth.canManageTeam, isFalse);
+      expect(auth.can(AppPermissionKey.createProject), isFalse);
 
-      // Switch to Accounts
-      auth.switchRole(UserRole.accounts);
+      // Establish Proprietor session
+      auth.establishTestSession(role: UserRole.proprietor);
+      expect(auth.currentRole, equals(UserRole.proprietor));
+      expect(auth.canManageTeam, isTrue);
+
+      // Establish Accounts session
+      auth.establishTestSession(role: UserRole.accounts);
       expect(auth.currentRole, equals(UserRole.accounts));
       expect(AppPermissions.canManageAccounts(auth.currentRole), isTrue);
       expect(AppPermissions.canCreateProject(auth.currentRole), isFalse);
 
-      // Switch to Sales
-      auth.switchRole(UserRole.sales);
+      // Establish Sales session
+      auth.establishTestSession(role: UserRole.sales);
       expect(auth.currentRole, equals(UserRole.sales));
       expect(AppPermissions.canManageSales(auth.currentRole), isTrue);
       expect(AppPermissions.canManageAccounts(auth.currentRole), isFalse);
 
-      // Switch to Site Supervisor
-      auth.switchRole(UserRole.supervisor);
+      // Establish Site Supervisor session
+      auth.establishTestSession(role: UserRole.supervisor);
       expect(auth.currentRole, equals(UserRole.supervisor));
       expect(AppPermissions.canToggleOrReorderStages(auth.currentRole), isTrue);
       expect(AppPermissions.canCreateProject(auth.currentRole), isFalse);
@@ -170,23 +183,21 @@ void main() {
         addTearDown(() => tester.view.resetPhysicalSize());
 
         for (final role in UserRole.values) {
-          final auth = AuthProvider();
-          auth.switchRole(role);
+          final auth = AuthProvider()..establishTestSession(role: role);
 
           await tester.pumpWidget(createTestApp(auth));
           await tester.pumpAndSettle();
 
-          // Verify Tab 0 is always Executive Studio Hub
+          // Verify Tab 0 is always Hub
           expect(
-            find.text('Executive Studio Hub'),
-            findsOneWidget,
+            find.text('Hub'),
+            findsWidgets,
             reason: 'Studio Hub must be persistent for role $role',
           );
           expect(
             find.byType(ProprietorDashboard),
             findsOneWidget,
-            reason:
-                'ProprietorDashboard must remain on Tab 0 for role $role',
+            reason: 'ProprietorDashboard must remain on Tab 0 for role $role',
           );
         }
       },
@@ -223,15 +234,17 @@ void main() {
           };
           await StorageService.saveLeads([lead]);
 
-          final salesAuth = AuthProvider();
-          salesAuth.switchRole(UserRole.sales);
+          final salesAuth = AuthProvider()
+            ..establishTestSession(role: UserRole.sales);
 
           await tester.pumpWidget(
             ChangeNotifierProvider<AuthProvider>.value(
               value: salesAuth,
               child: MaterialApp(
-                theme:
-                    ThemeData(brightness: Brightness.light, useMaterial3: true),
+                theme: ThemeData(
+                  brightness: Brightness.light,
+                  useMaterial3: true,
+                ),
                 home: const Scaffold(body: SalesView()),
               ),
             ),
@@ -244,15 +257,17 @@ void main() {
           expect(find.text('Pending Handover'), findsOneWidget);
 
           // Now pump with Proprietor
-          final propAuth = AuthProvider();
-          propAuth.switchRole(UserRole.proprietor);
+          final propAuth = AuthProvider()
+            ..establishTestSession(role: UserRole.proprietor);
 
           await tester.pumpWidget(
             ChangeNotifierProvider<AuthProvider>.value(
               value: propAuth,
               child: MaterialApp(
-                theme:
-                    ThemeData(brightness: Brightness.light, useMaterial3: true),
+                theme: ThemeData(
+                  brightness: Brightness.light,
+                  useMaterial3: true,
+                ),
                 home: const Scaffold(body: SalesView()),
               ),
             ),
@@ -271,16 +286,18 @@ void main() {
           tester.view.devicePixelRatio = 1.0;
           addTearDown(() => tester.view.resetPhysicalSize());
 
-          final salesAuth = AuthProvider();
-          salesAuth.switchRole(UserRole.sales);
+          final salesAuth = AuthProvider()
+            ..establishTestSession(role: UserRole.sales);
 
           late BuildContext capturedContext;
           await tester.pumpWidget(
             ChangeNotifierProvider<AuthProvider>.value(
               value: salesAuth,
               child: MaterialApp(
-                theme:
-                    ThemeData(brightness: Brightness.light, useMaterial3: true),
+                theme: ThemeData(
+                  brightness: Brightness.light,
+                  useMaterial3: true,
+                ),
                 home: Scaffold(
                   body: Builder(
                     builder: (ctx) {

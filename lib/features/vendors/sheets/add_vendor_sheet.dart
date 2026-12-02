@@ -10,6 +10,7 @@ import '../../../core/widgets/app_modal_sheet.dart';
 import '../../dashboard/widgets/mobile_action_sheets.dart';
 
 import '../../../core/utils/app_notification.dart';
+
 class AddVendorSheet {
   AddVendorSheet._();
 
@@ -118,8 +119,7 @@ class AddVendorSheet {
                             'Trade Category (e.g. Italian Marble, Hardware, Glass)',
                           ),
                         ),
-                        hintText:
-                            'Trade Category (e.g. Italian Marble, Hardware, Glass)',
+                        hintText: 'Trade Category (e.g. Italian Marble, Hardware, Glass)',
                         prefixIcon: Icon(Icons.category_outlined),
                       ),
                     ),
@@ -146,9 +146,7 @@ class AddVendorSheet {
                       controller: phoneController,
                       keyboardType: TextInputType.phone,
                       inputFormatters: [
-                        FilteringTextInputFormatter.allow(
-                          RegExp(r'[0-9+\- ]'),
-                        ),
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9+\- ]')),
                       ],
                       decoration: const InputDecoration(
                         label: FittedBox(
@@ -204,9 +202,7 @@ class AddVendorSheet {
                         prefixIcon: Icon(Icons.payment_rounded),
                       ),
                       onChanged: (val) {
-                        setModalState(
-                          () => selectedPaymentStatus = val,
-                        );
+                        setModalState(() => selectedPaymentStatus = val);
                       },
                     ),
                     const SizedBox(height: 12),
@@ -216,9 +212,7 @@ class AddVendorSheet {
                       controller: amountDueController,
                       keyboardType: TextInputType.number,
                       inputFormatters: [
-                        FilteringTextInputFormatter.allow(
-                          RegExp(r'[0-9,]'),
-                        ),
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9,]')),
                       ],
                       decoration: const InputDecoration(
                         label: FittedBox(
@@ -280,8 +274,9 @@ class AddVendorSheet {
                             : cityController.text.trim();
                         final paymentStatus = selectedPaymentStatus;
 
-                        final dueNum =
-                            CurrencyUtils.parseAmount(amountDueController.text);
+                        final dueNum = CurrencyUtils.parseAmount(
+                          amountDueController.text,
+                        );
                         final amountDueStr = dueNum > 0
                             ? CurrencyUtils.formatInr(dueNum)
                             : (paymentStatus == 'Complete'
@@ -326,7 +321,11 @@ class AddVendorSheet {
                         MobileActionSheets.vendorCreatedNotifier.value =
                             newVendor;
                         Navigator.pop(context);
-                        AppNotification.show(context, message: 'Vendor registered in Assist Interiors procurement ledger!', backgroundColor: AppColors.success);
+                        AppNotification.show(
+                          context,
+                          message: 'Vendor registered in Assist Interiors procurement ledger!',
+                          backgroundColor: AppColors.success,
+                        );
                       },
                       icon: const Icon(Icons.check_circle_outline_rounded),
                       label: const Text(

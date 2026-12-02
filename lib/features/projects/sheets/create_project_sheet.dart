@@ -35,8 +35,7 @@ class CreateProjectSheet {
     )) {
       AppNotification.show(
         context,
-        message:
-            'Action restricted: Only Proprietor and Project Managers can create projects.',
+        message: 'Action restricted: Only Proprietor and Project Managers can create projects.',
       );
       return;
     }
@@ -46,7 +45,9 @@ class CreateProjectSheet {
 
     // Check if an initial lead was passed or matches
     String? selectedLeadId = leadId;
-    if (selectedLeadId == null && initialClient != null && initialClient.isNotEmpty) {
+    if (selectedLeadId == null &&
+        initialClient != null &&
+        initialClient.isNotEmpty) {
       final match = leads.firstWhere(
         (l) => (l['client'] ?? l['name']) == initialClient,
         orElse: () => <String, dynamic>{},
@@ -59,7 +60,6 @@ class CreateProjectSheet {
     final nameController = TextEditingController(text: initialName);
     final clientController = TextEditingController(text: initialClient);
     final budgetController = TextEditingController(text: initialBudget);
-    final areaController = TextEditingController();
 
     // If a lead is pre-selected and fields are blank, populate them
     if (selectedLeadId != null) {
@@ -68,9 +68,10 @@ class CreateProjectSheet {
         orElse: () => <String, dynamic>{},
       );
       if (leadMatch.isNotEmpty) {
-        final cName = (leadMatch['client'] ?? leadMatch['name'] ?? '').toString();
+        final cName = (leadMatch['client'] ?? leadMatch['name'] ?? '')
+            .toString();
         if (nameController.text.isEmpty && cName.isNotEmpty) {
-          nameController.text = '$cName Residence';
+          nameController.text = cName;
         }
         if (clientController.text.isEmpty && cName.isNotEmpty) {
           clientController.text = cName;
@@ -86,8 +87,8 @@ class CreateProjectSheet {
 
     Map<String, dynamic> selectedSwatch =
         initialName != null && initialName.isNotEmpty
-            ? AppColors.getProjectSwatch(initialName)
-            : AppColors.architecturalSwatches.first;
+        ? AppColors.getProjectSwatch(initialName)
+        : AppColors.architecturalSwatches.first;
 
     showAppModalBottomSheet(
       context: context,
@@ -206,14 +207,13 @@ class CreateProjectSheet {
                               orElse: () => <String, dynamic>{},
                             );
                             if (match.isNotEmpty) {
-                              final c = (match['client'] ??
-                                      match['name'] ??
-                                      '')
+                              final c = (match['client'] ?? match['name'] ?? '')
                                   .toString();
-                              nameController.text = '$c Residence';
+                              nameController.text = c;
                               clientController.text = c;
-                              final parsed =
-                                  CurrencyUtils.parseAmount(match['estValue']);
+                              final parsed = CurrencyUtils.parseAmount(
+                                match['estValue'],
+                              );
                               if (parsed > 0) {
                                 budgetController.text = '$parsed';
                               }
@@ -259,9 +259,7 @@ class CreateProjectSheet {
                       controller: budgetController,
                       keyboardType: TextInputType.number,
                       inputFormatters: [
-                        FilteringTextInputFormatter.allow(
-                          RegExp(r'[0-9,]'),
-                        ),
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9,]')),
                       ],
                       decoration: const InputDecoration(
                         label: FittedBox(
@@ -270,26 +268,6 @@ class CreateProjectSheet {
                           child: Text('Budget (₹)'),
                         ),
                         prefixIcon: Icon(Icons.currency_rupee_rounded),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-
-                    // 4. Area
-                    TextField(
-                      controller: areaController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                      ],
-                      decoration: const InputDecoration(
-                        label: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text('Super Built-Up Area (sq ft)'),
-                        ),
-                        prefixIcon: Icon(Icons.square_foot_rounded),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -313,8 +291,7 @@ class CreateProjectSheet {
                         itemCount: AppColors.architecturalSwatches.length,
                         separatorBuilder: (_, _) => const SizedBox(width: 10),
                         itemBuilder: (context, index) {
-                          final swatch =
-                              AppColors.architecturalSwatches[index];
+                          final swatch = AppColors.architecturalSwatches[index];
                           final Color swatchColor = swatch['color'] as Color;
                           final String swatchName = swatch['name'] as String;
                           final isSelected =
@@ -339,11 +316,11 @@ class CreateProjectSheet {
                                   border: Border.all(
                                     color: isSelected
                                         ? (isDark
-                                            ? Colors.white
-                                            : Colors.black87)
+                                              ? Colors.white
+                                              : Colors.black87)
                                         : (isDark
-                                            ? AppColors.darkBorder
-                                            : AppColors.lightBorder),
+                                              ? AppColors.darkBorder
+                                              : AppColors.lightBorder),
                                     width: isSelected ? 2.5 : 1.0,
                                   ),
                                   boxShadow: [
@@ -362,11 +339,11 @@ class CreateProjectSheet {
                                         size: 18,
                                         color:
                                             ThemeData.estimateBrightnessForColor(
-                                                      swatchColor,
-                                                    ) ==
-                                                    Brightness.dark
-                                                ? Colors.white
-                                                : Colors.black87,
+                                                  swatchColor,
+                                                ) ==
+                                                Brightness.dark
+                                            ? Colors.white
+                                            : Colors.black87,
                                       )
                                     : null,
                               ),
@@ -390,8 +367,8 @@ class CreateProjectSheet {
                               : nameController.text.trim();
                           final clientName =
                               clientController.text.trim().isNotEmpty
-                                  ? clientController.text.trim()
-                                  : 'Site Location';
+                              ? clientController.text.trim()
+                              : 'Site Location';
                           final Color chosenColor =
                               selectedSwatch['color'] as Color;
 
@@ -404,9 +381,7 @@ class CreateProjectSheet {
                             'category': 'Residential',
                             'status': 'Design and Planning',
                             'isDelayed': false,
-                            'type': areaController.text.trim().isNotEmpty
-                                ? '${areaController.text.trim()} sq ft Turnkey'
-                                : 'Turnkey Site',
+                            'type': 'Turnkey Site',
                             'budget': budgetController.text.trim().isNotEmpty
                                 ? '₹ ${budgetController.text.trim()}'
                                 : '₹ 0',
@@ -426,8 +401,9 @@ class CreateProjectSheet {
 
                           // 1. Save Project to persistent Storage
                           final currentProjects = StorageService.getProjects();
-                          if (!currentProjects
-                              .any((p) => p['name'] == projName)) {
+                          if (!currentProjects.any(
+                            (p) => p['name'] == projName,
+                          )) {
                             currentProjects.add(newProj);
                             await StorageService.saveProjects(currentProjects);
                           }
@@ -442,8 +418,9 @@ class CreateProjectSheet {
                               final lead = allLeads[leadIdx];
                               List<dynamic> existingNotes = [];
                               if (lead['notes'] is List) {
-                                existingNotes =
-                                    List.from(lead['notes'] as List);
+                                existingNotes = List.from(
+                                  lead['notes'] as List,
+                                );
                               }
                               existingNotes.insert(0, {
                                 'date': DateFormat('dd MMM yyyy, hh:mm a')
@@ -457,8 +434,7 @@ class CreateProjectSheet {
                                 'status': 'Approved',
                                 'isConverted': true,
                                 'convertedToProject': projName,
-                                'convertedAt':
-                                    DateTime.now().toIso8601String(),
+                                'convertedAt': DateTime.now().toIso8601String(),
                                 'notes': existingNotes,
                                 'updatedAt': DateTime.now().toIso8601String(),
                               };
@@ -469,8 +445,9 @@ class CreateProjectSheet {
                             }
                           }
 
-                          if (!AppConstants.preExistingProjects
-                              .contains(projName)) {
+                          if (!AppConstants.preExistingProjects.contains(
+                            projName,
+                          )) {
                             AppConstants.preExistingProjects.add(projName);
                           }
 
@@ -480,7 +457,12 @@ class CreateProjectSheet {
 
                           if (context.mounted) {
                             Navigator.pop(context);
-                            AppNotification.show(context, message: 'Project "$projName" initialized and synced across studio!', backgroundColor: AppColors.success);
+                            AppNotification.show(
+                              context,
+                              message:
+                                  'Project "$projName" initialized and synced across studio!',
+                              backgroundColor: AppColors.success,
+                            );
                           }
                         },
                         icon: const Icon(Icons.check_circle_outline_rounded),

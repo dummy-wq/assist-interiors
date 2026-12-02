@@ -41,20 +41,20 @@ class ArchivedProjectPhoto {
   });
 
   Map<String, dynamic> toMap() => {
-        'projectId': projectId,
-        'projectName': projectName,
-        'projectFolderName': projectFolderName,
-        'fileName': fileName,
-        'relativeArchivePath': relativeArchivePath,
-        'title': title,
-        'tag': tag,
-        'capturedBy': capturedBy,
-        'timestamp': timestamp,
-        'uploadedAt': uploadedAt,
-        'retentionMonths': retentionMonths,
-        'reservedUntil': reservedUntil,
-        'byteLength': bytes.length,
-      };
+    'projectId': projectId,
+    'projectName': projectName,
+    'projectFolderName': projectFolderName,
+    'fileName': fileName,
+    'relativeArchivePath': relativeArchivePath,
+    'title': title,
+    'tag': tag,
+    'capturedBy': capturedBy,
+    'timestamp': timestamp,
+    'uploadedAt': uploadedAt,
+    'retentionMonths': retentionMonths,
+    'reservedUntil': reservedUntil,
+    'byteLength': bytes.length,
+  };
 }
 
 /// Represents a project directory inside the hierarchical photo export.
@@ -78,14 +78,14 @@ class ProjectPhotoFolder {
   int get totalBytes => photos.fold(0, (sum, p) => sum + p.bytes.length);
 
   Map<String, dynamic> toMap() => {
-        'projectId': projectId,
-        'projectName': projectName,
-        'folderName': folderName,
-        'location': location,
-        'status': status,
-        'photoCount': photos.length,
-        'photos': photos.map((p) => p.toMap()).toList(),
-      };
+    'projectId': projectId,
+    'projectName': projectName,
+    'folderName': folderName,
+    'location': location,
+    'status': status,
+    'photoCount': photos.length,
+    'photos': photos.map((p) => p.toMap()).toList(),
+  };
 }
 
 /// Complete hierarchical manifest of all project photo folders and backend retention settings.
@@ -109,18 +109,17 @@ class ProjectPhotoArchiveManifest {
       projectFolders.where((f) => f.photos.isNotEmpty).length;
   int get totalPhotos =>
       projectFolders.fold(0, (sum, f) => sum + f.photos.length);
-  int get totalBytes =>
-      projectFolders.fold(0, (sum, f) => sum + f.totalBytes);
+  int get totalBytes => projectFolders.fold(0, (sum, f) => sum + f.totalBytes);
 
   Map<String, dynamic> toMap() => {
-        'archiveRootName': archiveRootName,
-        'photoRetentionPolicy': '$photoRetentionMonths Months',
-        'cadRetentionPolicy': '$cadRetentionMonths Months',
-        'generatedAt': generatedAt,
-        'totalProjects': totalProjects,
-        'totalPhotos': totalPhotos,
-        'projectFolders': projectFolders.map((f) => f.toMap()).toList(),
-      };
+    'archiveRootName': archiveRootName,
+    'photoRetentionPolicy': '$photoRetentionMonths Months',
+    'cadRetentionPolicy': '$cadRetentionMonths Months',
+    'generatedAt': generatedAt,
+    'totalProjects': totalProjects,
+    'totalPhotos': totalPhotos,
+    'projectFolders': projectFolders.map((f) => f.toMap()).toList(),
+  };
 }
 
 /// Result of exporting & packaging all project photos into a segmented hierarchy.
@@ -221,22 +220,21 @@ class PhotoArchiveService {
           continue;
         }
 
-        final title =
-            (photoMap['title'] ?? 'Site Inspection Photo ${pIdx + 1}')
-                .toString();
-        final tag = (photoMap['tag'] ?? 'Site').toString();
-        final capturedBy =
-            (photoMap['capturedBy'] ?? 'Site Supervisor').toString();
-        final timestamp = (photoMap['timestamp'] ??
-                DateFormat('dd MMM yyyy').format(now))
+        final title = (photoMap['title'] ?? 'Site Inspection Photo ${pIdx + 1}')
             .toString();
+        final tag = (photoMap['tag'] ?? 'Site').toString();
+        final capturedBy = (photoMap['capturedBy'] ?? 'Site Supervisor')
+            .toString();
+        final timestamp =
+            (photoMap['timestamp'] ?? DateFormat('dd MMM yyyy').format(now))
+                .toString();
 
         final uploadedDate = DateTime.tryParse(uploadedAt) ?? now;
         final reservedUntilDate = uploadedDate.add(
           Duration(days: resolvedPhotoRetention * 30),
         );
-        final reservedUntil =
-            DateFormat('dd MMM yyyy').format(reservedUntilDate);
+        final reservedUntil = DateFormat('dd MMM yyyy')
+            .format(reservedUntilDate);
 
         final photoNum = (pIdx + 1).toString().padLeft(2, '0');
         final imagePath = photoMap['imagePath']?.toString();
@@ -255,6 +253,38 @@ class PhotoArchiveService {
             }
           } catch (_) {
             fileBytes = null;
+          }
+        }
+
+        if (fileBytes == null) {
+          final rawBase64 = (photoMap['base64Data'] ?? photoMap['imageBase64'])
+              ?.toString()
+              .trim();
+          if (rawBase64 != null && rawBase64.isNotEmpty) {
+            try {
+              String payload = rawBase64;
+              if (payload.startsWith('data:')) {
+                if (payload.contains('image/jpeg') ||
+                    payload.contains('image/jpg')) {
+                  ext = '.jpg';
+                }
+                final commaIdx = payload.indexOf(',');
+                if (commaIdx != -1 && commaIdx + 1 < payload.length) {
+                  payload = payload.substring(commaIdx + 1);
+                }
+              }
+              final decoded = base64Decode(payload);
+              if (decoded.isNotEmpty) {
+                fileBytes = decoded;
+                if (decoded.length >= 2 &&
+                    decoded[0] == 0xFF &&
+                    decoded[1] == 0xD8) {
+                  ext = '.jpg';
+                }
+              }
+            } catch (_) {
+              fileBytes = null;
+            }
           }
         }
 
@@ -339,8 +369,8 @@ class PhotoArchiveService {
     final root = manifest.archiveRootName;
 
     // 1. Root retention & hierarchy manifest JSON
-    final rootManifestJson =
-        const JsonEncoder.withIndent('  ').convert(manifest.toMap());
+    final rootManifestJson = const JsonEncoder.withIndent('  ')
+        .convert(manifest.toMap());
     final rootManifestBytes = utf8.encode(rootManifestJson);
     archive.addFile(
       ArchiveFile.bytes(
@@ -351,8 +381,8 @@ class PhotoArchiveService {
 
     // 2. Per-project segmented folder hierarchy
     for (final folder in manifest.projectFolders) {
-      final projectManifestJson =
-          const JsonEncoder.withIndent('  ').convert(folder.toMap());
+      final projectManifestJson = const JsonEncoder.withIndent('  ')
+          .convert(folder.toMap());
       archive.addFile(
         ArchiveFile.bytes(
           '$root/${folder.folderName}/project_photos_manifest.json',
@@ -362,10 +392,7 @@ class PhotoArchiveService {
 
       for (final photo in folder.photos) {
         archive.addFile(
-          ArchiveFile.bytes(
-            '$root/${photo.relativeArchivePath}',
-            photo.bytes,
-          ),
+          ArchiveFile.bytes('$root/${photo.relativeArchivePath}', photo.bytes),
         );
       }
     }
@@ -376,7 +403,8 @@ class PhotoArchiveService {
 
   /// Packages all uploaded site photos segmented by project hierarchy into a `.zip`
   /// archive and writes the segmented folder hierarchy to disk when supported.
-  static Future<PhotoArchiveExportResult> downloadSegmentedProjectPhotosArchive({
+  static Future<PhotoArchiveExportResult>
+  downloadSegmentedProjectPhotosArchive({
     List<Map<String, dynamic>>? projects,
     int? photoRetentionMonths,
     int? cadRetentionMonths,
@@ -407,8 +435,9 @@ class PhotoArchiveService {
         zipFile.writeAsBytesSync(zipBytes, flush: true);
         zipPath = zipFile.path;
 
-        final rootExtractDir =
-            Directory('${baseDir.path}/${manifest.archiveRootName}');
+        final rootExtractDir = Directory(
+          '${baseDir.path}/${manifest.archiveRootName}',
+        );
         if (!rootExtractDir.existsSync()) {
           rootExtractDir.createSync(recursive: true);
         }
@@ -421,8 +450,9 @@ class PhotoArchiveService {
         );
 
         for (final folder in manifest.projectFolders) {
-          final projDir =
-              Directory('${rootExtractDir.path}/${folder.folderName}');
+          final projDir = Directory(
+            '${rootExtractDir.path}/${folder.folderName}',
+          );
           if (!projDir.existsSync()) {
             projDir.createSync(recursive: true);
           }

@@ -47,8 +47,8 @@ class AppUser {
 
   String get effectiveRoleTitle =>
       (customRoleName != null && customRoleName!.trim().isNotEmpty)
-          ? customRoleName!.trim()
-          : role.title;
+      ? customRoleName!.trim()
+      : role.title;
 
   String get effectiveRoleShortCode {
     if (customRoleName != null && customRoleName!.trim().isNotEmpty) {
@@ -81,9 +81,12 @@ class AppUser {
       role: role ?? this.role,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
-      customRoleId: clearCustomRole ? null : (customRoleId ?? this.customRoleId),
-      customRoleName:
-          clearCustomRole ? null : (customRoleName ?? this.customRoleName),
+      customRoleId: clearCustomRole
+          ? null
+          : (customRoleId ?? this.customRoleId),
+      customRoleName: clearCustomRole
+          ? null
+          : (customRoleName ?? this.customRoleName),
       customPermissions: clearCustomRole
           ? null
           : (customPermissions ?? this.customPermissions),

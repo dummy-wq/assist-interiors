@@ -8,7 +8,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/currency_utils.dart';
 import '../../../core/widgets/expanded_detail_dialog.dart';
-import '../../../core/widgets/pill_box.dart';
+import '../../../core/widgets/screen_filter_button.dart';
 import '../../../core/widgets/stat_card.dart';
 import '../../../core/widgets/stat_strip.dart';
 import '../../../core/widgets/screen_layout.dart';
@@ -137,11 +137,7 @@ class _VendorsViewState extends State<VendorsView> {
 
     return ScreenScrollView(
       children: [
-        const ScreenHeader(
-          'Vendors & Suppliers',
-          subtitle:
-              'Manage trade partners, active POs, ratings & vendor payables',
-        ),
+        const ScreenHeader('Vendors'),
         const SizedBox(height: ScreenLayout.headerGap),
 
         // Stats Strip (Compact StatStrip)
@@ -183,23 +179,34 @@ class _VendorsViewState extends State<VendorsView> {
         ),
         const SizedBox(height: ScreenLayout.controlGap),
 
-        // Category Filter Pills
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: categories.map((cat) {
-              final isSelected = _selectedCategory == cat;
-              return Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: PillBox(
-                  label: cat,
-                  isSelected: isSelected,
-                  activeColor: AppColors.brandPeach,
-                  onSelected: () => setState(() => _selectedCategory = cat),
-                ),
-              );
-            }).toList(),
-          ),
+        // Category Filter Button (matches Projects filter button)
+        ScreenFilterButton(
+          buttonKey: const Key('vendors_filter_btn'),
+          isFiltered: _selectedCategory != 'All',
+          label: _selectedCategory == 'All'
+              ? 'Filter Vendors (${_vendors.length})'
+              : 'Filter: $_selectedCategory (${filteredVendors.length})',
+          onClear: () => setState(() => _selectedCategory = 'All'),
+          onPressed: () {
+            showScreenFilterSheet(
+              context: context,
+              title: 'Filter Vendors',
+              selectedValue: _selectedCategory,
+              options: [
+                for (final cat in categories)
+                  ScreenFilterOption(
+                    value: cat,
+                    label: cat == 'All' ? 'All Vendors' : cat,
+                    icon: Icons.storefront_rounded,
+                    count: cat == 'All'
+                        ? _vendors.length
+                        : _vendors.where((v) => v['category'] == cat).length,
+                  ),
+              ],
+              onSelected: (val) => setState(() => _selectedCategory = val),
+              onReset: () => setState(() => _selectedCategory = 'All'),
+            );
+          },
         ),
         const SizedBox(height: ScreenLayout.listGap),
 
@@ -310,7 +317,7 @@ class _VendorsViewState extends State<VendorsView> {
                         children: [
                           // 1. Header Row — icon, name, category/city tags, payment status badge
                           Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               Container(
                                 padding: const EdgeInsets.all(9),
@@ -627,6 +634,9 @@ class _VendorsViewState extends State<VendorsView> {
                               TextButton.icon(
                                 style: TextButton.styleFrom(
                                   foregroundColor: AppColors.brandPeach,
+                                  minimumSize: const Size(0, 34),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 10,
                                     vertical: 4,

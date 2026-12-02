@@ -5,10 +5,7 @@ class BlueprintGridPainter extends CustomPainter {
   final Color gridColor;
   final double step;
 
-  const BlueprintGridPainter({
-    required this.gridColor,
-    this.step = 18.0,
-  });
+  const BlueprintGridPainter({required this.gridColor, this.step = 18.0});
 
   @override
   void paint(Canvas canvas, Size size) {

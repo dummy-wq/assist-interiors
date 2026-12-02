@@ -10,6 +10,7 @@ import '../../../core/widgets/app_modal_sheet.dart';
 import '../../dashboard/widgets/mobile_action_sheets.dart';
 
 import '../../../core/utils/app_notification.dart';
+
 class ScheduleCallSheet {
   ScheduleCallSheet._();
 
@@ -21,35 +22,6 @@ class ScheduleCallSheet {
     if (lead['isReminderDismissed'] == true) return false;
     if (lead['hasReminder'] == false) return false;
     return true;
-  }
-
-  /// Returns the most recently scheduled active call lead from [leads], or
-  /// `null` if no active scheduled call exists.
-  static Map<String, dynamic>? latestScheduledLead(
-    List<Map<String, dynamic>> leads,
-  ) {
-    final active = leads.where(hasActiveScheduledCall).toList();
-    if (active.isEmpty) return null;
-
-    DateTime? parseIso(dynamic raw) {
-      if (raw == null) return null;
-      return DateTime.tryParse(raw.toString());
-    }
-
-    active.sort((a, b) {
-      final aTime =
-          parseIso(a['callScheduledAt']) ??
-          parseIso(a['updatedAt']) ??
-          parseIso(a['createdAt']) ??
-          DateTime.fromMillisecondsSinceEpoch(0);
-      final bTime =
-          parseIso(b['callScheduledAt']) ??
-          parseIso(b['updatedAt']) ??
-          parseIso(b['createdAt']) ??
-          DateTime.fromMillisecondsSinceEpoch(0);
-      return bTime.compareTo(aTime);
-    });
-    return active.first;
   }
 
   /// Marks the scheduled follow-up call on [lead] as made and clears the
@@ -365,7 +337,12 @@ class ScheduleCallSheet {
 
                         if (!context.mounted) return;
                         Navigator.pop(context);
-                        AppNotification.show(context, message: 'Call scheduled for $dateFormatted at $timeFormatted!', backgroundColor: AppColors.success);
+                        AppNotification.show(
+                          context,
+                          message:
+                              'Call scheduled for $dateFormatted at $timeFormatted!',
+                          backgroundColor: AppColors.success,
+                        );
                       },
                     ),
                     if (isCurrentlyScheduled) ...[

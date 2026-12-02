@@ -7,7 +7,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/expanded_detail_dialog.dart';
-import '../../../core/widgets/pill_box.dart';
+import '../../../core/widgets/screen_filter_button.dart';
 import '../../../core/widgets/stat_card.dart';
 import '../../../core/widgets/stat_strip.dart';
 import '../../../core/widgets/screen_layout.dart';
@@ -109,11 +109,7 @@ class _TasksViewState extends State<TasksView> {
 
     return ScreenScrollView(
       children: [
-        const ScreenHeader(
-          AppStrings.tasksAndMilestones,
-          subtitle:
-              'Track site tasks, urgent snags, assignees & delivery deadlines',
-        ),
+        const ScreenHeader(AppStrings.tasksAndMilestones),
         const SizedBox(height: ScreenLayout.headerGap),
 
         // Stats Strip (Compact StatStrip)
@@ -122,14 +118,14 @@ class _TasksViewState extends State<TasksView> {
             StatCard(
               title: AppStrings.pending,
               value:
-                  '${_tasks.where((t) => !(t['completed'] as bool)).length} Tasks',
+                  '${_tasks.where((t) => t['completed'] != true).length} Tasks',
               icon: Icons.checklist_rounded,
               accentColor: AppColors.brandPeach,
             ),
             StatCard(
               title: AppStrings.dueThisWeek,
               value:
-                  '${_tasks.where((t) => (t['priority'] == 'Urgent' || t['priority'] == 'High') && !(t['completed'] as bool)).length} Tasks',
+                  '${_tasks.where((t) => (t['priority'] == 'Urgent' || t['priority'] == 'High') && t['completed'] != true).length} Tasks',
               icon: Icons.timer_rounded,
               accentColor: AppColors.warning,
             ),
@@ -144,7 +140,7 @@ class _TasksViewState extends State<TasksView> {
               title: 'Completion Rate',
               value: _tasks.isEmpty
                   ? '0%'
-                  : '${((_tasks.where((t) => t['completed'] as bool).length / _tasks.length) * 100).toStringAsFixed(0)}%',
+                  : '${((_tasks.where((t) => t['completed'] == true).length / _tasks.length) * 100).toStringAsFixed(0)}%',
               icon: Icons.task_alt_rounded,
               accentColor: AppColors.success,
             ),
@@ -165,26 +161,43 @@ class _TasksViewState extends State<TasksView> {
         ),
         const SizedBox(height: ScreenLayout.controlGap),
 
-        // Filter Pills
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: ['All', 'In Progress', 'Review Required', 'Completed']
-                .map((filter) {
-                  final isSelected = _selectedFilter == filter;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: PillBox(
-                      label: filter,
-                      isSelected: isSelected,
-                      activeColor: AppColors.brandPeach,
-                      onSelected: () =>
-                          setState(() => _selectedFilter = filter),
-                    ),
-                  );
-                })
-                .toList(),
-          ),
+        // Filter Tasks Button (matches Projects filter button)
+        ScreenFilterButton(
+          buttonKey: const Key('tasks_filter_btn'),
+          isFiltered: _selectedFilter != 'All',
+          label: _selectedFilter == 'All'
+              ? 'Filter Tasks (${_tasks.length})'
+              : 'Filter: $_selectedFilter (${filteredTasks.length})',
+          onClear: () => setState(() => _selectedFilter = 'All'),
+          onPressed: () {
+            const taskStatuses = [
+              'In Progress',
+              'Review Required',
+              'Completed',
+            ];
+            showScreenFilterSheet(
+              context: context,
+              title: 'Filter Tasks',
+              selectedValue: _selectedFilter,
+              options: [
+                ScreenFilterOption(
+                  value: 'All',
+                  label: 'All Tasks',
+                  icon: Icons.checklist_rounded,
+                  count: _tasks.length,
+                ),
+                for (final st in taskStatuses)
+                  ScreenFilterOption(
+                    value: st,
+                    label: st,
+                    icon: Icons.task_alt_rounded,
+                    count: _tasks.where((t) => t['status'] == st).length,
+                  ),
+              ],
+              onSelected: (val) => setState(() => _selectedFilter = val),
+              onReset: () => setState(() => _selectedFilter = 'All'),
+            );
+          },
         ),
         const SizedBox(height: ScreenLayout.listGap),
 
@@ -236,404 +249,475 @@ class _TasksViewState extends State<TasksView> {
                               (t['description'] as String?) ?? '';
 
                           return Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(6.0),
-                        onTap: () => _showTaskExpandedBox(
-                          context,
-                          t,
-                          isDark,
-                          canUpdateStatus,
-                          auth,
-                        ),
-                        child: Container(
-                          padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: isUrgent && !completed
-                            ? (isDark
-                                  ? AppColors.error.withValues(alpha: 0.08)
-                                  : AppColors.error.withValues(alpha: 0.04))
-                            : (isDark
-                                  ? AppColors.darkCard
-                                  : AppColors.lightCard),
-                        borderRadius: BorderRadius.circular(6.0),
-                        border: Border.all(
-                          color: isUrgent && !completed
-                              ? AppColors.error
-                              : (isDark
-                                    ? AppColors.darkBorder.withValues(
-                                        alpha: 0.7,
-                                      )
-                                    : AppColors.lightBorder.withValues(
-                                        alpha: 0.8,
-                                      )),
-                          width: isUrgent && !completed ? 1.4 : 0.8,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: isUrgent && !completed
-                                ? AppColors.error.withValues(alpha: 0.12)
-                                : Colors.black.withValues(
-                                    alpha: isDark ? 0.2 : 0.03,
-                                  ),
-                            blurRadius: 10,
-                            offset: const Offset(0, 3),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Header Row: Checkbox, Title & Project, Priority Tag
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: canUpdateStatus
-                                    ? null
-                                    : () {
-                                        AppNotification.show(
-                                          context,
-                                          message:
-                                              'Action restricted: Signed in as ${auth.currentRole.title}. Updating milestone deliverables requires Supervisor or PM permissions.',
-                                        );
-                                      },
-                                child: AbsorbPointer(
-                                  absorbing: !canUpdateStatus,
-                                  child: Checkbox(
-                                    value: completed,
-                                    activeColor: isUrgent
-                                        ? AppColors.error
-                                        : AppColors.brandPeach,
-                                    checkColor: Colors.white,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(4.0),
-                                    ),
-                                    onChanged: canUpdateStatus
-                                        ? (val) {
-                                            HapticFeedback.lightImpact();
-                                            setState(() {
-                                              t['completed'] = val ?? false;
-                                              t['status'] = (val ?? false)
-                                                  ? 'Completed'
-                                                  : 'In Progress';
-                                            });
-                                            StorageService.saveTasks(_tasks);
-                                            BackendManager.instance.updateTask(
-                                              TaskModel.fromMap(t),
-                                            );
-                                          }
-                                        : null,
-                                  ),
-                                ),
+                            color: Colors.transparent,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(6.0),
+                              onTap: () => _showTaskExpandedBox(
+                                context,
+                                t,
+                                isDark,
+                                canUpdateStatus,
+                                auth,
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  color: isUrgent && !completed
+                                      ? (isDark
+                                            ? AppColors.error.withValues(
+                                                alpha: 0.08,
+                                              )
+                                            : AppColors.error.withValues(
+                                                alpha: 0.04,
+                                              ))
+                                      : (isDark
+                                            ? AppColors.darkCard
+                                            : AppColors.lightCard),
+                                  borderRadius: BorderRadius.circular(6.0),
+                                  border: Border.all(
+                                    color: isUrgent && !completed
+                                        ? AppColors.error
+                                        : (isDark
+                                              ? AppColors.darkBorder.withValues(
+                                                  alpha: 0.7,
+                                                )
+                                              : AppColors.lightBorder
+                                                    .withValues(alpha: 0.8)),
+                                    width: isUrgent && !completed ? 1.4 : 0.8,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: isUrgent && !completed
+                                          ? AppColors.error.withValues(
+                                              alpha: 0.12,
+                                            )
+                                          : Colors.black.withValues(
+                                              alpha: isDark ? 0.2 : 0.03,
+                                            ),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 3),
+                                    ),
+                                  ],
+                                ),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
+                                    // Header Row: Checkbox, Title & Project, Priority Tag
                                     Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
-                                        Expanded(
-                                          child: Text(
-                                            t['title'] as String? ??
-                                                'Deliverable',
-                                            style:
-                                                AppTypography.titleMedium(
-                                                  isDark,
-                                                ).copyWith(
-                                                  decoration: completed
-                                                      ? TextDecoration
-                                                            .lineThrough
-                                                      : null,
-                                                  fontWeight:
-                                                      isUrgent && !completed
-                                                      ? FontWeight.w700
-                                                      : FontWeight.w600,
-                                                  color: completed
-                                                      ? (isDark
-                                                            ? AppColors
-                                                                  .textLightMuted
-                                                            : AppColors
-                                                                  .textDarkMuted)
-                                                      : (isUrgent
-                                                            ? (isDark
-                                                                  ? Colors
-                                                                        .redAccent
-                                                                        .shade100
-                                                                  : AppColors
-                                                                        .error)
-                                                            : null),
-                                                ),
+                                        GestureDetector(
+                                          behavior: HitTestBehavior.opaque,
+                                          onTap: canUpdateStatus
+                                              ? null
+                                              : () {
+                                                  AppNotification.show(
+                                                    context,
+                                                    message:
+                                                        'Action restricted: Signed in as ${auth.currentRole.title}. Updating milestone deliverables requires Supervisor or PM permissions.',
+                                                  );
+                                                },
+                                          child: AbsorbPointer(
+                                            absorbing: !canUpdateStatus,
+                                            child: Checkbox(
+                                              value: completed,
+                                              materialTapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              activeColor: isUrgent
+                                                  ? AppColors.error
+                                                  : AppColors.brandPeach,
+                                              checkColor: Colors.white,
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(4.0),
+                                              ),
+                                              onChanged: canUpdateStatus
+                                                  ? (val) {
+                                                      HapticFeedback.lightImpact();
+                                                      setState(() {
+                                                        t['completed'] =
+                                                            val ?? false;
+                                                        t['status'] =
+                                                            (val ?? false)
+                                                            ? 'Completed'
+                                                            : 'In Progress';
+                                                      });
+                                                      StorageService.saveTasks(
+                                                        _tasks,
+                                                      );
+                                                      BackendManager.instance
+                                                          .updateTask(
+                                                            TaskModel.fromMap(
+                                                              t,
+                                                            ),
+                                                          );
+                                                    }
+                                                  : null,
+                                            ),
                                           ),
                                         ),
                                         const SizedBox(width: 8),
-                                        // Priority Badge
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 9,
-                                            vertical: 4,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color:
-                                                (isUrgent
-                                                        ? AppColors.error
-                                                        : color)
-                                                    .withValues(
-                                                      alpha: isUrgent
-                                                          ? 0.18
-                                                          : 0.15,
-                                                    ),
-                                            borderRadius: BorderRadius.circular(
-                                              6.0,
-                                            ),
-                                            border: isUrgent && !completed
-                                                ? Border.all(
-                                                    color: AppColors.error
-                                                        .withValues(alpha: 0.5),
-                                                    width: 1,
-                                                  )
-                                                : null,
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
                                             children: [
-                                              if (isUrgent) ...[
-                                                const Icon(
-                                                  Icons.warning_rounded,
-                                                  size: 12,
-                                                  color: AppColors.error,
-                                                ),
-                                                const SizedBox(width: 4),
-                                              ],
-                                              Text(
-                                                priority,
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: isUrgent
-                                                      ? AppColors.error
-                                                      : color,
-                                                ),
+                                              Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: Text(
+                                                      t['title'] as String? ??
+                                                          'Deliverable',
+                                                      style: AppTypography.titleMedium(isDark).copyWith(
+                                                        decoration: completed
+                                                            ? TextDecoration
+                                                                  .lineThrough
+                                                            : null,
+                                                        fontWeight:
+                                                            isUrgent &&
+                                                                !completed
+                                                            ? FontWeight.w700
+                                                            : FontWeight.w600,
+                                                        color: completed
+                                                            ? (isDark
+                                                                  ? AppColors
+                                                                        .textLightMuted
+                                                                  : AppColors
+                                                                        .textDarkMuted)
+                                                            : (isUrgent
+                                                                  ? (isDark
+                                                                        ? Colors
+                                                                              .redAccent
+                                                                              .shade100
+                                                                        : AppColors
+                                                                              .error)
+                                                                  : null),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  // Priority Badge
+                                                  Container(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 9,
+                                                          vertical: 4,
+                                                        ),
+                                                    decoration: BoxDecoration(
+                                                      color:
+                                                          (isUrgent
+                                                                  ? AppColors
+                                                                        .error
+                                                                  : color)
+                                                              .withValues(
+                                                                alpha: isUrgent
+                                                                    ? 0.18
+                                                                    : 0.15,
+                                                              ),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            6.0,
+                                                          ),
+                                                      border:
+                                                          isUrgent && !completed
+                                                          ? Border.all(
+                                                              color: AppColors
+                                                                  .error
+                                                                  .withValues(
+                                                                    alpha: 0.5,
+                                                                  ),
+                                                              width: 1,
+                                                            )
+                                                          : null,
+                                                    ),
+                                                    child: Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        if (isUrgent) ...[
+                                                          const Icon(
+                                                            Icons
+                                                                .warning_rounded,
+                                                            size: 12,
+                                                            color:
+                                                                AppColors.error,
+                                                          ),
+                                                          const SizedBox(
+                                                            width: 4,
+                                                          ),
+                                                        ],
+                                                        Text(
+                                                          priority,
+                                                          style: TextStyle(
+                                                            fontSize: 11,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            color: isUrgent
+                                                                ? AppColors
+                                                                      .error
+                                                                : color,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Wrap(
+                                                spacing: 8,
+                                                runSpacing: 4,
+                                                crossAxisAlignment:
+                                                    WrapCrossAlignment.center,
+                                                children: [
+                                                  Text(
+                                                    t['project'] as String? ??
+                                                        'General Deliverable',
+                                                    style:
+                                                        AppTypography.bodySmall(
+                                                          isDark,
+                                                        ).copyWith(
+                                                          color: AppColors
+                                                              .brandPeach,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                        ),
+                                                  ),
+                                                  Container(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 6,
+                                                          vertical: 2,
+                                                        ),
+                                                    decoration: BoxDecoration(
+                                                      color: isDark
+                                                          ? AppColors
+                                                                .darkCardElevated
+                                                          : AppColors
+                                                                .lightBorder
+                                                                .withValues(
+                                                                  alpha: 0.5,
+                                                                ),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            4.0,
+                                                          ),
+                                                    ),
+                                                    child: Text(
+                                                      department,
+                                                      style: TextStyle(
+                                                        fontSize: 10.5,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color: isDark
+                                                            ? AppColors
+                                                                  .textLightMuted
+                                                            : AppColors
+                                                                  .textDarkMuted,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
                                             ],
                                           ),
                                         ),
                                       ],
                                     ),
-                                    const SizedBox(height: 4),
-                                    Wrap(
-                                      spacing: 8,
-                                      runSpacing: 4,
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      children: [
-                                        Text(
-                                          t['project'] as String? ??
-                                              'General Deliverable',
-                                          style: AppTypography.bodySmall(isDark)
-                                              .copyWith(
-                                                color: AppColors.brandPeach,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                        ),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: isDark
-                                                ? AppColors.darkCardElevated
-                                                : AppColors.lightBorder
-                                                      .withValues(alpha: 0.5),
-                                            borderRadius: BorderRadius.circular(
-                                              4.0,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            department,
-                                            style: TextStyle(
-                                              fontSize: 10.5,
-                                              fontWeight: FontWeight.w600,
-                                              color: isDark
-                                                  ? AppColors.textLightMuted
-                                                  : AppColors.textDarkMuted,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
 
-                          // Description Callout (if present)
-                          if (description.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                left: 48,
-                                right: 8,
-                              ),
-                              child: Text(
-                                description,
-                                style: AppTypography.bodySmall(isDark).copyWith(
-                                  color: isDark
-                                      ? AppColors.textLightSecondary
-                                      : AppColors.textDarkSecondary,
-                                  height: 1.35,
-                                ),
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-
-                          // Photo / Blueprint Attachment Reference (if present)
-                          Builder(
-                            builder: (context) {
-                              final photoRef =
-                                  (t['photoLabel'] as String?) ??
-                                  (t['photoUrl'] as String?);
-                              if (photoRef == null || photoRef.isEmpty) {
-                                return const SizedBox.shrink();
-                              }
-                              return Padding(
-                                padding: const EdgeInsets.only(
-                                  left: 48,
-                                  right: 8,
-                                  top: 6,
-                                ),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? AppColors.darkCardElevated
-                                        : AppColors.lightBackground,
-                                    borderRadius: BorderRadius.circular(4.0),
-                                    border: Border.all(
-                                      color: AppColors.brandPeach.withValues(
-                                        alpha: 0.5,
-                                      ),
-                                      width: 0.8,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(
-                                        Icons.image_outlined,
-                                        size: 14,
-                                        color: AppColors.brandPeach,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          maxWidth: 220,
+                                    // Description Callout (if present)
+                                    if (description.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          left: 48,
+                                          right: 8,
                                         ),
                                         child: Text(
-                                          photoRef,
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: isDark
-                                                ? AppColors.textLightPrimary
-                                                : AppColors.textDarkPrimary,
-                                          ),
+                                          description,
+                                          style: AppTypography.bodySmall(isDark)
+                                              .copyWith(
+                                                color: isDark
+                                                    ? AppColors
+                                                          .textLightSecondary
+                                                    : AppColors
+                                                          .textDarkSecondary,
+                                                height: 1.35,
+                                              ),
+                                          maxLines: 3,
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
                                     ],
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
 
-                          const SizedBox(height: 10),
-
-                          // Footer Meta: Assignee & Due Date
-                          Padding(
-                            padding: const EdgeInsets.only(left: 48),
-                            child: Wrap(
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              spacing: 14,
-                              runSpacing: 6,
-                              children: [
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.person_outline_rounded,
-                                      size: 14,
-                                      color: isDark
-                                          ? AppColors.textLightMuted
-                                          : AppColors.textDarkMuted,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        maxWidth: 180,
-                                      ),
-                                      child: Text(
-                                        t['assignee'] as String? ??
-                                            'Unassigned',
-                                        style: AppTypography.bodySmall(isDark),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.calendar_today_outlined,
-                                      size: 13,
-                                      color: isUrgent && !completed
-                                          ? AppColors.error
-                                          : (isDark
-                                                ? AppColors.textLightMuted
-                                                : AppColors.textDarkMuted),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        maxWidth: 160,
-                                      ),
-                                      child: Text(
-                                        t['deadline'] as String? ??
-                                            (t['dueDate'] as String? ??
-                                                'Today'),
-                                        style: AppTypography.bodySmall(isDark)
-                                            .copyWith(
-                                              fontWeight: isUrgent && !completed
-                                                  ? FontWeight.w600
-                                                  : null,
-                                              color: isUrgent && !completed
-                                                  ? AppColors.error
-                                                  : null,
+                                    // Photo / Blueprint Attachment Reference (if present)
+                                    Builder(
+                                      builder: (context) {
+                                        final photoRef =
+                                            (t['photoLabel'] as String?) ??
+                                            (t['photoUrl'] as String?);
+                                        if (photoRef == null ||
+                                            photoRef.isEmpty) {
+                                          return const SizedBox.shrink();
+                                        }
+                                        return Padding(
+                                          padding: const EdgeInsets.only(
+                                            left: 48,
+                                            right: 8,
+                                            top: 6,
+                                          ),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 9,
+                                              vertical: 5,
                                             ),
-                                        overflow: TextOverflow.ellipsis,
+                                            decoration: BoxDecoration(
+                                              color: isDark
+                                                  ? AppColors.darkCardElevated
+                                                  : AppColors.lightBackground,
+                                              borderRadius:
+                                                  BorderRadius.circular(4.0),
+                                              border: Border.all(
+                                                color: AppColors.brandPeach
+                                                    .withValues(alpha: 0.5),
+                                                width: 0.8,
+                                              ),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                const Icon(
+                                                  Icons.image_outlined,
+                                                  size: 14,
+                                                  color: AppColors.brandPeach,
+                                                ),
+                                                const SizedBox(width: 6),
+                                                ConstrainedBox(
+                                                  constraints:
+                                                      const BoxConstraints(
+                                                        maxWidth: 220,
+                                                      ),
+                                                  child: Text(
+                                                    photoRef,
+                                                    style: TextStyle(
+                                                      fontSize: 11,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: isDark
+                                                          ? AppColors
+                                                                .textLightPrimary
+                                                          : AppColors
+                                                                .textDarkPrimary,
+                                                    ),
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+
+                                    const SizedBox(height: 10),
+
+                                    // Footer Meta: Assignee & Due Date
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 40),
+                                      child: Wrap(
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        spacing: 14,
+                                        runSpacing: 6,
+                                        children: [
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                Icons.person_outline_rounded,
+                                                size: 14,
+                                                color: isDark
+                                                    ? AppColors.textLightMuted
+                                                    : AppColors.textDarkMuted,
+                                              ),
+                                              const SizedBox(width: 4),
+                                              ConstrainedBox(
+                                                constraints:
+                                                    const BoxConstraints(
+                                                      maxWidth: 180,
+                                                    ),
+                                                child: Text(
+                                                  t['assignee'] as String? ??
+                                                      'Unassigned',
+                                                  style:
+                                                      AppTypography.bodySmall(
+                                                        isDark,
+                                                      ),
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                Icons.calendar_today_outlined,
+                                                size: 13,
+                                                color: isUrgent && !completed
+                                                    ? AppColors.error
+                                                    : (isDark
+                                                          ? AppColors
+                                                                .textLightMuted
+                                                          : AppColors
+                                                                .textDarkMuted),
+                                              ),
+                                              const SizedBox(width: 4),
+                                              ConstrainedBox(
+                                                constraints:
+                                                    const BoxConstraints(
+                                                      maxWidth: 160,
+                                                    ),
+                                                child: Text(
+                                                  t['deadline'] as String? ??
+                                                      (t['dueDate']
+                                                              as String? ??
+                                                          'Today'),
+                                                  style:
+                                                      AppTypography.bodySmall(
+                                                        isDark,
+                                                      ).copyWith(
+                                                        fontWeight:
+                                                            isUrgent &&
+                                                                !completed
+                                                            ? FontWeight.w600
+                                                            : null,
+                                                        color:
+                                                            isUrgent &&
+                                                                !completed
+                                                            ? AppColors.error
+                                                            : null,
+                                                      ),
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ],
                                 ),
-                              ],
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    ),
-                    );
+                          );
                         },
                       ),
                   ],
@@ -656,8 +740,7 @@ class _TasksViewState extends State<TasksView> {
     final bool isUrgent = priority == 'Urgent';
     final String title = t['title'] as String? ?? 'Project Milestone';
     final String project = t['project'] as String? ?? 'General Site';
-    final String department =
-        (t['department'] as String?)?.isNotEmpty == true
+    final String department = (t['department'] as String?)?.isNotEmpty == true
         ? t['department'] as String
         : 'Site & Execution';
     final String assignee = t['assignee'] as String? ?? 'Unassigned';
@@ -743,7 +826,9 @@ class _TasksViewState extends State<TasksView> {
         ),
         ElevatedButton.icon(
           style: ElevatedButton.styleFrom(
-            backgroundColor: completed ? AppColors.warning : AppColors.brandPeach,
+            backgroundColor: completed
+                ? AppColors.warning
+                : AppColors.brandPeach,
             foregroundColor: Colors.black,
           ),
           icon: Icon(
@@ -768,13 +853,28 @@ class _TasksViewState extends State<TasksView> {
               return;
             }
             Navigator.of(dialogCtx).pop();
+            final nextCompleted = !completed;
             setState(() {
-              t['completed'] = !completed;
-              t['status'] = !completed ? 'Completed' : 'In Progress';
+              t['completed'] = nextCompleted;
+              t['status'] = nextCompleted ? 'Completed' : 'In Progress';
             });
             StorageService.saveTasks(_tasks);
-            final model = TaskModel.fromMap(t);
-            BackendManager.instance.updateTask(model);
+            BackendManager.instance.updateTask(TaskModel.fromMap(t));
+            AppNotification.showUndo(
+              context,
+              message: nextCompleted
+                  ? 'Task "$title" marked as Completed.'
+                  : 'Task "$title" reopened as In Progress.',
+              onUndo: () {
+                if (!mounted) return;
+                setState(() {
+                  t['completed'] = completed;
+                  t['status'] = completed ? 'Completed' : 'In Progress';
+                });
+                StorageService.saveTasks(_tasks);
+                BackendManager.instance.updateTask(TaskModel.fromMap(t));
+              },
+            );
           },
         ),
       ],

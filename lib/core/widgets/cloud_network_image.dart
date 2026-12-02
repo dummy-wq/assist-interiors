@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -20,6 +23,67 @@ class CloudNetworkImage extends StatelessWidget {
     this.fit = BoxFit.cover,
     this.errorBuilder,
   });
+
+  /// Returns true when at least one local file, base64 payload, or remote URL
+  /// can render an image preview.
+  static bool hasAttachmentSource({
+    String? localPath,
+    String? base64Data,
+    String? networkUrl,
+  }) {
+    if (localPath != null &&
+        localPath.isNotEmpty &&
+        !localPath.startsWith('http') &&
+        !kIsWeb &&
+        File(localPath).existsSync()) {
+      return true;
+    }
+    if (base64Data != null && base64Data.isNotEmpty) return true;
+    if (networkUrl != null && networkUrl.isNotEmpty) return true;
+    return false;
+  }
+
+  /// Resolves an image widget from local path, base64 data, or cloud URL.
+  static Widget? buildAttachment({
+    String? localPath,
+    String? base64Data,
+    String? networkUrl,
+    double? width,
+    double? height,
+    BoxFit fit = BoxFit.cover,
+  }) {
+    if (localPath != null &&
+        localPath.isNotEmpty &&
+        !localPath.startsWith('http') &&
+        !kIsWeb &&
+        File(localPath).existsSync()) {
+      return Image.file(
+        File(localPath),
+        width: width,
+        height: height,
+        fit: fit,
+      );
+    }
+    if (base64Data != null && base64Data.isNotEmpty) {
+      try {
+        return Image.memory(
+          base64Decode(base64Data),
+          width: width,
+          height: height,
+          fit: fit,
+        );
+      } catch (_) {}
+    }
+    if (networkUrl != null && networkUrl.isNotEmpty) {
+      return CloudNetworkImage(
+        url: networkUrl,
+        width: width,
+        height: height,
+        fit: fit,
+      );
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {

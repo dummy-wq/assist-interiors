@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:assist_interiors_dashboard/core/theme/app_colors.dart';
+import 'package:assist_interiors_dashboard/core/theme/app_sizes.dart';
 
 /// A dropdown selector wrapper that:
 /// 1. Immediately dismisses the software keyboard and waits for the viewport
@@ -25,6 +27,8 @@ class QuickFadeDropdown<T> extends StatelessWidget {
   final double? menuMaxHeight;
   final FormFieldValidator<T>? validator;
   final TextStyle? style;
+  final bool Function(T value)? canRemoveItem;
+  final ValueChanged<T>? onRemoveItem;
 
   const QuickFadeDropdown({
     super.key,
@@ -40,6 +44,8 @@ class QuickFadeDropdown<T> extends StatelessWidget {
     this.menuMaxHeight,
     this.validator,
     this.style,
+    this.canRemoveItem,
+    this.onRemoveItem,
   });
 
   @override
@@ -57,6 +63,8 @@ class QuickFadeDropdown<T> extends StatelessWidget {
       menuMaxHeight: menuMaxHeight,
       validator: validator,
       style: style,
+      canRemoveItem: canRemoveItem,
+      onRemoveItem: onRemoveItem,
     );
   }
 }
@@ -74,6 +82,8 @@ class _QuickFadeDropdownBody<T> extends StatefulWidget {
   final double? menuMaxHeight;
   final FormFieldValidator<T>? validator;
   final TextStyle? style;
+  final bool Function(T value)? canRemoveItem;
+  final ValueChanged<T>? onRemoveItem;
 
   const _QuickFadeDropdownBody({
     super.key,
@@ -89,6 +99,8 @@ class _QuickFadeDropdownBody<T> extends StatefulWidget {
     this.menuMaxHeight,
     this.validator,
     this.style,
+    this.canRemoveItem,
+    this.onRemoveItem,
   });
 
   @override
@@ -112,7 +124,7 @@ class _QuickFadeDropdownBodyState<T> extends State<_QuickFadeDropdownBody<T>> {
     if (hasFocus || keyboardOpen) {
       FocusScope.of(context).unfocus();
       FocusManager.instance.primaryFocus?.unfocus();
-      SystemChannels.textInput.invokeMethod('TextInput.hide');
+      unawaited(SystemChannels.textInput.invokeMethod('TextInput.hide'));
 
       if (keyboardOpen) {
         // Wait for keyboard dismissal animation to complete and viewport to restore regular height
@@ -147,6 +159,8 @@ class _QuickFadeDropdownBodyState<T> extends State<_QuickFadeDropdownBody<T>> {
           borderRadius: widget.borderRadius,
           isDark: isDark,
           menuMaxHeight: widget.menuMaxHeight,
+          canRemoveItem: widget.canRemoveItem,
+          onRemoveItem: widget.onRemoveItem,
           capturedThemes: InheritedTheme.capture(
             from: context,
             to: Navigator.of(context).context,
@@ -162,18 +176,13 @@ class _QuickFadeDropdownBodyState<T> extends State<_QuickFadeDropdownBody<T>> {
     }
   }
 
-  InputDecoration? _fitLabelDecoration(InputDecoration? dec) {
-    if (dec == null || dec.labelText == null || dec.label != null) {
+  InputDecoration? _stripLabelDecoration(InputDecoration? dec) {
+    if (dec == null || (dec.labelText == null && dec.label == null)) {
       return dec;
     }
     return InputDecoration(
       icon: dec.icon,
       iconColor: dec.iconColor,
-      label: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
-        child: Text(dec.labelText!),
-      ),
       labelStyle: dec.labelStyle,
       floatingLabelStyle: dec.floatingLabelStyle,
       helperText: dec.helperText,
@@ -222,8 +231,19 @@ class _QuickFadeDropdownBodyState<T> extends State<_QuickFadeDropdownBody<T>> {
   @override
   Widget build(BuildContext context) {
     final effectiveValue = widget.value ?? widget.initialValue;
+    final dec = widget.decoration;
+    final Widget? aboveLabel = dec?.label ??
+        (dec?.labelText != null
+            ? Text(
+                dec!.labelText!,
+                style: dec.labelStyle ??
+                    Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+              )
+            : null);
 
-    return Stack(
+    final dropdownStack = Stack(
       alignment: Alignment.centerLeft,
       children: [
         IgnorePointer(
@@ -233,7 +253,7 @@ class _QuickFadeDropdownBodyState<T> extends State<_QuickFadeDropdownBody<T>> {
             initialValue: effectiveValue,
             items: widget.items,
             onChanged: widget.onChanged != null ? (_) {} : null,
-            decoration: _fitLabelDecoration(widget.decoration),
+            decoration: _stripLabelDecoration(dec),
             icon:
                 widget.icon ??
                 const Icon(
@@ -242,7 +262,7 @@ class _QuickFadeDropdownBodyState<T> extends State<_QuickFadeDropdownBody<T>> {
                 ),
             dropdownColor: widget.dropdownColor,
             isExpanded: widget.isExpanded,
-            borderRadius: widget.borderRadius,
+            borderRadius: widget.borderRadius ?? AppSizes.borderRadiusMd,
             validator: widget.validator,
             style: widget.style,
           ),
@@ -253,6 +273,17 @@ class _QuickFadeDropdownBodyState<T> extends State<_QuickFadeDropdownBody<T>> {
             onTap: _handleTap,
           ),
         ),
+      ],
+    );
+
+    if (aboveLabel == null) return dropdownStack;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        aboveLabel,
+        const SizedBox(height: 6),
+        dropdownStack,
       ],
     );
   }
@@ -268,6 +299,8 @@ class _QuickFadePopupRoute<T> extends PopupRoute<T> {
     required this.isDark,
     required this.menuMaxHeight,
     required this.capturedThemes,
+    this.canRemoveItem,
+    this.onRemoveItem,
   });
 
   final Rect buttonRect;
@@ -278,6 +311,8 @@ class _QuickFadePopupRoute<T> extends PopupRoute<T> {
   final bool isDark;
   final double? menuMaxHeight;
   final CapturedThemes capturedThemes;
+  final bool Function(T value)? canRemoveItem;
+  final ValueChanged<T>? onRemoveItem;
 
   @override
   Duration get transitionDuration => const Duration(milliseconds: 100);
@@ -326,12 +361,14 @@ class _QuickFadePopupRoute<T> extends PopupRoute<T> {
         borderRadius: borderRadius,
         isDark: isDark,
         menuMaxHeight: menuMaxHeight,
+        canRemoveItem: canRemoveItem,
+        onRemoveItem: onRemoveItem,
       ),
     );
   }
 }
 
-class _QuickFadeMenu<T> extends StatelessWidget {
+class _QuickFadeMenu<T> extends StatefulWidget {
   const _QuickFadeMenu({
     required this.buttonRect,
     required this.items,
@@ -340,6 +377,8 @@ class _QuickFadeMenu<T> extends StatelessWidget {
     required this.borderRadius,
     required this.isDark,
     required this.menuMaxHeight,
+    this.canRemoveItem,
+    this.onRemoveItem,
   });
 
   final Rect buttonRect;
@@ -349,6 +388,21 @@ class _QuickFadeMenu<T> extends StatelessWidget {
   final BorderRadius? borderRadius;
   final bool isDark;
   final double? menuMaxHeight;
+  final bool Function(T value)? canRemoveItem;
+  final ValueChanged<T>? onRemoveItem;
+
+  @override
+  State<_QuickFadeMenu<T>> createState() => _QuickFadeMenuState<T>();
+}
+
+class _QuickFadeMenuState<T> extends State<_QuickFadeMenu<T>> {
+  late List<DropdownMenuItem<T>> _visibleItems;
+
+  @override
+  void initState() {
+    super.initState();
+    _visibleItems = List<DropdownMenuItem<T>>.from(widget.items);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -357,37 +411,40 @@ class _QuickFadeMenu<T> extends StatelessWidget {
     final padding = mediaQuery.padding;
 
     final double availableHeightBelow =
-        screenSize.height - buttonRect.bottom - padding.bottom - 12.0;
-    final double availableHeightAbove = buttonRect.top - padding.top - 12.0;
+        screenSize.height - widget.buttonRect.bottom - padding.bottom - 12.0;
+    final double availableHeightAbove =
+        widget.buttonRect.top - padding.top - 12.0;
 
-    final double desiredHeight = items.length * 44.0 + 8.0;
-    final double maxHeightLimit = menuMaxHeight ?? 360.0;
+    final double desiredHeight = _visibleItems.length * 46.0 + 10.0;
+    final double maxHeightLimit = widget.menuMaxHeight ?? 360.0;
     final double computedMaxHeight = math.min(desiredHeight, maxHeightLimit);
 
     final double menuTop;
     final double menuHeight;
 
     if (availableHeightBelow >= computedMaxHeight) {
-      // Comfortably fits downwards
-      menuTop = buttonRect.bottom + 4.0;
+      menuTop = widget.buttonRect.bottom + 4.0;
       menuHeight = computedMaxHeight;
     } else if (availableHeightAbove >= computedMaxHeight) {
-      // Doesn't fit downwards, but fits upwards
       menuHeight = computedMaxHeight;
-      menuTop = math.max(padding.top + 8.0, buttonRect.top - menuHeight - 4.0);
+      menuTop = math.max(
+        padding.top + 8.0,
+        widget.buttonRect.top - menuHeight - 4.0,
+      );
     } else if (availableHeightBelow >= availableHeightAbove) {
-      // More space below than above
-      menuTop = buttonRect.bottom + 4.0;
+      menuTop = widget.buttonRect.bottom + 4.0;
       menuHeight = math.max(80.0, availableHeightBelow);
     } else {
-      // More space above than below
       menuHeight = math.max(80.0, availableHeightAbove);
-      menuTop = math.max(padding.top + 8.0, buttonRect.top - menuHeight - 4.0);
+      menuTop = math.max(
+        padding.top + 8.0,
+        widget.buttonRect.top - menuHeight - 4.0,
+      );
     }
 
     final double maxAllowedWidth = math.max(0.0, screenSize.width - 8.0);
-    final double menuWidth = math.min(buttonRect.width, maxAllowedWidth);
-    double menuLeft = buttonRect.left;
+    final double menuWidth = math.min(widget.buttonRect.width, maxAllowedWidth);
+    double menuLeft = widget.buttonRect.left;
 
     if (menuLeft + menuWidth > screenSize.width - 4.0) {
       menuLeft = screenSize.width - 4.0 - menuWidth;
@@ -396,11 +453,14 @@ class _QuickFadeMenu<T> extends StatelessWidget {
       menuLeft = 4.0;
     }
 
+    final BorderRadius effectiveRadius =
+        widget.borderRadius ?? AppSizes.menuBorderRadius;
     final Color bgColor =
-        dropdownColor ?? (isDark ? const Color(0xFF1E212B) : Colors.white);
-    final Color borderColor = isDark
-        ? const Color(0xFF2C3242)
-        : const Color(0xFFE2E8F0);
+        widget.dropdownColor ??
+        (widget.isDark ? AppColors.darkCardElevated : AppColors.lightCard);
+    final Color borderColor = widget.isDark
+        ? AppColors.darkBorder
+        : AppColors.lightBorder;
 
     return Stack(
       children: [
@@ -408,62 +468,129 @@ class _QuickFadeMenu<T> extends StatelessWidget {
           left: menuLeft,
           top: menuTop,
           width: menuWidth,
-          child: Material(
-            elevation: 8,
-            shadowColor: Colors.black.withValues(alpha: isDark ? 0.6 : 0.25),
-            color: bgColor,
-            shape: RoundedRectangleBorder(
-              borderRadius: borderRadius ?? BorderRadius.circular(6.0),
-              side: BorderSide(color: borderColor, width: 1.0),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: menuHeight),
-              child: ListView.separated(
-                padding: const EdgeInsets.symmetric(vertical: 4.0),
-                shrinkWrap: true,
-                itemCount: items.length,
-                separatorBuilder: (context, index) => Divider(
-                  height: 1,
-                  thickness: 0.5,
-                  color: isDark
-                      ? const Color(0xFF282D3B)
-                      : const Color(0xFFF1F5F9),
+          child: DecoratedBox(
+            key: const Key('quick_fade_dropdown_menu_surface'),
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: effectiveRadius,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(
+                    alpha: widget.isDark ? 0.48 : 0.14,
+                  ),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
                 ),
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  final isSelected = item.value == selectedValue;
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: effectiveRadius,
+              child: DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  borderRadius: effectiveRadius,
+                  border: Border.all(color: borderColor, width: 1.0),
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: menuHeight),
+                    child: ListView.separated(
+                      padding: const EdgeInsets.symmetric(vertical: 5.0),
+                      shrinkWrap: true,
+                      itemCount: _visibleItems.length,
+                      separatorBuilder: (context, index) => Divider(
+                        height: 1,
+                        thickness: 0.5,
+                        indent: 12,
+                        endIndent: 12,
+                        color: widget.isDark
+                            ? AppColors.darkDivider.withValues(alpha: 0.7)
+                            : AppColors.lightDivider,
+                      ),
+                      itemBuilder: (context, index) {
+                        final item = _visibleItems[index];
+                        final isSelected = item.value == widget.selectedValue;
+                        final itemValue = item.value;
+                        final isRemovable =
+                            itemValue != null &&
+                            (widget.canRemoveItem?.call(itemValue) ?? false);
 
-                  return InkWell(
-                    onTap: () {
-                      Navigator.of(context).pop(item.value);
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14.0,
-                        vertical: 12.0,
-                      ),
-                      color: isSelected
-                          ? (isDark
-                                ? AppColors.brandPeach.withValues(alpha: 0.15)
-                                : AppColors.brandPeach.withValues(alpha: 0.10))
-                          : Colors.transparent,
-                      child: Row(
-                        children: [
-                          Expanded(child: item.child),
-                          if (isSelected) ...[
-                            const SizedBox(width: 8),
-                            const Icon(
-                              Icons.check_rounded,
-                              size: 16,
-                              color: AppColors.brandPeach,
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5.0,
+                            vertical: 1.5,
+                          ),
+                          child: InkWell(
+                            borderRadius: AppSizes.menuItemBorderRadius,
+                            onTap: () {
+                              Navigator.of(context).pop(item.value);
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10.0,
+                                vertical: 10.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? (widget.isDark
+                                          ? AppColors.brandPeach.withValues(
+                                              alpha: 0.15,
+                                            )
+                                          : AppColors.brandPeach.withValues(
+                                              alpha: 0.10,
+                                            ))
+                                    : Colors.transparent,
+                                borderRadius: AppSizes.menuItemBorderRadius,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(child: item.child),
+                                  if (isSelected) ...[
+                                    const SizedBox(width: 8),
+                                    const Icon(
+                                      Icons.check_rounded,
+                                      size: 16,
+                                      color: AppColors.brandPeach,
+                                    ),
+                                  ],
+                                  if (isRemovable) ...[
+                                    const SizedBox(width: 6),
+                                    Tooltip(
+                                      message: 'Remove custom entry',
+                                      child: InkWell(
+                                        key: Key(
+                                          'remove_custom_option_$itemValue',
+                                        ),
+                                        borderRadius: AppSizes.borderRadiusSm,
+                                        onTap: () {
+                                          widget.onRemoveItem?.call(itemValue);
+                                          setState(() {
+                                            _visibleItems.removeAt(index);
+                                          });
+                                        },
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(4.0),
+                                          child: Icon(
+                                            Icons.close_rounded,
+                                            size: 15,
+                                            color: AppColors.error.withValues(
+                                              alpha: 0.85,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
                             ),
-                          ],
-                        ],
-                      ),
+                          ),
+                        );
+                      },
                     ),
-                  );
-                },
+                  ),
+                ),
               ),
             ),
           ),

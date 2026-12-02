@@ -129,8 +129,7 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
     if (imgExts.contains(_extension)) return true;
     if (_isPdf) return false;
     // If no non-image extension was specified and we have image data/fallback photo icon
-    if (_extension.isEmpty &&
-        (_hasLocalFile || _hasRemoteUrl || _hasBase64)) {
+    if (_extension.isEmpty && (_hasLocalFile || _hasRemoteUrl || _hasBase64)) {
       return true;
     }
     return false;
@@ -280,15 +279,13 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
       if (mounted) {
         AppNotification.show(
           context,
-          message: 'No external gallery or app handler available for this file.',
+          message:
+              'No external gallery or app handler available for this file.',
         );
       }
     } catch (e) {
       if (mounted) {
-        AppNotification.show(
-          context,
-          message: 'Could not open externally: $e',
-        );
+        AppNotification.show(context, message: 'Could not open externally: $e');
       }
     }
   }
@@ -318,10 +315,7 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
           itemBuilder: (_, idx) => Center(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(4.0),
-              child: Image.memory(
-                _pdfPageImages[idx],
-                fit: BoxFit.contain,
-              ),
+              child: Image.memory(_pdfPageImages[idx], fit: BoxFit.contain),
             ),
           ),
         );
@@ -419,8 +413,7 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  subtitleOverride ??
-                      '$extLabel • Pinch or use slider to zoom',
+                  subtitleOverride ?? '$extLabel • Pinch or use slider to zoom',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: Colors.white70,
@@ -485,7 +478,10 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
                   children: [
                     IconButton(
                       key: const Key('fullscreen_close_btn'),
-                      icon: const Icon(Icons.close_rounded, color: Colors.white),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: Colors.white,
+                      ),
                       tooltip: 'Close Full Screen',
                       onPressed: () => Navigator.of(context).pop(),
                     ),
@@ -627,8 +623,7 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
                             TextButton(
                               key: const Key('fullscreen_zoom_reset_btn'),
                               onPressed: () {
-                                _transformController.value =
-                                    Matrix4.identity();
+                                _transformController.value = Matrix4.identity();
                               },
                               child: const Text(
                                 '1x',

@@ -38,10 +38,11 @@ class ScreenLayout {
   static const double gridGap = 14.0;
 
   static const double topPadding = 16.0;
-  static const double bottomPaddingWide = 44.0;
+  static const double bottomPaddingWide = 16.0;
 
-  /// Leaves room for the floating bottom navigation bar on mobile.
-  static const double bottomPaddingNarrow = 124.0;
+  /// Compact bottom breathing room; the mobile navigation bar is docked in
+  /// [Scaffold.bottomNavigationBar] rather than floating over the body.
+  static const double bottomPaddingNarrow = 16.0;
 
   static const double headerGap = 14.0;
   static const double noticeGap = 14.0;
@@ -96,30 +97,43 @@ class ScreenContentFrame extends StatelessWidget {
 /// Standard scrollable page body with consistent gutters and max-width frame.
 class ScreenScrollView extends StatelessWidget {
   final List<Widget> children;
+  final double? maxWidth;
 
-  const ScreenScrollView({super.key, required this.children});
+  const ScreenScrollView({
+    super.key,
+    required this.children,
+    this.maxWidth,
+  });
 
   @override
   Widget build(BuildContext context) {
     final isWide = ScreenLayout.isWide(context);
     final hPad = ScreenLayout.horizontalGutter(context);
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
     return SingleChildScrollView(
       padding: EdgeInsets.only(
         top: ScreenLayout.topPadding,
-        bottom: isWide
-            ? ScreenLayout.bottomPaddingWide
-            : ScreenLayout.bottomPaddingNarrow,
+        bottom:
+            (isWide
+                ? ScreenLayout.bottomPaddingWide
+                : ScreenLayout.bottomPaddingNarrow) +
+            safeBottom,
       ),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: ScreenLayout.maxContentWidth,
+          constraints: BoxConstraints(
+            maxWidth: maxWidth ?? ScreenLayout.maxContentWidth,
           ),
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: hPad),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: children,
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              removeBottom: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children,
+              ),
             ),
           ),
         ),
@@ -210,10 +224,7 @@ class ScreenHeader extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final resolvedTitle = AppStrings.tr(title);
     if (subtitle == null || subtitle!.isEmpty) {
-      return Text(
-        resolvedTitle,
-        style: AppTypography.displayMedium(isDark),
-      );
+      return Text(resolvedTitle, style: AppTypography.displayMedium(isDark));
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -222,10 +233,8 @@ class ScreenHeader extends StatelessWidget {
         const SizedBox(height: 5),
         Text(
           AppStrings.tr(subtitle!),
-          style: AppTypography.bodySmall(isDark).copyWith(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-          ),
+          style: AppTypography.bodySmall(isDark)
+              .copyWith(fontSize: 12.5, fontWeight: FontWeight.w600),
         ),
       ],
     );
@@ -264,10 +273,8 @@ class ReadOnlyNotice extends StatelessWidget {
           Expanded(
             child: Text(
               message,
-              style: AppTypography.bodySmall(isDark).copyWith(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-              ),
+              style: AppTypography.bodySmall(isDark)
+                  .copyWith(fontSize: 11.5, fontWeight: FontWeight.w600),
             ),
           ),
         ],
@@ -299,7 +306,7 @@ class ScreenSearchField extends StatelessWidget {
         : AppColors.textDarkMuted;
 
     return Container(
-      height: 45,
+      height: AppSizes.controlBoxHeight,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: isDark ? AppColors.darkCard : AppColors.lightCard,
@@ -371,11 +378,7 @@ class StatusTagPill extends StatelessWidget {
   final String label;
   final Color? accentColor;
 
-  const StatusTagPill({
-    super.key,
-    required this.label,
-    this.accentColor,
-  });
+  const StatusTagPill({super.key, required this.label, this.accentColor});
 
   @override
   Widget build(BuildContext context) {
@@ -384,16 +387,18 @@ class StatusTagPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
       decoration: BoxDecoration(
-        color: (accent ??
-                (isDark
-                    ? AppColors.darkCardElevated
-                    : AppColors.lightBackground))
-            .withValues(alpha: accent != null ? 0.15 : 0.8),
+        color:
+            (accent ??
+                    (isDark
+                        ? AppColors.darkCardElevated
+                        : AppColors.lightBackground))
+                .withValues(alpha: accent != null ? 0.15 : 0.8),
         borderRadius: BorderRadius.circular(4.0),
         border: Border.all(
-          color: (accent ??
-                  (isDark ? AppColors.darkBorder : AppColors.lightBorder))
-              .withValues(alpha: 0.6),
+          color:
+              (accent ??
+                      (isDark ? AppColors.darkBorder : AppColors.lightBorder))
+                  .withValues(alpha: 0.6),
           width: 0.7,
         ),
       ),
@@ -402,7 +407,8 @@ class StatusTagPill extends StatelessWidget {
         style: AppTypography.labelSmall(isDark).copyWith(
           fontSize: 11,
           fontWeight: FontWeight.w600,
-          color: accent ??
+          color:
+              accent ??
               (isDark
                   ? AppColors.textLightSecondary
                   : AppColors.textDarkSecondary),
@@ -453,19 +459,14 @@ class EmptyStateCard extends StatelessWidget {
               color: AppColors.brandPeach.withValues(alpha: 0.12),
               shape: BoxShape.circle,
             ),
-            child: Icon(
-              icon,
-              size: 36,
-              color: AppColors.brandPeach,
-            ),
+            child: Icon(icon, size: 36, color: AppColors.brandPeach),
           ),
           const SizedBox(height: 14),
           Text(
             title,
             textAlign: TextAlign.center,
-            style: AppTypography.titleMedium(isDark).copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+            style: AppTypography.titleMedium(isDark)
+                .copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
           Text(
@@ -507,10 +508,8 @@ class FilterSwitcher extends StatelessWidget {
         alignment: Alignment.topCenter,
         children: [...previousChildren, ?currentChild],
       ),
-      transitionBuilder: (child, animation) => FadeTransition(
-        opacity: animation,
-        child: child,
-      ),
+      transitionBuilder: (child, animation) =>
+          FadeTransition(opacity: animation, child: child),
       child: child,
     );
   }

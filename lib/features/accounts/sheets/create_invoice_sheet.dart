@@ -12,12 +12,14 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/theme/app_sizes.dart';
 import '../../../core/services/storage_service.dart';
 import '../../../core/widgets/app_modal_sheet.dart';
+import '../../../core/widgets/custom_entry_dropdown.dart';
 import '../../../core/widgets/quick_fade_dropdown.dart';
 import '../../dashboard/widgets/mobile_action_sheets.dart';
 import '../dialogs/upload_invoice_qr_sheet.dart';
 import '../dialogs/invoice_qr_payment_dialog.dart';
 
 import '../../../core/utils/app_notification.dart';
+
 class CreateInvoiceSheet {
   CreateInvoiceSheet._();
 
@@ -75,7 +77,8 @@ class CreateInvoiceSheet {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (modalContext, setModalState) {
-            final hasQr = (capturedQrPath != null &&
+            final hasQr =
+                (capturedQrPath != null &&
                     !kIsWeb &&
                     File(capturedQrPath!).existsSync()) ||
                 (capturedQrBase64 != null && capturedQrBase64!.isNotEmpty);
@@ -152,10 +155,7 @@ class CreateInvoiceSheet {
                           final name = proj['name']?.toString() ?? 'Project';
                           return DropdownMenuItem<String?>(
                             value: id,
-                            child: Text(
-                              name,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                            child: Text(name, overflow: TextOverflow.ellipsis),
                           );
                         }),
                       ],
@@ -173,8 +173,7 @@ class CreateInvoiceSheet {
                               selectedLeadName = match['client'] as String?;
                             }
                             if (match['originLeadId'] != null) {
-                              selectedLeadId =
-                                  match['originLeadId'] as String?;
+                              selectedLeadId = match['originLeadId'] as String?;
                             }
                           } else {
                             selectedProjectName = null;
@@ -184,44 +183,64 @@ class CreateInvoiceSheet {
                     ),
                     const SizedBox(height: 12),
 
-                    // Mapped Lead Selector
-                    QuickFadeDropdown<String?>(
-                      initialValue: selectedLeadId,
-                      decoration: const InputDecoration(
-                        labelText: 'Sales Lead / Client (Optional)',
-                        prefixIcon: Icon(Icons.person_pin_circle_rounded),
-                      ),
-                      isExpanded: true,
-                      items: [
-                        const DropdownMenuItem<String?>(
-                          value: null,
-                          child: Text('None'),
-                        ),
-                        ...leads.map((l) {
-                          final id = l['id']?.toString() ?? '';
-                          final clientName =
-                              (l['client'] ?? l['name'])?.toString() ?? 'Lead';
-                          return DropdownMenuItem<String?>(
-                            value: id,
-                            child: Text(
-                              clientName,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          );
-                        }),
-                      ],
-                      onChanged: (val) {
-                        setModalState(() {
-                          selectedLeadId = val;
-                          if (val != null) {
-                            final match = leads.firstWhere(
-                              (l) => l['id'] == val,
-                              orElse: () => <String, dynamic>{},
-                            );
-                            selectedLeadName =
-                                (match['client'] ?? match['name']) as String?;
+                    // Mapped Lead / Party Selector with persistent custom names
+                    Builder(
+                      builder: (_) {
+                        final partyOptions = <String>['None', 'Cash'];
+                        for (final l in leads) {
+                          final n =
+                              (l['client'] ?? l['name'])?.toString().trim() ??
+                              '';
+                          if (n.isNotEmpty && !partyOptions.contains(n)) {
+                            partyOptions.add(n);
                           }
-                        });
+                        }
+                        for (final p in projects) {
+                          final n = (p['client'] ?? '').toString().trim();
+                          if (n.isNotEmpty && !partyOptions.contains(n)) {
+                            partyOptions.add(n);
+                          }
+                        }
+
+                        return CustomEntryDropdown(
+                          key: const Key('invoice_party_dropdown'),
+                          persistenceKey: 'accounts_party_names',
+                          value:
+                              (selectedLeadName != null &&
+                                  selectedLeadName!.trim().isNotEmpty)
+                              ? selectedLeadName!.trim()
+                              : 'None',
+                          options: partyOptions,
+                          customOptionLabel: '+ Add Custom Party / Name...',
+                          customFieldLabel: 'Custom Party / Client Name',
+                          customFieldHint: 'e.g. Rajesh, Cash...',
+                          decoration: const InputDecoration(
+                            labelText: 'Sales Lead / Client / Party',
+                            prefixIcon: Icon(Icons.person_pin_circle_rounded),
+                          ),
+                          onChanged: (val) {
+                            setModalState(() {
+                              if (val == 'None' || val.trim().isEmpty) {
+                                selectedLeadId = null;
+                                selectedLeadName = null;
+                              } else {
+                                selectedLeadName = val.trim();
+                                final match = leads.firstWhere(
+                                  (l) =>
+                                      ((l['client'] ?? l['name'])
+                                              ?.toString()
+                                              .trim() ??
+                                          '') ==
+                                      val.trim(),
+                                  orElse: () => <String, dynamic>{},
+                                );
+                                selectedLeadId = match.isNotEmpty
+                                    ? match['id']?.toString()
+                                    : null;
+                              }
+                            });
+                          },
+                        );
                       },
                     ),
                     const SizedBox(height: 12),
@@ -276,9 +295,9 @@ class CreateInvoiceSheet {
                           color: hasQr
                               ? AppColors.success.withValues(alpha: 0.5)
                               : (isDark
-                                      ? AppColors.darkBorder
-                                      : AppColors.lightBorder)
-                                  .withValues(alpha: 0.7),
+                                        ? AppColors.darkBorder
+                                        : AppColors.lightBorder)
+                                    .withValues(alpha: 0.7),
                           width: 0.8,
                         ),
                       ),
@@ -298,16 +317,16 @@ class CreateInvoiceSheet {
                             ),
                             child: hasQr
                                 ? (capturedQrPath != null &&
-                                        !kIsWeb &&
-                                        File(capturedQrPath!).existsSync()
-                                    ? Image.file(
-                                        File(capturedQrPath!),
-                                        fit: BoxFit.contain,
-                                      )
-                                    : Image.memory(
-                                        base64Decode(capturedQrBase64!),
-                                        fit: BoxFit.contain,
-                                      ))
+                                          !kIsWeb &&
+                                          File(capturedQrPath!).existsSync()
+                                      ? Image.file(
+                                          File(capturedQrPath!),
+                                          fit: BoxFit.contain,
+                                        )
+                                      : Image.memory(
+                                          base64Decode(capturedQrBase64!),
+                                          fit: BoxFit.contain,
+                                        ))
                                 : const Icon(
                                     Icons.qr_code_2_rounded,
                                     color: Colors.grey,
@@ -332,8 +351,9 @@ class CreateInvoiceSheet {
                                           color: hasQr
                                               ? AppColors.success
                                               : (isDark
-                                                  ? AppColors.textLightPrimary
-                                                  : AppColors.textDarkPrimary),
+                                                    ? AppColors.textLightPrimary
+                                                    : AppColors
+                                                          .textDarkPrimary),
                                         ),
                                         overflow: TextOverflow.ellipsis,
                                       ),
@@ -409,19 +429,23 @@ class CreateInvoiceSheet {
                         backgroundColor: AppColors.brandPeach,
                         foregroundColor: Colors.black,
                       ),
-                      child:
-                          const Text('Generate & Send Invoice (GST Compliant)'),
+                      child: const Text(
+                        'Generate & Send Invoice (GST Compliant)',
+                      ),
                       onPressed: () {
-                        final milestone = milestoneController.text.trim().isEmpty
+                        final milestone =
+                            milestoneController.text.trim().isEmpty
                             ? 'Turnkey Milestone Billing'
                             : milestoneController.text.trim();
                         final rawAmount = amountController.text
                             .trim()
                             .replaceAll(',', '');
-                        final amount =
-                            rawAmount.isEmpty ? '₹ 2,50,000' : '₹ $rawAmount';
+                        final amount = rawAmount.isEmpty
+                            ? '₹ 2,50,000'
+                            : '₹ $rawAmount';
 
-                        final clientDisplayName = selectedLeadName ??
+                        final clientDisplayName =
+                            selectedLeadName ??
                             selectedProjectName ??
                             milestone;
 
@@ -434,8 +458,8 @@ class CreateInvoiceSheet {
                           'projectId': selectedProjectId,
                           'leadId': selectedLeadId,
                           'leadName': selectedLeadName ?? clientDisplayName,
-                          'date':
-                              DateFormat('dd MMM yyyy').format(DateTime.now()),
+                          'date': DateFormat('dd MMM yyyy')
+                              .format(DateTime.now()),
                           'dueDate': DateFormat('dd MMM yyyy').format(
                             DateTime.now().add(const Duration(days: 15)),
                           ),
@@ -453,16 +477,21 @@ class CreateInvoiceSheet {
                             newInvoice;
                         Navigator.pop(modalContext);
 
-                        AppNotification.show(context, message: 'GST Tax Invoice generated successfully with Payment QR!', backgroundColor: AppColors.success, action: SnackBarAction(
-                              label: 'Pay via QR',
-                              textColor: Colors.white,
-                              onPressed: () {
-                                InvoiceQrPaymentDialog.show(
-                                  context,
-                                  invoice: newInvoice,
-                                );
-                              },
-                            ));
+                        AppNotification.show(
+                          context,
+                          message: 'GST Tax Invoice generated successfully with Payment QR!',
+                          backgroundColor: AppColors.success,
+                          action: SnackBarAction(
+                            label: 'Pay via QR',
+                            textColor: Colors.white,
+                            onPressed: () {
+                              InvoiceQrPaymentDialog.show(
+                                context,
+                                invoice: newInvoice,
+                              );
+                            },
+                          ),
+                        );
                       },
                     ),
                   ],

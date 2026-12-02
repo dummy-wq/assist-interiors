@@ -9,6 +9,8 @@ import 'package:assist_interiors_dashboard/core/widgets/project_status_chart.dar
 import 'package:assist_interiors_dashboard/features/auth/state/auth_provider.dart';
 import 'package:assist_interiors_dashboard/features/projects/sheets/review_snags_sheet.dart';
 
+import 'helpers/test_fixtures.dart';
+
 void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -19,33 +21,33 @@ void main() {
 
   Widget createTestWidget(Widget child) {
     return ChangeNotifierProvider(
-      create: (_) => AuthProvider(),
-      child: MaterialApp(
-        home: Scaffold(
-          body: child,
-        ),
-      ),
+      create: (_) => AuthProvider()..establishTestSession(),
+      child: MaterialApp(home: Scaffold(body: child)),
     );
   }
 
   group('ReviewSnagsSheet Functional & Interactive Flow', () {
-    testWidgets('Displays delayed projects and snag checklist items', (tester) async {
+    testWidgets('Displays delayed projects and snag checklist items', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1200, 1000);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
 
-      await StorageService.seedFillerProjectsIfEmpty();
+      await TestFixtures.seedFillerProjectsIfEmpty();
 
-      await tester.pumpWidget(createTestWidget(
-        Builder(
-          builder: (context) {
-            return ElevatedButton(
-              onPressed: () => ReviewSnagsSheet.show(context),
-              child: const Text('Open Snags Sheet'),
-            );
-          },
+      await tester.pumpWidget(
+        createTestWidget(
+          Builder(
+            builder: (context) {
+              return ElevatedButton(
+                onPressed: () => ReviewSnagsSheet.show(context),
+                child: const Text('Open Snags Sheet'),
+              );
+            },
+          ),
         ),
-      ));
+      );
 
       await tester.tap(find.text('Open Snags Sheet'));
       await tester.pumpAndSettle();
@@ -54,23 +56,28 @@ void main() {
       expect(find.text('Site Snags & Delay Bottlenecks'), findsOneWidget);
       expect(find.text('Solstice Terrace Duplex 19B'), findsOneWidget);
       expect(find.text('DELAYED SITE'), findsOneWidget);
-      expect(find.text('Snag Rectification & Acoustic Glazing Handover'), findsOneWidget);
+      expect(
+        find.text('Snag Rectification & Acoustic Glazing Handover'),
+        findsOneWidget,
+      );
       expect(find.text('Clear Delay Flag'), findsOneWidget);
     });
 
-    testWidgets('Toggling a snag stage toggles isDone and persists', (tester) async {
+    testWidgets('Toggling a snag stage toggles isDone and persists', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1200, 1000);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
 
-      await StorageService.seedFillerProjectsIfEmpty();
+      await TestFixtures.seedFillerProjectsIfEmpty();
 
-      await tester.pumpWidget(createTestWidget(
-        const ReviewSnagsSheet(),
-      ));
+      await tester.pumpWidget(createTestWidget(const ReviewSnagsSheet()));
       await tester.pumpAndSettle();
 
-      final stageFinder = find.text('Snag Rectification & Acoustic Glazing Handover');
+      final stageFinder = find.text(
+        'Snag Rectification & Acoustic Glazing Handover',
+      );
       expect(stageFinder, findsOneWidget);
 
       // Tap on the stage to mark it as done
@@ -78,22 +85,26 @@ void main() {
       await tester.pumpAndSettle();
 
       final projects = StorageService.getProjects();
-      final delayedProject = projects.firstWhere((p) => p['name'] == 'Solstice Terrace Duplex 19B');
+      final delayedProject = projects.firstWhere(
+        (p) => p['name'] == 'Solstice Terrace Duplex 19B',
+      );
       final stages = delayedProject['stages'] as List<dynamic>;
-      final targetStage = stages.firstWhere((s) => s['title'] == 'Snag Rectification & Acoustic Glazing Handover');
+      final targetStage = stages.firstWhere(
+        (s) => s['title'] == 'Snag Rectification & Acoustic Glazing Handover',
+      );
       expect(targetStage['isDone'], true);
     });
 
-    testWidgets('Adding a new snag adds item to project checklist', (tester) async {
+    testWidgets('Adding a new snag adds item to project checklist', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1200, 1000);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
 
-      await StorageService.seedFillerProjectsIfEmpty();
+      await TestFixtures.seedFillerProjectsIfEmpty();
 
-      await tester.pumpWidget(createTestWidget(
-        const ReviewSnagsSheet(),
-      ));
+      await tester.pumpWidget(createTestWidget(const ReviewSnagsSheet()));
       await tester.pumpAndSettle();
 
       // Tap on '+ Add Snag'
@@ -103,31 +114,44 @@ void main() {
       // Enter snag title
       final inputFinder = find.byType(TextField);
       expect(inputFinder, findsOneWidget);
-      await tester.enterText(inputFinder, 'Touchup PU polish on hallway credenza');
+      await tester.enterText(
+        inputFinder,
+        'Touchup PU polish on hallway credenza',
+      );
       await tester.pumpAndSettle();
 
       // Tap Save
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Touchup PU polish on hallway credenza'), findsOneWidget);
+      expect(
+        find.text('Touchup PU polish on hallway credenza'),
+        findsOneWidget,
+      );
 
       final projects = StorageService.getProjects();
-      final delayedProject = projects.firstWhere((p) => p['name'] == 'Solstice Terrace Duplex 19B');
+      final delayedProject = projects.firstWhere(
+        (p) => p['name'] == 'Solstice Terrace Duplex 19B',
+      );
       final stages = delayedProject['stages'] as List<dynamic>;
-      expect(stages.any((s) => s['title'] == 'Touchup PU polish on hallway credenza'), true);
+      expect(
+        stages.any(
+          (s) => s['title'] == 'Touchup PU polish on hallway credenza',
+        ),
+        true,
+      );
     });
 
-    testWidgets('Clearing delay unflags project and marks it On Track', (tester) async {
+    testWidgets('Clearing delay unflags project and marks it On Track', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1200, 1000);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
 
-      await StorageService.seedFillerProjectsIfEmpty();
+      await TestFixtures.seedFillerProjectsIfEmpty();
 
-      await tester.pumpWidget(createTestWidget(
-        const ReviewSnagsSheet(),
-      ));
+      await tester.pumpWidget(createTestWidget(const ReviewSnagsSheet()));
       await tester.pumpAndSettle();
 
       expect(find.text('Clear Delay Flag'), findsOneWidget);
@@ -135,45 +159,50 @@ void main() {
       await tester.pumpAndSettle();
 
       final projects = StorageService.getProjects();
-      final project = projects.firstWhere((p) => p['name'] == 'Solstice Terrace Duplex 19B');
+      final project = projects.firstWhere(
+        (p) => p['name'] == 'Solstice Terrace Duplex 19B',
+      );
       expect(project['isDelayed'], false);
       expect(project['status'], 'On Track');
     });
 
-    testWidgets('Tapping Review Snags in ProjectStatusDistributionChart opens ReviewSnagsSheet', (tester) async {
-      tester.view.physicalSize = const Size(1200, 1200);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
+    testWidgets(
+      'Tapping Review Snags in ProjectStatusDistributionChart opens ReviewSnagsSheet',
+      (tester) async {
+        tester.view.physicalSize = const Size(1200, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
 
-      await StorageService.seedFillerProjectsIfEmpty();
-      final projects = StorageService.getProjects();
+        await TestFixtures.seedFillerProjectsIfEmpty();
+        final projects = StorageService.getProjects();
 
-      await tester.pumpWidget(createTestWidget(
-        SingleChildScrollView(
-          child: ProjectStatusDistributionChart(
-            projects: projects,
+        await tester.pumpWidget(
+          createTestWidget(
+            SingleChildScrollView(
+              child: ProjectStatusDistributionChart(projects: projects),
+            ),
           ),
-        ),
-      ));
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Scroll to review snags strip
-      final reviewSnagsFinder = find.byKey(const Key('review_snags_strip'));
-      final verticalScrollable = find.byType(Scrollable).first;
-      await tester.scrollUntilVisible(
-        reviewSnagsFinder,
-        100,
-        scrollable: verticalScrollable,
-      );
-      await tester.pumpAndSettle();
+        // Scroll to review snags strip
+        final reviewSnagsFinder = find.byKey(const Key('review_snags_strip'));
+        final verticalScrollable = find.byType(Scrollable).first;
+        await tester.scrollUntilVisible(
+          reviewSnagsFinder,
+          100,
+          scrollable: verticalScrollable,
+        );
+        await tester.pumpAndSettle();
 
-      // Tap 'Review Snags'
-      await tester.tap(reviewSnagsFinder);
-      await tester.pumpAndSettle();
+        // Tap 'Review Snags'
+        await tester.tap(reviewSnagsFinder);
+        await tester.pumpAndSettle();
 
-      // Verify sheet opens
-      expect(find.text('Site Snags & Delay Bottlenecks'), findsOneWidget);
-      expect(find.text('Solstice Terrace Duplex 19B'), findsOneWidget);
-    });
+        // Verify sheet opens
+        expect(find.text('Site Snags & Delay Bottlenecks'), findsOneWidget);
+        expect(find.text('Solstice Terrace Duplex 19B'), findsOneWidget);
+      },
+    );
   });
 }

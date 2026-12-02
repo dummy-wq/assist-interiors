@@ -58,24 +58,6 @@ class ProjectStatusDistributionChart extends StatefulWidget {
         return AppColors.success;
     }
   }
-
-  static IconData getStatusIcon(String status) {
-    switch (status) {
-      case 'Completed':
-        return Icons.check_circle_outline_rounded;
-      case 'On Track':
-      case 'Execution':
-      case 'In Progress':
-        return Icons.trending_up_rounded;
-      case 'Delayed':
-        return Icons.warning_amber_rounded;
-      case 'Design & Planning':
-      case 'Design and Planning':
-        return Icons.architecture_rounded;
-      default:
-        return Icons.lens_rounded;
-    }
-  }
 }
 
 class _StatusSegment {
@@ -294,149 +276,155 @@ class _ProjectStatusDistributionChartState
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // Option B: Segmented Proportional Progress Bar
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4.0),
-            child: Container(
-              height: 28,
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-              ),
-              child: Row(
-                children: segments.where((s) => s.count > 0).map((seg) {
-                  final isFiltered = _selectedFilterStatus == seg.status;
-                  return Expanded(
-                    flex: seg.count,
-                    child: Tooltip(
-                      message: '${seg.status}: ${seg.count} Sites (${seg.percentage.toStringAsFixed(0)}%)',
-                      child: Container(
-                        color: seg.color.withValues(
-                          alpha:
-                              _selectedFilterStatus == null || isFiltered
-                                  ? 1.0
-                                  : 0.35,
-                        ),
-                        margin: const EdgeInsets.symmetric(horizontal: 0.8),
-                        child: Center(
-                          child: Text(
-                            '${seg.percentage.toStringAsFixed(0)}%',
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4.0),
+                  child: Container(
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? AppColors.darkBorder
+                          : AppColors.lightBorder,
+                    ),
+                    child: Row(
+                      children: segments.where((s) => s.count > 0).map((seg) {
+                        final isFiltered = _selectedFilterStatus == seg.status;
+                        return Expanded(
+                          flex: seg.count,
+                          child: Tooltip(
+                            message:
+                                '${seg.status}: ${seg.count} Sites (${seg.percentage.toStringAsFixed(0)}%)',
+                            child: Container(
+                              color: seg.color.withValues(
+                                alpha:
+                                    _selectedFilterStatus == null || isFiltered
+                                    ? 1.0
+                                    : 0.35,
+                              ),
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 0.8,
+                              ),
+                              child: Center(
+                                child: Text(
+                                  '${seg.percentage.toStringAsFixed(0)}%',
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
+                        );
+                      }).toList(),
                     ),
-                  );
-                }).toList(),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // Interactive Status Filter Pills
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _buildFilterPill(
-                isDark: isDark,
-                label: 'All Sites',
-                count: total,
-                percentage: 100,
-                color: AppColors.brandPeach,
-                isSelected: _selectedFilterStatus == null,
-                onTap: () => setState(() => _selectedFilterStatus = null),
-              ),
-              ...segments.map((seg) {
-                return _buildFilterPill(
-                  isDark: isDark,
-                  label: seg.status,
-                  count: seg.count,
-                  percentage: seg.percentage,
-                  color: seg.color,
-                  isSelected: _selectedFilterStatus == seg.status,
-                  onTap: () {
-                    setState(() {
-                      _selectedFilterStatus =
-                          _selectedFilterStatus == seg.status
-                              ? null
-                              : seg.status;
-                    });
-                  },
-                );
-              }),
-            ],
-          ),
-
-          // Delayed Sites Attention / Review Snags Strip
-          if (delayedCount > 0) ...[
-            const SizedBox(height: 14),
-            InstantPressFeedback(
-              child: InkWell(
-                key: const Key('review_snags_strip'),
-                onTap: () => MobileActionSheets.showReviewSnagsSheet(context),
-                borderRadius: BorderRadius.circular(4.0),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.error.withValues(
-                      alpha: isDark ? 0.16 : 0.08,
-                    ),
-                    borderRadius: BorderRadius.circular(4.0),
-                    border: Border.all(
-                      color: AppColors.error.withValues(alpha: 0.45),
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.warning_amber_rounded,
-                        size: 16,
-                        color: AppColors.error,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '$delayedCount site(s) requiring punch list review & snag rectification.',
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.error,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'Review Snags',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.error,
-                            ),
-                          ),
-                          SizedBox(width: 3),
-                          Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 13,
-                            color: AppColors.error,
-                          ),
-                        ],
-                      ),
-                    ],
                   ),
                 ),
-              ),
-            ),
-          ],
+                const SizedBox(height: 16),
+
+                // Interactive Status Filter Pills
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _buildFilterPill(
+                      isDark: isDark,
+                      label: 'All Sites',
+                      count: total,
+                      percentage: 100,
+                      color: AppColors.brandPeach,
+                      isSelected: _selectedFilterStatus == null,
+                      onTap: () => setState(() => _selectedFilterStatus = null),
+                    ),
+                    ...segments.map((seg) {
+                      return _buildFilterPill(
+                        isDark: isDark,
+                        label: seg.status,
+                        count: seg.count,
+                        percentage: seg.percentage,
+                        color: seg.color,
+                        isSelected: _selectedFilterStatus == seg.status,
+                        onTap: () {
+                          setState(() {
+                            _selectedFilterStatus =
+                                _selectedFilterStatus == seg.status
+                                ? null
+                                : seg.status;
+                          });
+                        },
+                      );
+                    }),
+                  ],
+                ),
+
+                // Delayed Sites Attention / Review Snags Strip
+                if (delayedCount > 0) ...[
+                  const SizedBox(height: 14),
+                  InstantPressFeedback(
+                    child: InkWell(
+                      key: const Key('review_snags_strip'),
+                      onTap: () =>
+                          MobileActionSheets.showReviewSnagsSheet(context),
+                      borderRadius: BorderRadius.circular(4.0),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.error.withValues(
+                            alpha: isDark ? 0.16 : 0.08,
+                          ),
+                          borderRadius: BorderRadius.circular(4.0),
+                          border: Border.all(
+                            color: AppColors.error.withValues(alpha: 0.45),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.warning_amber_rounded,
+                              size: 16,
+                              color: AppColors.error,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '$delayedCount site(s) requiring punch list review & snag rectification.',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.error,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Review Snags',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.error,
+                                  ),
+                                ),
+                                SizedBox(width: 3),
+                                Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 13,
+                                  color: AppColors.error,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -464,14 +452,14 @@ class _ProjectStatusDistributionChartState
             color: isSelected
                 ? color.withValues(alpha: isDark ? 0.22 : 0.14)
                 : (isDark
-                    ? AppColors.darkCardElevated
-                    : AppColors.lightBackground),
+                      ? AppColors.darkCardElevated
+                      : AppColors.lightBackground),
             borderRadius: BorderRadius.circular(4.0),
             border: Border.all(
               color: isSelected
                   ? color
                   : (isDark ? AppColors.darkBorder : AppColors.lightBorder)
-                      .withValues(alpha: 0.8),
+                        .withValues(alpha: 0.8),
               width: isSelected ? 1.2 : 0.8,
             ),
           ),
@@ -495,8 +483,8 @@ class _ProjectStatusDistributionChartState
                     color: isSelected
                         ? color
                         : (isDark
-                            ? AppColors.textLightPrimary
-                            : AppColors.textDarkPrimary),
+                              ? AppColors.textLightPrimary
+                              : AppColors.textDarkPrimary),
                   ),
                 ),
               ),

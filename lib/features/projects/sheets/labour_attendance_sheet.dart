@@ -15,7 +15,11 @@ import '../../dashboard/widgets/mobile_action_sheets.dart';
 class LabourAttendanceSheet {
   LabourAttendanceSheet._();
 
-  static void show(BuildContext context) {
+  static void show(
+    BuildContext context, {
+    DateTime? initialDay,
+    VoidCallback? onUpdated,
+  }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final defaultTakenBy = auth.currentUser?.fullName.trim().isNotEmpty == true
@@ -25,11 +29,15 @@ class LabourAttendanceSheet {
     final personNameController = TextEditingController();
     final takenByController = TextEditingController(text: defaultTakenBy);
 
-    DateTime selectedDay = DateTime.now();
+    DateTime selectedDay = initialDay ?? DateTime.now();
     TimeOfDay timeIn = const TimeOfDay(hour: 8, minute: 30);
     TimeOfDay timeOut = const TimeOfDay(hour: 18, minute: 0);
 
-    final List<Map<String, dynamic>> entries = StorageService.getLabourRoll();
+    final List<Map<String, dynamic>> entries =
+        LabourRollCalendarHelper.sortEntriesByDate(
+          StorageService.getLabourRoll(),
+          order: LabourRollSortOrder.newestFirst,
+        );
 
     showAppModalBottomSheet(
       context: context,
@@ -39,8 +47,8 @@ class LabourAttendanceSheet {
       builder: (modalCtx) {
         return StatefulBuilder(
           builder: (sheetCtx, setModalState) {
-            final dayFormatted =
-                DateFormat('EEE, dd MMM yyyy').format(selectedDay);
+            final dayFormatted = DateFormat('EEE, dd MMM yyyy')
+                .format(selectedDay);
             final timeInFormatted = timeIn.format(sheetCtx);
             final timeOutFormatted = timeOut.format(sheetCtx);
 
@@ -59,20 +67,30 @@ class LabourAttendanceSheet {
                   : defaultTakenBy;
 
               final entry = <String, dynamic>{
-                'id': 'labour_${DateTime.now().millisecondsSinceEpoch}_${entries.length}',
+                'id':
+                    'labour_${DateTime.now().millisecondsSinceEpoch}_${entries.length}',
                 'personName': personName,
                 'timeIn': timeInFormatted,
                 'timeOut': timeOutFormatted,
                 'day': dayFormatted,
+                'dateIso': DateFormat('yyyy-MM-dd').format(selectedDay),
                 'takenBy': takenBy,
                 'createdAt': DateTime.now().toIso8601String(),
               };
               setModalState(() {
                 entries.insert(0, entry);
+                final sorted = LabourRollCalendarHelper.sortEntriesByDate(
+                  entries,
+                  order: LabourRollSortOrder.newestFirst,
+                );
+                entries
+                  ..clear()
+                  ..addAll(sorted);
                 personNameController.clear();
               });
               StorageService.saveLabourRoll(entries);
               MobileActionSheets.attendanceCountNotifier.value = entries.length;
+              onUpdated?.call();
             }
 
             return AnimatedPadding(
@@ -115,7 +133,7 @@ class LabourAttendanceSheet {
                                   fit: BoxFit.scaleDown,
                                   alignment: Alignment.centerLeft,
                                   child: Text(
-                                    'On-Site Attendance Roll Call',
+                                    'Labour Roll',
                                     style: AppTypography.titleLarge(isDark),
                                   ),
                                 ),
@@ -123,8 +141,43 @@ class LabourAttendanceSheet {
                             ],
                           ),
                         ),
+                        OutlinedButton.icon(
+                          key: const Key('labour_sheet_view_roll_btn'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.brandPeach,
+                            side: BorderSide(
+                              color: AppColors.brandPeach.withValues(
+                                alpha: 0.7,
+                              ),
+                              width: 0.9,
+                            ),
+                            minimumSize: const Size(0, 38),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: AppSizes.borderRadiusMd,
+                            ),
+                          ),
+                          icon: const Icon(
+                            Icons.calendar_month_rounded,
+                            size: 16,
+                          ),
+                          label: const Text(
+                            'View Roll',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          onPressed: () {
+                            Navigator.pop(modalCtx);
+                            LabourRollViewerSheet.show(context);
+                          },
+                        ),
+                        const SizedBox(width: 4),
                         IconButton(
-                          icon: const Icon(Icons.close_rounded),
+                          constraints: AppSizes.iconButtonConstraints,
+                          icon: const Icon(Icons.close_rounded, size: 22),
                           onPressed: () => Navigator.pop(modalCtx),
                         ),
                       ],
@@ -154,19 +207,19 @@ class LabourAttendanceSheet {
                       key: const Key('labour_day_btn'),
                       style: OutlinedButton.styleFrom(
                         alignment: Alignment.centerLeft,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 12,
+                        minimumSize: const Size.fromHeight(
+                          AppSizes.buttonHeight,
                         ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6.0),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: AppSizes.borderRadiusMd,
                         ),
                       ),
-                      icon: const Icon(Icons.calendar_today_rounded, size: 16),
+                      icon: const Icon(Icons.calendar_today_rounded, size: 17),
                       label: Text(
                         'Day: $dayFormatted',
                         style: const TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -191,21 +244,23 @@ class LabourAttendanceSheet {
                           child: OutlinedButton.icon(
                             key: const Key('labour_time_in_btn'),
                             style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 12,
+                              minimumSize: const Size.fromHeight(
+                                AppSizes.buttonHeight,
                               ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(6.0),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              shape: const RoundedRectangleBorder(
+                                borderRadius: AppSizes.borderRadiusMd,
                               ),
                             ),
-                            icon: const Icon(Icons.login_rounded, size: 15),
+                            icon: const Icon(Icons.login_rounded, size: 17),
                             label: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
                                 'In: $timeInFormatted',
                                 style: const TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -226,21 +281,23 @@ class LabourAttendanceSheet {
                           child: OutlinedButton.icon(
                             key: const Key('labour_time_out_btn'),
                             style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 12,
+                              minimumSize: const Size.fromHeight(
+                                AppSizes.buttonHeight,
                               ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(6.0),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              shape: const RoundedRectangleBorder(
+                                borderRadius: AppSizes.borderRadiusMd,
                               ),
                             ),
-                            icon: const Icon(Icons.logout_rounded, size: 15),
+                            icon: const Icon(Icons.logout_rounded, size: 17),
                             label: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
                                 'Out: $timeOutFormatted',
                                 style: const TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -270,29 +327,45 @@ class LabourAttendanceSheet {
                         label: FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
-                          child: Text('Roll Call Taken By (Supervisor / Engineer)'),
+                          child: Text(
+                            'Roll Call Taken By (Supervisor / Engineer)',
+                          ),
                         ),
                         prefixIcon: Icon(Icons.engineering_outlined),
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
 
                     OutlinedButton.icon(
                       key: const Key('labour_add_entry_btn'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.brandPeach,
-                        side: BorderSide(
-                          color: AppColors.brandPeach.withValues(alpha: 0.7),
+                        backgroundColor: AppColors.brandPeach.withValues(
+                          alpha: isDark ? 0.12 : 0.08,
                         ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6.0),
+                        minimumSize: const Size.fromHeight(
+                          AppSizes.buttonHeight,
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        side: BorderSide(
+                          color: AppColors.brandPeach.withValues(alpha: 0.8),
+                          width: 1.0,
+                        ),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: AppSizes.borderRadiusMd,
                         ),
                       ),
                       onPressed: addCurrentPerson,
-                      icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
+                      icon: const Icon(
+                        Icons.person_add_alt_1_rounded,
+                        size: 18,
+                      ),
                       label: const Text(
                         'Add Person to Roll Call',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
 
@@ -329,10 +402,11 @@ class LabourAttendanceSheet {
                                     : AppColors.lightBackground,
                                 borderRadius: BorderRadius.circular(4.0),
                                 border: Border.all(
-                                  color: (isDark
-                                          ? AppColors.darkBorder
-                                          : AppColors.lightBorder)
-                                      .withValues(alpha: 0.6),
+                                  color:
+                                      (isDark
+                                              ? AppColors.darkBorder
+                                              : AppColors.lightBorder)
+                                          .withValues(alpha: 0.6),
                                   width: 0.8,
                                 ),
                               ),
@@ -378,19 +452,66 @@ class LabourAttendanceSheet {
                                   IconButton(
                                     icon: const Icon(
                                       Icons.delete_outline_rounded,
-                                      size: 16,
+                                      size: 19,
                                       color: AppColors.error,
                                     ),
                                     padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(),
+                                    constraints: const BoxConstraints(
+                                      minWidth: 38,
+                                      minHeight: 38,
+                                    ),
+                                    tooltip: 'Remove entry',
                                     onPressed: () {
+                                      final removedEntry =
+                                          Map<String, dynamic>.from(
+                                            entries[idx],
+                                          );
+                                      final removedIdx = idx;
                                       setModalState(() {
-                                        entries.removeAt(idx);
+                                        entries.removeAt(removedIdx);
                                       });
                                       StorageService.saveLabourRoll(entries);
                                       MobileActionSheets
-                                              .attendanceCountNotifier.value =
+                                              .attendanceCountNotifier
+                                              .value =
                                           entries.length;
+                                      onUpdated?.call();
+                                      AppNotification.showUndo(
+                                        modalCtx,
+                                        message:
+                                            'Removed ${removedEntry['personName'] ?? 'entry'} from labour roll.',
+                                        onUndo: () {
+                                          final latest =
+                                              StorageService.getLabourRoll();
+                                          final id = removedEntry['id'];
+                                          final exists =
+                                              id != null &&
+                                              latest.any((e) => e['id'] == id);
+                                          if (!exists) {
+                                            final insertIdx = removedIdx.clamp(
+                                              0,
+                                              latest.length,
+                                            );
+                                            latest.insert(
+                                              insertIdx,
+                                              removedEntry,
+                                            );
+                                          }
+                                          StorageService.saveLabourRoll(latest);
+                                          MobileActionSheets
+                                                  .attendanceCountNotifier
+                                                  .value =
+                                              latest.length;
+                                          onUpdated?.call();
+                                          if (modalCtx.mounted) {
+                                            setModalState(() {
+                                              entries
+                                                ..clear()
+                                                ..addAll(latest);
+                                            });
+                                          }
+                                        },
+                                      );
                                     },
                                   ),
                                 ],
@@ -415,6 +536,7 @@ class LabourAttendanceSheet {
                         await StorageService.saveLabourRoll(entries);
                         MobileActionSheets.attendanceCountNotifier.value =
                             entries.length;
+                        onUpdated?.call();
                         if (!context.mounted) return;
                         Navigator.pop(modalCtx);
                         AppNotification.show(

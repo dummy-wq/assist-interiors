@@ -170,16 +170,19 @@ class _SwipeDismissibleSheetState extends State<SwipeDismissibleSheet>
       vsync: this,
       duration: const Duration(milliseconds: 180),
     );
-    _resetCurve = CurvedAnimation(
-      parent: _resetController,
-      curve: Curves.easeOutCubic,
-    )..addListener(() {
-        if (mounted && !_isDismissing) {
-          setState(() {
-            _dragOffset = lerpDouble(_resetStartOffset, 0.0, _resetCurve.value)!;
+    _resetCurve =
+        CurvedAnimation(parent: _resetController, curve: Curves.easeOutCubic)
+          ..addListener(() {
+            if (mounted && !_isDismissing) {
+              setState(() {
+                _dragOffset = lerpDouble(
+                  _resetStartOffset,
+                  0.0,
+                  _resetCurve.value,
+                )!;
+              });
+            }
           });
-        }
-      });
   }
 
   @override
@@ -242,15 +245,15 @@ class _SwipeDismissibleSheetState extends State<SwipeDismissibleSheet>
 
   bool _handleScrollNotification(ScrollNotification notification) {
     if (!widget.enabled || _isDismissing) return false;
-    if (notification.depth != 0 ||
-        notification.metrics.axis != Axis.vertical) {
+    if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) {
       return false;
     }
 
     if (notification is ScrollStartNotification) {
       _resetController.stop();
       _dragStartedAtTop =
-          notification.dragDetails != null && notification.metrics.pixels <= 0.5;
+          notification.dragDetails != null &&
+          notification.metrics.pixels <= 0.5;
       _isPullingDown = false;
       _lastVelocityY = 0.0;
       _lastMoveTime = _dragStartedAtTop ? DateTime.now() : null;

@@ -15,15 +15,20 @@ class InvoicePdfBuilder {
   static Future<Uint8List> build(Map<String, dynamic> invoice) async {
     final pdf = pw.Document();
 
-    final invoiceId =
-        invoice['id']?.toString() ??
-        'INV-${DateTime.now().millisecondsSinceEpoch}';
-    final clientName =
-        invoice['client']?.toString() ?? 'Corporate Turnkey Client';
-    final invoiceDate =
-        invoice['date']?.toString() ??
-        DateFormat('dd MMM yyyy').format(DateTime.now());
-    final status = invoice['status']?.toString() ?? 'Payment Pending';
+    final invoiceId = PdfFileUtils.sanitizeText(
+      invoice['id']?.toString() ??
+          'INV-${DateTime.now().millisecondsSinceEpoch}',
+    );
+    final clientName = PdfFileUtils.sanitizeText(
+      invoice['client']?.toString() ?? 'Corporate Turnkey Client',
+    );
+    final invoiceDate = PdfFileUtils.sanitizeText(
+      invoice['date']?.toString() ??
+          DateFormat('dd MMM yyyy').format(DateTime.now()),
+    );
+    final status = PdfFileUtils.sanitizeText(
+      invoice['status']?.toString() ?? 'Payment Pending',
+    );
     final totalAmount = PdfFileUtils.parseAmount(invoice['amount']?.toString());
 
     // Compute realistic architectural milestone line items
@@ -86,7 +91,7 @@ class InvoicePdfBuilder {
                     children: [
                       pw.Text(
                         'ASSIST INTERIORS',
-                        style: pw.TextStyle(
+                        style: const pw.TextStyle(
                           fontSize: 22,
                           fontWeight: pw.FontWeight.bold,
                           color: PdfColors.blueGrey900,
@@ -95,7 +100,7 @@ class InvoicePdfBuilder {
                       pw.SizedBox(height: 3),
                       pw.Text(
                         'Architecture | Interior Fitouts | Turnkey Execution',
-                        style: pw.TextStyle(
+                        style: const pw.TextStyle(
                           fontSize: 9,
                           color: PdfColors.grey700,
                           fontWeight: pw.FontWeight.bold,
@@ -131,7 +136,7 @@ class InvoicePdfBuilder {
                       children: [
                         pw.Text(
                           'TAX INVOICE',
-                          style: pw.TextStyle(
+                          style: const pw.TextStyle(
                             fontSize: 14,
                             fontWeight: pw.FontWeight.bold,
                             color: PdfColors.blueGrey900,
@@ -167,9 +172,9 @@ class InvoicePdfBuilder {
                   pw.Expanded(
                     child: pw.Container(
                       padding: const pw.EdgeInsets.all(10),
-                      decoration: pw.BoxDecoration(
+                      decoration: const pw.BoxDecoration(
                         color: PdfColors.grey100,
-                        borderRadius: const pw.BorderRadius.all(
+                        borderRadius: pw.BorderRadius.all(
                           pw.Radius.circular(4),
                         ),
                       ),
@@ -178,7 +183,7 @@ class InvoicePdfBuilder {
                         children: [
                           pw.Text(
                             'BILLED TO / CLIENT:',
-                            style: pw.TextStyle(
+                            style: const pw.TextStyle(
                               fontSize: 8,
                               fontWeight: pw.FontWeight.bold,
                               color: PdfColors.grey700,
@@ -187,7 +192,7 @@ class InvoicePdfBuilder {
                           pw.SizedBox(height: 4),
                           pw.Text(
                             clientName,
-                            style: pw.TextStyle(
+                            style: const pw.TextStyle(
                               fontSize: 12,
                               fontWeight: pw.FontWeight.bold,
                               color: PdfColors.blueGrey900,
@@ -210,9 +215,9 @@ class InvoicePdfBuilder {
                   pw.Expanded(
                     child: pw.Container(
                       padding: const pw.EdgeInsets.all(10),
-                      decoration: pw.BoxDecoration(
+                      decoration: const pw.BoxDecoration(
                         color: PdfColors.grey100,
-                        borderRadius: const pw.BorderRadius.all(
+                        borderRadius: pw.BorderRadius.all(
                           pw.Radius.circular(4),
                         ),
                       ),
@@ -338,10 +343,13 @@ class InvoicePdfBuilder {
                       ),
                       child: pw.Builder(
                         builder: (context) {
-                          final upi = (invoice['upiId']?.toString().isNotEmpty == true)
+                          final upi =
+                              (invoice['upiId']?.toString().isNotEmpty == true)
                               ? invoice['upiId'] as String
                               : AppConstants.defaultUpiId;
-                          final cleanTotal = totalAmount > 0 ? totalAmount.round() : 250000;
+                          final cleanTotal = totalAmount > 0
+                              ? totalAmount.round()
+                              : 250000;
                           final upiPayload =
                               'upi://pay?pa=$upi&pn=Assist%20Interiors&am=$cleanTotal&cu=INR&tn=Invoice%20$invoiceId';
 
@@ -355,7 +363,7 @@ class InvoicePdfBuilder {
                                   children: [
                                     pw.Text(
                                       'BANK TRANSFER (NEFT / RTGS / UPI):',
-                                      style: pw.TextStyle(
+                                      style: const pw.TextStyle(
                                         fontSize: 8,
                                         fontWeight: pw.FontWeight.bold,
                                         color: PdfColors.blueGrey800,
@@ -380,7 +388,7 @@ class InvoicePdfBuilder {
                                     ),
                                     pw.Text(
                                       'UPI ID: $upi',
-                                      style: pw.TextStyle(
+                                      style: const pw.TextStyle(
                                         fontSize: 8,
                                         fontWeight: pw.FontWeight.bold,
                                         color: PdfColors.blueGrey900,
@@ -419,7 +427,7 @@ class InvoicePdfBuilder {
                                   pw.SizedBox(height: 2),
                                   pw.Text(
                                     'SCAN TO PAY',
-                                    style: pw.TextStyle(
+                                    style: const pw.TextStyle(
                                       fontSize: 6,
                                       fontWeight: pw.FontWeight.bold,
                                       color: PdfColors.blueGrey800,
@@ -440,9 +448,9 @@ class InvoicePdfBuilder {
                     flex: 4,
                     child: pw.Container(
                       padding: const pw.EdgeInsets.all(10),
-                      decoration: pw.BoxDecoration(
+                      decoration: const pw.BoxDecoration(
                         color: PdfColors.grey100,
-                        borderRadius: const pw.BorderRadius.all(
+                        borderRadius: pw.BorderRadius.all(
                           pw.Radius.circular(4),
                         ),
                       ),
@@ -471,7 +479,7 @@ class InvoicePdfBuilder {
                             children: [
                               pw.Text(
                                 'TOTAL DUE:',
-                                style: pw.TextStyle(
+                                style: const pw.TextStyle(
                                   fontSize: 11,
                                   fontWeight: pw.FontWeight.bold,
                                   color: PdfColors.blueGrey900,
@@ -479,7 +487,7 @@ class InvoicePdfBuilder {
                               ),
                               pw.Text(
                                 PdfFileUtils.formatInr(grandTotal),
-                                style: pw.TextStyle(
+                                style: const pw.TextStyle(
                                   fontSize: 12,
                                   fontWeight: pw.FontWeight.bold,
                                   color: PdfColors.blueGrey900,
@@ -519,7 +527,7 @@ class InvoicePdfBuilder {
                       pw.SizedBox(height: 4),
                       pw.Text(
                         'For ASSIST INTERIORS PVT LTD',
-                        style: pw.TextStyle(
+                        style: const pw.TextStyle(
                           fontSize: 8,
                           fontWeight: pw.FontWeight.bold,
                           color: PdfColors.blueGrey900,

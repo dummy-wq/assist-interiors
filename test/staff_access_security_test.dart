@@ -32,8 +32,18 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
 
-      final authProvider = AuthProvider();
-      authProvider.switchRole(UserRole.proprietor);
+      final authProvider = AuthProvider()
+        ..establishTestSession(
+          role: UserRole.proprietor,
+          seedTeamDirectory: true,
+        );
+      authProvider.signUp(
+        fullName: 'Rohan Desai',
+        email: 'rohan@assistinteriors.in',
+        phone: '+91 98765 43210',
+        requestedRole: UserRole.supervisor,
+        password: 'Password#123',
+      );
 
       await tester.pumpWidget(createTestWidget(const TeamView(), authProvider));
       await tester.pumpAndSettle();
@@ -43,8 +53,8 @@ void main() {
       expect(find.textContaining('Staff Registration'), findsOneWidget);
       expect(find.textContaining('Review & Authorize'), findsOneWidget);
 
-      // Switch to Sales and verify banner is NOT present
-      authProvider.switchRole(UserRole.sales);
+      // Switch to Sales session and verify banner is NOT present
+      authProvider.establishTestSession(role: UserRole.sales);
       await tester.pumpWidget(createTestWidget(const TeamView(), authProvider));
       await tester.pumpAndSettle();
 
@@ -60,8 +70,18 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
 
-      final authProvider = AuthProvider();
-      authProvider.switchRole(UserRole.proprietor);
+      final authProvider = AuthProvider()
+        ..establishTestSession(
+          role: UserRole.proprietor,
+          seedTeamDirectory: true,
+        );
+      authProvider.signUp(
+        fullName: 'Rohan Desai',
+        email: 'rohan@assistinteriors.in',
+        phone: '+91 98765 43210',
+        requestedRole: UserRole.supervisor,
+        password: 'Password#123',
+      );
 
       await tester.pumpWidget(createTestWidget(const TeamView(), authProvider));
       await tester.pumpAndSettle();
@@ -106,8 +126,11 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
 
-      final authProvider = AuthProvider();
-      authProvider.switchRole(UserRole.proprietor);
+      final authProvider = AuthProvider()
+        ..establishTestSession(
+          role: UserRole.proprietor,
+          seedTeamDirectory: true,
+        );
 
       await tester.pumpWidget(createTestWidget(const TeamView(), authProvider));
       await tester.pumpAndSettle();

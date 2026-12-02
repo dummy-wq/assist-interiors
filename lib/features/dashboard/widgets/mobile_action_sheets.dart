@@ -6,13 +6,13 @@ import '../../../core/utils/app_notification.dart';
 import '../../auth/state/auth_provider.dart';
 
 import '../../sales/sheets/add_lead_sheet.dart';
-import '../../sales/sheets/schedule_call_sheet.dart';
 import '../../sales/sheets/update_lead_status_sheet.dart';
 import '../../projects/sheets/site_log_sheet.dart';
 import '../../projects/sheets/assign_milestone_sheet.dart';
 import '../../projects/sheets/upload_render_sheet.dart';
 import '../../accounts/sheets/create_invoice_sheet.dart';
 import '../../projects/sheets/labour_attendance_sheet.dart';
+import '../../projects/sheets/labour_roll_viewer_sheet.dart';
 import '../../projects/sheets/create_project_sheet.dart';
 import '../../projects/sheets/project_filter_sheet.dart';
 import '../../vendors/sheets/add_vendor_sheet.dart';
@@ -30,6 +30,7 @@ export '../../projects/sheets/assign_milestone_sheet.dart';
 export '../../projects/sheets/upload_render_sheet.dart';
 export '../../accounts/sheets/create_invoice_sheet.dart';
 export '../../projects/sheets/labour_attendance_sheet.dart';
+export '../../projects/sheets/labour_roll_viewer_sheet.dart';
 export '../../projects/sheets/create_project_sheet.dart';
 export '../../projects/sheets/project_filter_sheet.dart';
 export '../../projects/sheets/review_snags_sheet.dart';
@@ -92,12 +93,6 @@ class MobileActionSheets {
     AddLeadSheet.show(context);
   }
 
-  static void showScheduleCallSheet(
-    BuildContext context,
-    Map<String, dynamic> lead, {
-    VoidCallback? onUpdated,
-  }) => ScheduleCallSheet.show(context, lead, onUpdated: onUpdated);
-
   static void showUpdateLeadStatusSheet(
     BuildContext context,
     Map<String, dynamic> lead, {
@@ -121,8 +116,20 @@ class MobileActionSheets {
     initialType: initialType,
   );
 
-  static void showLabourAttendanceSheet(BuildContext context) =>
-      LabourAttendanceSheet.show(context);
+  static void showLabourAttendanceSheet(
+    BuildContext context, {
+    DateTime? initialDay,
+    VoidCallback? onUpdated,
+  }) => LabourAttendanceSheet.show(
+    context,
+    initialDay: initialDay,
+    onUpdated: onUpdated,
+  );
+
+  static void showLabourRollViewer(
+    BuildContext context, {
+    DateTime? nowOverride,
+  }) => LabourRollViewerSheet.show(context, nowOverride: nowOverride);
 
   static void showInitiateProjectSheet(
     BuildContext context, {
@@ -139,8 +146,7 @@ class MobileActionSheets {
     )) {
       AppNotification.show(
         context,
-        message:
-            'Action restricted: Only Proprietor and Project Managers can create projects.',
+        message: 'Action restricted: Only Proprietor and Project Managers can create projects.',
       );
       return;
     }
@@ -178,8 +184,7 @@ class MobileActionSheets {
   static void showReviewSnagsSheet(
     BuildContext context, {
     VoidCallback? onUpdated,
-  }) =>
-      ReviewSnagsSheet.show(context, onUpdated: onUpdated);
+  }) => ReviewSnagsSheet.show(context, onUpdated: onUpdated);
 
   // 3. Accounts & Financial Billing Sheets
   static void showCreateInvoiceSheet(BuildContext context) {
@@ -190,8 +195,7 @@ class MobileActionSheets {
     )) {
       AppNotification.show(
         context,
-        message:
-            'Action restricted: Only Proprietor and Accounts can generate invoices.',
+        message: 'Action restricted: Only Proprietor and Accounts can generate invoices.',
       );
       return;
     }
@@ -206,8 +210,7 @@ class MobileActionSheets {
     )) {
       AppNotification.show(
         context,
-        message:
-            'Action restricted: Only Proprietor and Accounts can record expenses.',
+        message: 'Action restricted: Only Proprietor and Accounts can record expenses.',
       );
       return;
     }
@@ -242,8 +245,7 @@ class MobileActionSheets {
     )) {
       AppNotification.show(
         context,
-        message:
-            'Action restricted: Only Proprietor, Accounts, and Project Managers can onboard vendors.',
+        message: 'Action restricted: Only Proprietor, Accounts, and Project Managers can onboard vendors.',
       );
       return;
     }
@@ -262,8 +264,7 @@ class MobileActionSheets {
     )) {
       AppNotification.show(
         context,
-        message:
-            'Action restricted: Only Proprietor and Project Managers can create tasks.',
+        message: 'Action restricted: Only Proprietor and Project Managers can create tasks.',
       );
       return;
     }

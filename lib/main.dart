@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:firebase_core/firebase_core.dart';
@@ -16,19 +17,23 @@ import 'firebase_options.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
 
   // Production-grade crash shield replacing default red/grey box with studio recovery tile
   ErrorWidget.builder = (FlutterErrorDetails details) {
-    return Material(
-      color: const Color(0xFF0E1017),
+    return const Material(
+      color: Color(0xFF0E1017),
       child: Center(
         child: Padding(
-          padding: const EdgeInsets.all(24.0),
+          padding: EdgeInsets.all(24.0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            children: const [
-              Icon(Icons.architecture_rounded, size: 40, color: Color(0xFFF3B9A8)),
+            children: [
+              Icon(
+                Icons.architecture_rounded,
+                size: 40,
+                color: Color(0xFFF3B9A8),
+              ),
               SizedBox(height: 12),
               Text(
                 'Studio Layout Refreshing...',
@@ -59,11 +64,7 @@ void main() async {
 
   runApp(
     MultiProvider(
-      providers: [
-        ChangeNotifierProvider(
-          create: (_) => AuthProvider(autoDemoLogin: false),
-        ),
-      ],
+      providers: [ChangeNotifierProvider(create: (_) => AuthProvider())],
       child: const AssistInteriorsApp(),
     ),
   );
@@ -75,11 +76,11 @@ class StudioScrollBehavior extends MaterialScrollBehavior {
 
   @override
   Set<PointerDeviceKind> get dragDevices => {
-        PointerDeviceKind.touch,
-        PointerDeviceKind.mouse,
-        PointerDeviceKind.stylus,
-        PointerDeviceKind.trackpad,
-      };
+    PointerDeviceKind.touch,
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.stylus,
+    PointerDeviceKind.trackpad,
+  };
 
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) =>
@@ -109,7 +110,7 @@ class AssistInteriorsApp extends StatelessWidget {
           final mediaQuery = MediaQuery.of(context);
           final scaledMediaQuery = mediaQuery.copyWith(
             textScaler: TextScaler.linear(
-              mediaQuery.textScaler.scale(1.0) * 1.10 * auth.textScaleFactor,
+              mediaQuery.textScaler.scale(1.0) * 1.10,
             ),
           );
           return MediaQuery(

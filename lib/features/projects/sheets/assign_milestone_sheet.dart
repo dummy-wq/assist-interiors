@@ -9,6 +9,7 @@ import '../../../core/widgets/app_modal_sheet.dart';
 import '../../dashboard/widgets/mobile_action_sheets.dart';
 
 import '../../../core/utils/app_notification.dart';
+
 class AssignMilestoneSheet {
   AssignMilestoneSheet._();
 
@@ -142,7 +143,11 @@ class AssignMilestoneSheet {
                   MobileActionSheets.taskCreatedNotifier.value = newTask;
 
                   Navigator.pop(context);
-                  AppNotification.show(context, message: 'Milestone scheduled and task dispatched to team!', backgroundColor: AppColors.success);
+                  AppNotification.show(
+                    context,
+                    message: 'Milestone scheduled and task dispatched to team!',
+                    backgroundColor: AppColors.success,
+                  );
                 },
               ),
             ],

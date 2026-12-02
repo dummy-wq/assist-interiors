@@ -94,7 +94,8 @@ class InvoiceModel {
       resolvedColor = Color(map['color'] as int);
     }
 
-    final id = docId ??
+    final id =
+        docId ??
         map['id']?.toString() ??
         map['invoiceNumber']?.toString() ??
         'INV-${DateTime.now().millisecondsSinceEpoch}';
@@ -104,7 +105,8 @@ class InvoiceModel {
       client: map['client']?.toString() ?? 'Milestone Billing',
       project: map['project']?.toString(),
       projectId: map['projectId']?.toString() ?? map['project_id']?.toString(),
-      leadId: map['leadId']?.toString() ??
+      leadId:
+          map['leadId']?.toString() ??
           map['lead_id']?.toString() ??
           map['originLeadId']?.toString(),
       leadName: map['leadName']?.toString() ?? map['client']?.toString(),
@@ -113,7 +115,8 @@ class InvoiceModel {
       amount: map['amount']?.toString() ?? '₹ 0',
       status: map['status']?.toString() ?? 'Payment Pending',
       statusColor: resolvedColor,
-      qrCodePath: map['qrCodePath']?.toString() ??
+      qrCodePath:
+          map['qrCodePath']?.toString() ??
           map['qr_code_path']?.toString() ??
           map['qrCodeUrl']?.toString(),
       qrCodeBase64: map['qrCodeBase64']?.toString(),

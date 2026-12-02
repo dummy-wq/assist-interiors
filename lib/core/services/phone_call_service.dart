@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../utils/app_notification.dart';
 
 /// Central service for native telephony and dialer interactions.
@@ -34,7 +37,7 @@ class PhoneCallService {
     }
 
     final Uri phoneUri = Uri(scheme: 'tel', path: cleanNumber);
-    HapticFeedback.lightImpact();
+    unawaited(HapticFeedback.lightImpact());
     try {
       // First attempt with externalApplication to directly transition into native call mode
       final bool launched = await launchUrl(

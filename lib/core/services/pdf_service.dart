@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -47,15 +46,22 @@ class PdfService {
     expenses: expenses,
   );
 
-  /// Exports and saves the generated PDF bytes to the user's Downloads or Documents directory.
-  static Future<File?> savePdfToDisk({
+  /// Exports and saves the generated PDF bytes to the user's Downloads folder.
+  static Future<PdfSaveOutcome> savePdfToDownloads({
     required Uint8List bytes,
     required String fileName,
-  }) => PdfFileUtils.savePdfToDisk(bytes: bytes, fileName: fileName);
+  }) => PdfFileUtils.savePdfToDownloads(bytes: bytes, fileName: fileName);
 
-  /// Launches the PDF file with the system default viewer or xdg-open.
-  static Future<bool> openPdfFile(String filePath) =>
-      PdfFileUtils.openPdfFile(filePath);
+  /// Launches the PDF document in the browser's PDF tab or system PDF viewer.
+  static Future<bool> openPdfInViewer({
+    required Uint8List bytes,
+    required String fileName,
+    String? existingFilePath,
+  }) => PdfFileUtils.openPdfInViewer(
+    bytes: bytes,
+    fileName: fileName,
+    existingFilePath: existingFilePath,
+  );
 
   /// Centrally launches the Executive Financial & P&L Statement PDF preview dialog.
   /// Deduplicates P&L generation calls across role dashboards and bottom navigation bars.
@@ -75,11 +81,6 @@ class PdfService {
       ),
     );
   }
-
-  /// Displays a clean floating notification indicating the PDF file was saved,
-  /// equipped with Open and Dismiss actions plus a dedicated close button.
-  static void showExportSuccessSnackBar(BuildContext context, File file) =>
-      PdfFileUtils.showExportSuccessSnackBar(context, file);
 
   /// Centrally launches an interactive PDF preview dialog.
   static Future<void> showPdfViewer(

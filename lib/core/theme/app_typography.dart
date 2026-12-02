@@ -59,7 +59,10 @@ class AppTypography {
     // Default letterSpacing:
     // Open tracking (+0.05 to +0.2) on smaller font sizes prevents glyph crowding and improves readability.
     final defaultSpacing = isDisplay
-        ? (activeTheme == AppFontTheme.syne || activeTheme == AppFontTheme.oswaldInter ? 0.3 : -0.2)
+        ? (activeTheme == AppFontTheme.syne ||
+                  activeTheme == AppFontTheme.oswaldInter
+              ? 0.3
+              : -0.2)
         : (fontSize <= 11.5 ? 0.15 : (fontSize <= 13 ? 0.08 : 0.04));
     final resolvedSpacing = letterSpacing ?? defaultSpacing;
     final resolvedHeight = height ?? (isDisplay ? 1.26 : 1.40);

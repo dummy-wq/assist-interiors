@@ -104,10 +104,9 @@ class UpcomingHandoversCard extends StatelessWidget {
                       const SizedBox(width: 6),
                       Text(
                         '${projects.length} Sites Scheduled',
-                        style: AppTypography.labelLarge(isDark).copyWith(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: AppTypography.labelLarge(
+                          isDark,
+                        ).copyWith(fontSize: 11.5, fontWeight: FontWeight.w700),
                       ),
                       if (onTap != null) ...[
                         const SizedBox(width: 6),
@@ -162,7 +161,7 @@ class UpcomingHandoversCard extends StatelessWidget {
                         icon: const Icon(Icons.apartment_rounded, size: 16),
                         label: const Text('Initiate Project'),
                         style: ElevatedButton.styleFrom(
-                          shape: RoundedRectangleBorder(
+                          shape: const RoundedRectangleBorder(
                             borderRadius: AppSizes.borderRadiusSm,
                           ),
                           padding: const EdgeInsets.symmetric(
@@ -185,7 +184,8 @@ class UpcomingHandoversCard extends StatelessWidget {
                   Builder(
                     builder: (context) {
                       final p = projects[index];
-                      final color = p['color'] as Color? ?? AppColors.brandPeach;
+                      final color =
+                          p['color'] as Color? ?? AppColors.brandPeach;
                       final handoverDate = p['handover'] as String? ?? 'TBD';
                       final stages = (p['stages'] as List?) ?? [];
                       final completedStages = stages
@@ -211,179 +211,192 @@ class UpcomingHandoversCard extends StatelessWidget {
                       }
 
                       return Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: color.withValues(alpha: 0.12),
-                              borderRadius: AppSizes.borderRadiusSm,
-                            ),
-                            child: Icon(
-                              Icons.home_work_rounded,
-                              color: color,
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
-                                Text(
-                                  p['name'] as String,
-                                  style: AppTypography.titleMedium(isDark),
-                                  overflow: TextOverflow.ellipsis,
+                                Container(
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: color.withValues(alpha: 0.12),
+                                    borderRadius: AppSizes.borderRadiusSm,
+                                  ),
+                                  child: Icon(
+                                    Icons.home_work_rounded,
+                                    color: color,
+                                    size: 20,
+                                  ),
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${p['location'] ?? 'Site'} • ${p['type'] ?? 'Turnkey Site'}',
-                                  style: AppTypography.bodySmall(isDark),
-                                  overflow: TextOverflow.ellipsis,
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        p['name'] as String,
+                                        style: AppTypography.titleMedium(
+                                          isDark,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${p['location'] ?? 'Site'} • ${p['type'] ?? 'Turnkey Site'}',
+                                        style: AppTypography.bodySmall(isDark),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.brandPeach.withValues(
+                                        alpha: 0.15,
+                                      ),
+                                      borderRadius: AppSizes.borderRadiusMd,
+                                      border: Border.all(
+                                        color: AppColors.brandPeach.withValues(
+                                          alpha: 0.35,
+                                        ),
+                                        width: 0.8,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          Icons.event_available_rounded,
+                                          size: 13,
+                                          color: AppColors.brandPeach,
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Flexible(
+                                          child: Text(
+                                            'Handover: $handoverDate',
+                                            style:
+                                                AppTypography.labelSmall(
+                                                  isDark,
+                                                ).copyWith(
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: AppColors.brandPeach,
+                                                  height: 1.2,
+                                                ),
+                                            overflow: TextOverflow.ellipsis,
+                                            maxLines: 1,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.brandPeach.withValues(
-                                  alpha: 0.15,
-                                ),
-                                borderRadius: AppSizes.borderRadiusMd,
-                                border: Border.all(
-                                  color: AppColors.brandPeach.withValues(
-                                    alpha: 0.35,
-                                  ),
-                                  width: 0.8,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    Icons.event_available_rounded,
-                                    size: 13,
-                                    color: AppColors.brandPeach,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Flexible(
-                                    child: Text(
-                                      'Handover: $handoverDate',
-                                      style: AppTypography.labelSmall(isDark)
-                                          .copyWith(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w700,
-                                            color: AppColors.brandPeach,
-                                            height: 1.2,
-                                          ),
-                                      overflow: TextOverflow.ellipsis,
-                                      maxLines: 1,
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: ClipRRect(
+                                    borderRadius: AppSizes.borderRadiusSm,
+                                    child: LinearProgressIndicator(
+                                      value: progressPercent.clamp(0.0, 1.0),
+                                      minHeight: 5,
+                                      backgroundColor: isDark
+                                          ? AppColors.darkBorder
+                                          : AppColors.lightBorder,
+                                      valueColor: AlwaysStoppedAnimation<Color>(
+                                        readinessColor,
+                                      ),
                                     ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  '${(progressPercent * 100).toInt()}%',
+                                  style: AppTypography.labelSmall(isDark)
+                                      .copyWith(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: readinessColor,
+                                        height: 1.2,
+                                      ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            SizedBox(
+                              width: double.infinity,
+                              child: Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 8,
+                                runSpacing: 4,
+                                children: [
+                                  InkWell(
+                                    onTap: () {
+                                      if (p['status'] == 'Delayed' ||
+                                          readinessTag.contains('Snag')) {
+                                        MobileActionSheets.showReviewSnagsSheet(
+                                          context,
+                                        );
+                                      } else {
+                                        onTap?.call();
+                                      }
+                                    },
+                                    borderRadius: AppSizes.borderRadiusMd,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: readinessColor.withValues(
+                                          alpha: 0.12,
+                                        ),
+                                        borderRadius: AppSizes.borderRadiusMd,
+                                        border: Border.all(
+                                          color: readinessColor.withValues(
+                                            alpha: 0.35,
+                                          ),
+                                          width: 0.8,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        readinessTag,
+                                        style: AppTypography.labelSmall(isDark)
+                                            .copyWith(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: readinessColor,
+                                              height: 1.2,
+                                            ),
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    'Lead: ${p['pm'] ?? 'Unassigned'}',
+                                    style: AppTypography.bodySmall(isDark)
+                                        .copyWith(fontSize: 10.5),
                                   ),
                                 ],
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ClipRRect(
-                              borderRadius: AppSizes.borderRadiusSm,
-                              child: LinearProgressIndicator(
-                                value: progressPercent.clamp(0.0, 1.0),
-                                minHeight: 5,
-                                backgroundColor: isDark
-                                    ? AppColors.darkBorder
-                                    : AppColors.lightBorder,
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  readinessColor,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Text(
-                            '${(progressPercent * 100).toInt()}%',
-                            style: AppTypography.labelSmall(isDark).copyWith(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: readinessColor,
-                              height: 1.2,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      SizedBox(
-                        width: double.infinity,
-                        child: Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 8,
-                          runSpacing: 4,
-                          children: [
-                          InkWell(
-                            onTap: () {
-                              if (p['status'] == 'Delayed' ||
-                                  readinessTag.contains('Snag')) {
-                                MobileActionSheets.showReviewSnagsSheet(context);
-                              } else {
-                                onTap?.call();
-                              }
-                            },
-                            borderRadius: AppSizes.borderRadiusMd,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: readinessColor.withValues(alpha: 0.12),
-                                borderRadius: AppSizes.borderRadiusMd,
-                                border: Border.all(
-                                  color: readinessColor.withValues(alpha: 0.35),
-                                  width: 0.8,
-                                ),
-                              ),
-                              child: Text(
-                                readinessTag,
-                                style: AppTypography.labelSmall(isDark).copyWith(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: readinessColor,
-                                  height: 1.2,
-                                ),
-                              ),
-                            ),
-                          ),
-                          Text(
-                            'Lead: ${p['pm'] ?? 'Unassigned'}',
-                            style: AppTypography.bodySmall(isDark)
-                                .copyWith(fontSize: 10.5),
-                          ),
-                        ],
-                      ),
-                      ),
-                    ],
-                  ),
-                );
+                          ],
+                        ),
+                      );
                     },
                   ),
                 ],

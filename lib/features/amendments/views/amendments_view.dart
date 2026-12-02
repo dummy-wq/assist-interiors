@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/constants/app_constants.dart';
@@ -8,11 +7,10 @@ import '../../../core/services/backend_manager.dart';
 import '../../../core/services/storage_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_sizes.dart';
-import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/app_notification.dart';
 import '../../../core/utils/currency_utils.dart';
 import '../../../core/widgets/expanded_detail_dialog.dart';
-import '../../../core/widgets/pill_box.dart';
+import '../../../core/widgets/screen_filter_button.dart';
 import '../../../core/widgets/screen_layout.dart';
 import '../../../core/widgets/stat_card.dart';
 import '../../../core/widgets/stat_strip.dart';
@@ -25,6 +23,8 @@ class AmendmentsView extends StatefulWidget {
   const AmendmentsView({super.key});
 
   static final ValueNotifier<int> openAddModalTrigger = ValueNotifier<int>(0);
+  static final ValueNotifier<int> togglePendingSignOffTrigger =
+      ValueNotifier<int>(0);
 
   @override
   State<AmendmentsView> createState() => _AmendmentsViewState();
@@ -53,6 +53,9 @@ class _AmendmentsViewState extends State<AmendmentsView> {
     _loadAmendments();
     MobileActionSheets.projectCreatedNotifier.addListener(_onProjectCreated);
     AmendmentsView.openAddModalTrigger.addListener(_onOpenAddModalTriggered);
+    AmendmentsView.togglePendingSignOffTrigger.addListener(
+      _onTogglePendingSignOffTriggered,
+    );
     StorageService.cloudSyncNotifier.addListener(_onProjectCreated);
   }
 
@@ -61,8 +64,26 @@ class _AmendmentsViewState extends State<AmendmentsView> {
     StorageService.cloudSyncNotifier.removeListener(_onProjectCreated);
     MobileActionSheets.projectCreatedNotifier.removeListener(_onProjectCreated);
     AmendmentsView.openAddModalTrigger.removeListener(_onOpenAddModalTriggered);
+    AmendmentsView.togglePendingSignOffTrigger.removeListener(
+      _onTogglePendingSignOffTriggered,
+    );
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onTogglePendingSignOffTriggered() {
+    if (!mounted) return;
+    setState(() {
+      _selectedFilter = _selectedFilter == 'Under Review'
+          ? 'All'
+          : 'Under Review';
+    });
+    AppNotification.show(
+      context,
+      message: _selectedFilter == 'Under Review'
+          ? 'Showing change requests awaiting client sign-off.'
+          : 'Showing all change requests.',
+    );
   }
 
   void _onOpenAddModalTriggered() {
@@ -102,20 +123,75 @@ class _AmendmentsViewState extends State<AmendmentsView> {
     }
   }
 
+  void _declineAmendment(Map<String, dynamic> amd) {
+    final id = (amd['id'] ?? 'AMD').toString();
+    final removedIndex = _amendments.indexOf(amd);
+    if (removedIndex == -1) return;
+    final snapshot = Map<String, dynamic>.from(amd);
+
+    setState(() => _amendments.removeAt(removedIndex));
+    _saveAmendments();
+
+    AppNotification.showUndo(
+      context,
+      message: 'Amendment $id declined & archived.',
+      onUndo: () {
+        if (!mounted) return;
+        setState(() {
+          final insertIdx = removedIndex.clamp(0, _amendments.length);
+          _amendments.insert(insertIdx, snapshot);
+        });
+        _saveAmendments();
+      },
+      onCommit: () {
+        BackendManager.instance.deleteDocument('amendments', id);
+      },
+    );
+  }
+
+  void _setAmendmentStatus(
+    Map<String, dynamic> amd, {
+    required String newStatus,
+    required String message,
+    String? newSignOffDate,
+  }) {
+    final prevStatus = amd['status'];
+    final prevSignOff = amd['clientSignOffDate'];
+
+    setState(() {
+      amd['status'] = newStatus;
+      if (newSignOffDate != null) {
+        amd['clientSignOffDate'] = newSignOffDate;
+      }
+    });
+    _saveAmendments();
+    AppNotification.showUndo(
+      context,
+      message: message,
+      onUndo: () {
+        if (!mounted) return;
+        setState(() {
+          amd['status'] = prevStatus ?? 'Under Review';
+          if (prevSignOff == null) {
+            amd.remove('clientSignOffDate');
+          } else {
+            amd['clientSignOffDate'] = prevSignOff;
+          }
+        });
+        _saveAmendments();
+      },
+    );
+  }
+
   void _stepAmendmentBack(Map<String, dynamic> amd) {
     final current = (amd['status'] ?? 'Under Review').toString();
     final prev = _previousStatus(current);
     if (prev == null) return;
     final id = (amd['id'] ?? 'AMD').toString();
-    setState(() {
-      amd['status'] = prev;
-      if (prev == 'Under Review') {
-        amd['clientSignOffDate'] = 'Pending Client Sign-off';
-      }
-    });
-    _saveAmendments();
-    AppNotification.show(
-      context,
+    _setAmendmentStatus(
+      amd,
+      newStatus: prev,
+      newSignOffDate: prev == 'Under Review' ? 'Pending Client Sign-off' : null,
       message: 'Amendment $id moved back to $prev.',
     );
   }
@@ -130,16 +206,17 @@ class _AmendmentsViewState extends State<AmendmentsView> {
     return OutlinedButton.icon(
       style: AppSizes.compactOutlinedStyle(
         foregroundColor: isDark
-            ? AppColors.textLightSecondary
-            : AppColors.textDarkSecondary,
+            ? AppColors.textLightPrimary
+            : AppColors.textDarkPrimary,
         borderColor: (isDark ? AppColors.darkBorder : AppColors.lightBorder)
-            .withValues(alpha: 0.8),
+            .withValues(alpha: 0.85),
+        padding: const EdgeInsets.symmetric(horizontal: 13),
       ),
       onPressed: () {
         onBeforeStepBack?.call();
         _stepAmendmentBack(amd);
       },
-      icon: const Icon(Icons.undo_rounded, size: 14),
+      icon: const Icon(Icons.undo_rounded, size: 16),
       label: const Text(
         'Step Back',
         maxLines: 1,
@@ -195,7 +272,9 @@ class _AmendmentsViewState extends State<AmendmentsView> {
       if (_selectedFilter != 'All') {
         if (_selectedFilter == 'Urgent') {
           if (!priority.toLowerCase().contains('urgent')) return false;
-        } else if (!status.toLowerCase().contains(_selectedFilter.toLowerCase())) {
+        } else if (!status.toLowerCase().contains(
+          _selectedFilter.toLowerCase(),
+        )) {
           return false;
         }
       }
@@ -222,19 +301,11 @@ class _AmendmentsViewState extends State<AmendmentsView> {
       return true;
     }).toList();
 
-    final projectsList = [
-      'All',
-      ...AppConstants.preExistingProjects,
-    ];
+    final projectsList = ['All', ...AppConstants.preExistingProjects];
 
     return ScreenScrollView(
       children: [
-        ScreenHeader(
-          AppStrings.tr('Change Requests & Scope'),
-          subtitle: AppStrings.tr(
-            'Scope, cost, or timeline changes requested by client or site',
-          ),
-        ),
+        const ScreenHeader('Change Requests'),
         const SizedBox(height: ScreenLayout.headerGap),
 
         // Stat Strip
@@ -276,98 +347,91 @@ class _AmendmentsViewState extends State<AmendmentsView> {
         ),
         const SizedBox(height: ScreenLayout.controlGap),
 
-        // Filter Pills Row
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          physics: const BouncingScrollPhysics(),
-          child: Row(
-            children: [
-              for (final filter in _filterChips)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8.0),
-                  child: PillBox(
-                    label: filter,
-                    isSelected: _selectedFilter == filter,
-                    activeColor: filter == 'Urgent'
-                        ? AppColors.error
-                        : AppColors.brandPeach,
-                    onSelected: () {
-                      HapticFeedback.selectionClick();
-                      setState(() {
-                        _selectedFilter =
-                            _selectedFilter == filter && filter != 'All'
-                                ? 'All'
-                                : filter;
-                      });
-                    },
-                  ),
-                ),
-              if (projectsList.length > 2) ...[
-                const SizedBox(width: 4),
-                SizedBox(
-                  width: 190,
-                  height: AppSizes.chipHeight,
-                  child: QuickFadeDropdown<String>(
-                    value: _selectedProject,
-                    isExpanded: true,
-                    dropdownColor: isDark
-                        ? AppColors.darkCardElevated
-                        : AppColors.lightCard,
-                    icon: const Icon(
-                      Icons.filter_alt_rounded,
-                      size: 14,
-                      color: AppColors.brandPeach,
-                    ),
-                    style: AppTypography.labelSmall(isDark).copyWith(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: isDark
-                          ? AppColors.textLightPrimary
-                          : AppColors.textDarkPrimary,
-                    ),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      filled: true,
-                      fillColor: isDark
-                          ? AppColors.darkCardElevated
-                          : AppColors.lightCard,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 7,
+        // Filter Change Requests Button (matches Projects filter button)
+        Builder(
+          builder: (_) {
+            final isFiltered =
+                _selectedFilter != 'All' || _selectedProject != 'All';
+            final activeParts = <String>[
+              if (_selectedFilter != 'All') _selectedFilter,
+              if (_selectedProject != 'All') _selectedProject,
+            ];
+            return ScreenFilterButton(
+              buttonKey: const Key('amendments_filter_btn'),
+              isFiltered: isFiltered,
+              label: !isFiltered
+                  ? 'Filter Change Requests (${_amendments.length})'
+                  : 'Filter: ${activeParts.join(' · ')} (${filteredAmendments.length})',
+              onClear: () => setState(() {
+                _selectedFilter = 'All';
+                _selectedProject = 'All';
+              }),
+              onPressed: () {
+                showScreenFilterSheet(
+                  context: context,
+                  title: 'Filter Change Requests',
+                  selectedValue: _selectedFilter,
+                  options: [
+                    for (final filter in _filterChips)
+                      ScreenFilterOption(
+                        value: filter,
+                        label: filter == 'All' ? 'All Change Requests' : filter,
+                        icon: filter == 'Urgent'
+                            ? Icons.flag_rounded
+                            : Icons.published_with_changes_rounded,
+                        count: filter == 'All'
+                            ? _amendments.length
+                            : filter == 'Urgent'
+                            ? _amendments
+                                  .where(
+                                    (a) => (a['priority'] ?? '')
+                                        .toString()
+                                        .toLowerCase()
+                                        .contains('urgent'),
+                                  )
+                                  .length
+                            : _amendments
+                                  .where(
+                                    (a) => (a['status'] ?? '')
+                                        .toString()
+                                        .toLowerCase()
+                                        .contains(filter.toLowerCase()),
+                                  )
+                                  .length,
                       ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(AppSizes.chipRadius),
-                        borderSide: BorderSide(
-                          color: (isDark
-                                  ? AppColors.darkBorder
-                                  : AppColors.lightBorder)
-                              .withValues(alpha: 0.7),
-                          width: 0.8,
-                        ),
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(AppSizes.chipRadius),
-                      ),
-                    ),
-                    onChanged: (val) {
-                      if (val != null) {
-                        setState(() => _selectedProject = val);
-                      }
-                    },
-                    items: projectsList.map((p) {
-                      return DropdownMenuItem<String>(
-                        value: p,
-                        child: Text(
-                          p == 'All' ? 'All Projects' : p,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ),
-              ],
-            ],
-          ),
+                  ],
+                  onSelected: (val) => setState(() => _selectedFilter = val),
+                  secondarySectionTitle: 'Project',
+                  selectedSecondaryValue: _selectedProject,
+                  secondaryOptions: projectsList.length > 1
+                      ? [
+                          for (final p in projectsList)
+                            ScreenFilterOption(
+                              value: p,
+                              label: p == 'All' ? 'All Projects' : p,
+                              icon: Icons.apartment_rounded,
+                              count: p == 'All'
+                                  ? _amendments.length
+                                  : _amendments
+                                        .where(
+                                          (a) =>
+                                              (a['project'] ?? '').toString() ==
+                                              p,
+                                        )
+                                        .length,
+                            ),
+                        ]
+                      : null,
+                  onSecondarySelected: (proj) =>
+                      setState(() => _selectedProject = proj),
+                  onReset: () => setState(() {
+                    _selectedFilter = 'All';
+                    _selectedProject = 'All';
+                  }),
+                );
+              },
+            );
+          },
         ),
         const SizedBox(height: ScreenLayout.listGap),
 
@@ -380,14 +444,16 @@ class _AmendmentsViewState extends State<AmendmentsView> {
                   ),
                   icon: Icons.published_with_changes_outlined,
                   title: AppStrings.tr('No Change Requests Found'),
-                  message: (_searchQuery.isNotEmpty ||
+                  message:
+                      (_searchQuery.isNotEmpty ||
                           _selectedFilter != 'All' ||
                           _selectedProject != 'All')
                       ? 'No change requests match your current filter.'
                       : AppStrings.tr(
                           'No change requests yet. Tap below to log a scope or cost change.',
                         ),
-                  action: (_searchQuery.isNotEmpty ||
+                  action:
+                      (_searchQuery.isNotEmpty ||
                           _selectedFilter != 'All' ||
                           _selectedProject != 'All')
                       ? ElevatedButton.icon(
@@ -474,442 +540,454 @@ class _AmendmentsViewState extends State<AmendmentsView> {
           decoration: AppSizes.cardDecoration(isDark),
           padding: AppSizes.cardPadding,
           child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header Row: ID + Priority + Status Badge
-          SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                Wrap(
-                  spacing: 6,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Header Row: ID + Priority + Status Badge
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: (isDark
-                                ? AppColors.darkCardElevated
-                                : AppColors.lightBackground)
-                            .withValues(alpha: 0.8),
-                        borderRadius: BorderRadius.circular(4.0),
-                      ),
-                      child: Text(
-                        id,
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: isDark
-                              ? AppColors.textLightMuted
-                              : AppColors.textDarkMuted,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: (isUrgent
-                                ? AppColors.error
-                                : AppColors.brandPeach)
-                            .withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(4.0),
-                      ),
-                      child: Text(
-                        priority.toUpperCase(),
-                        style: TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w800,
-                          color: isUrgent
-                              ? AppColors.error
-                              : AppColors.brandPeach,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3.5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(4.0),
-                    border: Border.all(
-                      color: statusColor.withValues(alpha: 0.5),
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Text(
-                    status.toUpperCase(),
-                    style: TextStyle(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.5,
-                      color: statusColor,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Title & Project
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: isDark
-                  ? AppColors.textLightPrimary
-                  : AppColors.textDarkPrimary,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Row(
-            children: [
-              const Icon(
-                Icons.apartment_rounded,
-                size: 13,
-                color: AppColors.brandPeach,
-              ),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  project,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: isDark
-                        ? AppColors.textLightSecondary
-                        : AppColors.textDarkSecondary,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                decoration: BoxDecoration(
-                  color: AppColors.brandPeach.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(3.0),
-                ),
-                child: Text(
-                  initiatedBy,
-                  style: const TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.brandPeach,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-
-          // Cost & Timeline Impact Highlights
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: AppColors.success.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(4.0),
-                    border: Border.all(
-                      color: AppColors.success.withValues(alpha: 0.3),
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'FINANCIAL IMPACT',
-                        style: TextStyle(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.5,
-                          color: AppColors.success,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        costImpact,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.success,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: AppColors.warning.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(4.0),
-                    border: Border.all(
-                      color: AppColors.warning.withValues(alpha: 0.3),
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'SCHEDULE IMPACT',
-                        style: TextStyle(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.5,
-                          color: AppColors.warning,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        timelineImpact,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.warning,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-
-          // Description & Scope Narrative
-          if (description.isNotEmpty) ...[
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: (isDark
-                        ? AppColors.darkCardElevated
-                        : AppColors.lightBackground)
-                    .withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(4.0),
-              ),
-              child: Text(
-                description,
-                style: TextStyle(
-                  fontSize: 12,
-                  height: 1.4,
-                  color: isDark
-                      ? AppColors.textLightSecondary
-                      : AppColors.textDarkSecondary,
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-          ],
-
-          // Client Sign-off & Requested By Row
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              StatusTagPill(label: 'By: $requestedBy'),
-              StatusTagPill(
-                label: 'Sign-off: $signOffDate',
-                accentColor: signOffDate != 'Pending' ? AppColors.success : null,
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-
-          // Action Progression Buttons
-          Row(
-            children: [
-              if (status == 'Under Review') ...[
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: AppSizes.compactOutlinedStyle(
-                      foregroundColor: AppColors.error,
-                      borderColor: AppColors.error.withValues(alpha: 0.6),
-                    ),
-                    onPressed: () {
-                      setState(() => _amendments.remove(amd));
-                      _saveAmendments();
-                      BackendManager.instance.deleteDocument(
-                        'amendments',
-                        id,
-                      );
-                      AppNotification.show(
-                        context,
-                        message: 'Amendment $id declined & archived.',
-                      );
-                    },
-                    icon: const Icon(Icons.close_rounded, size: 14),
-                    label: const FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        'Decline',
-                        maxLines: 1,
-                        style: TextStyle(
-                          fontSize: AppSizes.compactButtonFontSize,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    style: AppSizes.compactElevatedStyle(
-                      backgroundColor: AppColors.brandPeach,
-                      foregroundColor: Colors.black,
-                    ),
-                    onPressed: () {
-                      setState(() {
-                        amd['status'] = 'Client Approved';
-                        amd['clientSignOffDate'] =
-                            DateFormat('dd MMM yyyy').format(DateTime.now());
-                      });
-                      _saveAmendments();
-                      AppNotification.show(
-                        context,
-                        message: 'Amendment $id approved by client.',
-                      );
-                    },
-                    icon: const Icon(Icons.thumb_up_alt_rounded, size: 14),
-                    label: const FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        'Client Approved ✓',
-                        maxLines: 1,
-                        style: TextStyle(
-                          fontSize: AppSizes.compactButtonFontSize,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ] else if (status == 'Client Approved') ...[
-                _buildStepBackButton(amd, isDark),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    style: AppSizes.compactElevatedStyle(
-                      backgroundColor: AppColors.info,
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: () {
-                      setState(() => amd['status'] = 'In Execution');
-                      _saveAmendments();
-                      AppNotification.show(
-                        context,
-                        message: 'Amendment $id transitioned into Site Execution.',
-                      );
-                    },
-                    icon: const Icon(Icons.construction_rounded, size: 14),
-                    label: const FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        'Move to Site Execution',
-                        maxLines: 1,
-                        style: TextStyle(
-                          fontSize: AppSizes.compactButtonFontSize,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ] else if (status == 'In Execution') ...[
-                _buildStepBackButton(amd, isDark),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    style: AppSizes.compactElevatedStyle(
-                      backgroundColor: AppColors.success,
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: () {
-                      setState(() => amd['status'] = 'Completed');
-                      _saveAmendments();
-                      AppNotification.show(
-                        context,
-                        message: 'Amendment $id completed and marked for invoicing.',
-                      );
-                    },
-                    icon: const Icon(Icons.check_circle_rounded, size: 15),
-                    label: const Text(
-                      'Mark Scope Completed',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ),
-              ] else ...[
-                _buildStepBackButton(amd, isDark),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 7),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF9B51E0).withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(4.0),
-                      border: Border.all(
-                        color: const Color(0xFF9B51E0).withValues(alpha: 0.3),
-                        width: 0.8,
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
+                    Wrap(
+                      spacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        const Icon(
-                          Icons.verified_rounded,
-                          size: 15,
-                          color: Color(0xFF9B51E0),
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color:
+                                (isDark
+                                        ? AppColors.darkCardElevated
+                                        : AppColors.lightBackground)
+                                    .withValues(alpha: 0.8),
+                            borderRadius: BorderRadius.circular(4.0),
+                          ),
                           child: Text(
-                            'Variation Executed & Completed ✓',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12,
+                            id,
+                            style: TextStyle(
+                              fontSize: 10.5,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF9B51E0),
+                              color: isDark
+                                  ? AppColors.textLightMuted
+                                  : AppColors.textDarkMuted,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color:
+                                (isUrgent
+                                        ? AppColors.error
+                                        : AppColors.brandPeach)
+                                    .withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(4.0),
+                          ),
+                          child: Text(
+                            priority.toUpperCase(),
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: isUrgent
+                                  ? AppColors.error
+                                  : AppColors.brandPeach,
                             ),
                           ),
                         ),
                       ],
                     ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(4.0),
+                        border: Border.all(
+                          color: statusColor.withValues(alpha: 0.5),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Text(
+                        status.toUpperCase(),
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.5,
+                          color: statusColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+
+              // Title & Project
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: isDark
+                      ? AppColors.textLightPrimary
+                      : AppColors.textDarkPrimary,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.apartment_rounded,
+                    size: 13,
+                    color: AppColors.brandPeach,
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      project,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: isDark
+                            ? AppColors.textLightSecondary
+                            : AppColors.textDarkSecondary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.brandPeach.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(3.0),
+                    ),
+                    child: Text(
+                      initiatedBy,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.brandPeach,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+
+              // Cost & Timeline Impact Highlights
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.success.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(4.0),
+                        border: Border.all(
+                          color: AppColors.success.withValues(alpha: 0.3),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'FINANCIAL IMPACT',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.5,
+                              color: AppColors.success,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            costImpact,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.success,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.warning.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(4.0),
+                        border: Border.all(
+                          color: AppColors.warning.withValues(alpha: 0.3),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'SCHEDULE IMPACT',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.5,
+                              color: AppColors.warning,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            timelineImpact,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.warning,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+
+              // Description & Scope Narrative
+              if (description.isNotEmpty) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color:
+                        (isDark
+                                ? AppColors.darkCardElevated
+                                : AppColors.lightBackground)
+                            .withValues(alpha: 0.6),
+                    borderRadius: BorderRadius.circular(4.0),
+                  ),
+                  child: Text(
+                    description,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.4,
+                      color: isDark
+                          ? AppColors.textLightSecondary
+                          : AppColors.textDarkSecondary,
+                    ),
                   ),
                 ),
+                const SizedBox(height: 8),
               ],
+
+              // Client Sign-off & Requested By Row
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  StatusTagPill(label: 'By: $requestedBy'),
+                  StatusTagPill(
+                    label: 'Sign-off: $signOffDate',
+                    accentColor: signOffDate != 'Pending'
+                        ? AppColors.success
+                        : null,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              // Action Progression Buttons
+              Row(
+                children: [
+                  if (status == 'Under Review') ...[
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: AppSizes.compactOutlinedStyle(
+                          foregroundColor: AppColors.error,
+                          borderColor: AppColors.error.withValues(alpha: 0.7),
+                        ),
+                        onPressed: () => _declineAmendment(amd),
+                        icon: const Icon(Icons.close_rounded, size: 16),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Decline',
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: AppSizes.compactButtonFontSize,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: AppSizes.compactElevatedStyle(
+                          backgroundColor: AppColors.brandPeach,
+                          foregroundColor: Colors.black,
+                        ),
+                        onPressed: () {
+                          _setAmendmentStatus(
+                            amd,
+                            newStatus: 'Client Approved',
+                            newSignOffDate: DateFormat('dd MMM yyyy')
+                                .format(DateTime.now()),
+                            message: 'Amendment $id approved by client.',
+                          );
+                        },
+                        icon: const Icon(Icons.thumb_up_alt_rounded, size: 16),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Client Approved ✓',
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: AppSizes.compactButtonFontSize,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ] else if (status == 'Client Approved') ...[
+                    _buildStepBackButton(amd, isDark),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: AppSizes.compactElevatedStyle(
+                          backgroundColor: AppColors.info,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                        ),
+                        onPressed: () {
+                          _setAmendmentStatus(
+                            amd,
+                            newStatus: 'In Execution',
+                            message:
+                                'Amendment $id transitioned into Site Execution.',
+                          );
+                        },
+                        icon: const Icon(Icons.construction_rounded, size: 16),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Move to Site Execution',
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: AppSizes.compactButtonFontSize,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ] else if (status == 'In Execution') ...[
+                    _buildStepBackButton(amd, isDark),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: AppSizes.compactElevatedStyle(
+                          backgroundColor: AppColors.success,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                        ),
+                        onPressed: () {
+                          _setAmendmentStatus(
+                            amd,
+                            newStatus: 'Completed',
+                            message:
+                                'Amendment $id completed and marked for invoicing.',
+                          );
+                        },
+                        icon: const Icon(Icons.check_circle_rounded, size: 16),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Mark Scope Completed',
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: AppSizes.compactButtonFontSize,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ] else ...[
+                    _buildStepBackButton(amd, isDark),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Container(
+                        height: AppSizes.compactButtonHeight,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF9B51E0)
+                              .withValues(alpha: 0.12),
+                          borderRadius: AppSizes.borderRadiusMd,
+                          border: Border.all(
+                            color: const Color(0xFF9B51E0)
+                                .withValues(alpha: 0.3),
+                            width: 0.8,
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.verified_rounded,
+                              size: 15,
+                              color: Color(0xFF9B51E0),
+                            ),
+                            SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                'Variation Executed & Completed ✓',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF9B51E0),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ],
           ),
-        ],
+        ),
       ),
-    ),
-    ),
     );
   }
 
@@ -1009,16 +1087,7 @@ class _AmendmentsViewState extends State<AmendmentsView> {
             style: OutlinedButton.styleFrom(foregroundColor: AppColors.error),
             onPressed: () {
               Navigator.of(dialogCtx).pop();
-              setState(() => _amendments.remove(amd));
-              _saveAmendments();
-              BackendManager.instance.deleteDocument(
-                'amendments',
-                id,
-              );
-              AppNotification.show(
-                context,
-                message: 'Amendment $id declined & archived.',
-              );
+              _declineAmendment(amd);
             },
             child: const FittedBox(
               fit: BoxFit.scaleDown,
@@ -1037,14 +1106,11 @@ class _AmendmentsViewState extends State<AmendmentsView> {
             ),
             onPressed: () {
               Navigator.of(dialogCtx).pop();
-              setState(() {
-                amd['status'] = 'Client Approved';
-                amd['clientSignOffDate'] =
-                    DateFormat('dd MMM yyyy').format(DateTime.now());
-              });
-              _saveAmendments();
-              AppNotification.show(
-                context,
+              _setAmendmentStatus(
+                amd,
+                newStatus: 'Client Approved',
+                newSignOffDate: DateFormat('dd MMM yyyy')
+                    .format(DateTime.now()),
                 message: 'Amendment $id approved by client.',
               );
             },
@@ -1056,7 +1122,7 @@ class _AmendmentsViewState extends State<AmendmentsView> {
             onBeforeStepBack: () => Navigator.of(dialogCtx).pop(),
           ),
           ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
+            style: AppSizes.compactElevatedStyle(
               backgroundColor: AppColors.info,
               foregroundColor: Colors.white,
             ),
@@ -1067,10 +1133,9 @@ class _AmendmentsViewState extends State<AmendmentsView> {
             ),
             onPressed: () {
               Navigator.of(dialogCtx).pop();
-              setState(() => amd['status'] = 'In Execution');
-              _saveAmendments();
-              AppNotification.show(
-                context,
+              _setAmendmentStatus(
+                amd,
+                newStatus: 'In Execution',
                 message: 'Amendment $id transitioned into Site Execution.',
               );
             },
@@ -1082,7 +1147,7 @@ class _AmendmentsViewState extends State<AmendmentsView> {
             onBeforeStepBack: () => Navigator.of(dialogCtx).pop(),
           ),
           ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
+            style: AppSizes.compactElevatedStyle(
               backgroundColor: AppColors.success,
               foregroundColor: Colors.white,
             ),
@@ -1093,10 +1158,9 @@ class _AmendmentsViewState extends State<AmendmentsView> {
             ),
             onPressed: () {
               Navigator.of(dialogCtx).pop();
-              setState(() => amd['status'] = 'Completed');
-              _saveAmendments();
-              AppNotification.show(
-                context,
+              _setAmendmentStatus(
+                amd,
+                newStatus: 'Completed',
                 message: 'Amendment $id completed and marked for invoicing.',
               );
             },
@@ -1108,6 +1172,14 @@ class _AmendmentsViewState extends State<AmendmentsView> {
             onBeforeStepBack: () => Navigator.of(dialogCtx).pop(),
           ),
           OutlinedButton(
+            style: AppSizes.compactOutlinedStyle(
+              foregroundColor: isDark
+                  ? AppColors.textLightPrimary
+                  : AppColors.textDarkPrimary,
+              borderColor: isDark
+                  ? AppColors.darkBorder
+                  : AppColors.lightBorder,
+            ),
             onPressed: () => Navigator.of(dialogCtx).pop(),
             child: const FittedBox(
               fit: BoxFit.scaleDown,
@@ -1220,17 +1292,10 @@ class _AmendmentsViewState extends State<AmendmentsView> {
                 const SizedBox(height: 12),
                 CustomEntryDropdown(
                   value: selectedPriority,
-                  decoration: const InputDecoration(
-                    labelText: 'Priority *',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Priority *'),
                   customFieldLabel: 'Custom Priority',
                   customFieldHint: 'Enter custom priority...',
-                  options: const [
-                    'Urgent',
-                    'High',
-                    'Medium',
-                    'Low',
-                  ],
+                  options: const ['Urgent', 'High', 'Medium', 'Low'],
                   onChanged: (val) {
                     setModalState(() => selectedPriority = val);
                   },
@@ -1285,8 +1350,7 @@ class _AmendmentsViewState extends State<AmendmentsView> {
                         'Scope Details & Architectural Justification',
                       ),
                     ),
-                    hintText:
-                        'Explain exact changes to drawings, joinery, materials, and automation...',
+                    hintText: 'Explain exact changes to drawings, joinery, materials, and automation...',
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -1309,16 +1373,21 @@ class _AmendmentsViewState extends State<AmendmentsView> {
                         return;
                       }
 
-                      final parsedCost = CurrencyUtils.parseAmount(costCtrl.text);
+                      final parsedCost = CurrencyUtils.parseAmount(
+                        costCtrl.text,
+                      );
                       final costFormatted = parsedCost > 0
                           ? CurrencyUtils.formatInr(parsedCost, symbol: '+₹ ')
                           : '₹ 0';
 
-                      final parsedDays = CurrencyUtils.parseAmount(daysCtrl.text);
+                      final parsedDays = CurrencyUtils.parseAmount(
+                        daysCtrl.text,
+                      );
                       final daysFormatted = '+$parsedDays Days';
 
                       final newAmd = {
-                        'id': 'AMD-${DateTime.now().millisecondsSinceEpoch % 10000}',
+                        'id':
+                            'AMD-${DateTime.now().millisecondsSinceEpoch % 10000}',
                         'title': title,
                         'project': selectedProj,
                         'initiatedBy': selectedReason,
@@ -1341,7 +1410,8 @@ class _AmendmentsViewState extends State<AmendmentsView> {
                       Navigator.pop(ctx);
                       AppNotification.show(
                         context,
-                        message: 'Scope amendment "$title" logged successfully.',
+                        message:
+                            'Scope amendment "$title" logged successfully.',
                       );
                     },
                     icon: const Icon(Icons.save_rounded, size: 18),

@@ -122,10 +122,9 @@ class CashFlowSnapshotCard extends StatelessWidget {
                       const SizedBox(width: 6),
                       Text(
                         'Accounts Real-Time',
-                        style: AppTypography.labelLarge(isDark).copyWith(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: AppTypography.labelLarge(
+                          isDark,
+                        ).copyWith(fontSize: 11.5, fontWeight: FontWeight.w700),
                       ),
                       if (onTap != null) ...[
                         const SizedBox(width: 6),
@@ -172,8 +171,7 @@ class CashFlowSnapshotCard extends StatelessWidget {
                         amount: totalDisbursed > 0
                             ? CurrencyUtils.formatInr(totalDisbursed)
                             : '₹ 0',
-                        subtitle:
-                            '${expenses.length} Expense Vouchers Processed',
+                        subtitle: '${expenses.length} Outgoing Transactions',
                         icon: Icons.north_east_rounded,
                         color: AppColors.brandPeach,
                       ),
@@ -229,7 +227,7 @@ class CashFlowSnapshotCard extends StatelessWidget {
                         Container(
                           width: 8,
                           height: 8,
-                          decoration: BoxDecoration(
+                          decoration: const BoxDecoration(
                             color: AppColors.success,
                             borderRadius: AppSizes.borderRadiusSm,
                           ),
@@ -247,7 +245,7 @@ class CashFlowSnapshotCard extends StatelessWidget {
                         Container(
                           width: 8,
                           height: 8,
-                          decoration: BoxDecoration(
+                          decoration: const BoxDecoration(
                             color: AppColors.brandPeach,
                             borderRadius: AppSizes.borderRadiusSm,
                           ),

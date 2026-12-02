@@ -9,10 +9,10 @@ import '../../../core/services/storage_service.dart';
 import '../../../core/services/backend_manager.dart';
 import '../../../core/models/project_model.dart';
 import '../services/sales_pipeline_service.dart';
-import '../../dashboard/views/main_dashboard_screen.dart';
 import '../../dashboard/widgets/mobile_action_sheets.dart';
 
 import '../../../core/utils/app_notification.dart';
+
 class UpdateLeadStatusSheet {
   UpdateLeadStatusSheet._();
 
@@ -179,10 +179,12 @@ class UpdateLeadStatusSheet {
                     const SizedBox(height: 20),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: SalesPipelineService.isApproved(currentStage)
+                        backgroundColor:
+                            SalesPipelineService.isApproved(currentStage)
                             ? AppColors.success
                             : AppColors.brandPeach,
-                        foregroundColor: SalesPipelineService.isApproved(currentStage)
+                        foregroundColor:
+                            SalesPipelineService.isApproved(currentStage)
                             ? Colors.white
                             : Colors.black,
                         shape: RoundedRectangleBorder(
@@ -202,24 +204,34 @@ class UpdateLeadStatusSheet {
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                       onPressed: () async {
-                        final isAppr = SalesPipelineService.isApproved(currentStage);
+                        final previousStage =
+                            (lead['stage'] ?? lead['status'] ?? 'Lead')
+                                .toString();
+                        final wasConverted = lead['isConverted'] == true;
+                        final isAppr = SalesPipelineService.isApproved(
+                          currentStage,
+                        );
                         Map<String, dynamic>? affectedProject;
+                        Map<String, dynamic>? approvalResult;
+                        String? cancelledProjectId;
+                        String? cancelledProjectPrevStatus;
 
                         if (isAppr) {
-                          final result =
+                          approvalResult =
                               await SalesPipelineService.approveLeadAndMoveToProjects(
-                            lead,
-                            approvedStage: currentStage,
-                            transitionNote: remarksCtrl.text.trim().isNotEmpty
-                                ? 'Status updated to "$currentStage": ${remarksCtrl.text.trim()}'
-                                : null,
-                          );
-                          affectedProject = result['project'];
+                                lead,
+                                approvedStage: currentStage,
+                                transitionNote:
+                                    remarksCtrl.text.trim().isNotEmpty
+                                    ? 'Status updated to "$currentStage": ${remarksCtrl.text.trim()}'
+                                    : null,
+                              );
+                          affectedProject = approvalResult['project'];
                         } else if (currentStage == 'Lost / Dropped') {
                           final currentProjects = StorageService.getProjects();
                           final leadConvertedName =
                               lead['convertedToProject'] as String?;
-                          int existingIdx = currentProjects.indexWhere(
+                          final int existingIdx = currentProjects.indexWhere(
                             (p) =>
                                 (p['originLeadId'] != null &&
                                     p['originLeadId'] == leadId) ||
@@ -232,10 +244,15 @@ class UpdateLeadStatusSheet {
                             );
                             if (existing['status'] == 'Design and Planning' ||
                                 existing['status'] == 'New') {
+                              cancelledProjectId = existing['id']?.toString();
+                              cancelledProjectPrevStatus = existing['status']
+                                  ?.toString();
                               existing['status'] = 'Cancelled';
                               currentProjects[existingIdx] = existing;
                               affectedProject = existing;
-                              await StorageService.saveProjects(currentProjects);
+                              await StorageService.saveProjects(
+                                currentProjects,
+                              );
                               await BackendManager.instance.updateProject(
                                 ProjectModel.fromMap(existing),
                               );
@@ -250,6 +267,14 @@ class UpdateLeadStatusSheet {
                                 ? 'Status updated to "$currentStage": ${remarksCtrl.text.trim()}'
                                 : 'Lead marked as Lost / Dropped.',
                           );
+                        } else if (wasConverted) {
+                          await SalesPipelineService.revertLeadApproval(
+                            lead,
+                            targetStage: currentStage,
+                            note: remarksCtrl.text.trim().isNotEmpty
+                                ? 'Status updated to "$currentStage": ${remarksCtrl.text.trim()}'
+                                : 'Status reverted to "$currentStage".',
+                          );
                         } else {
                           await SalesPipelineService.updateLeadStage(
                             lead: lead,
@@ -263,19 +288,54 @@ class UpdateLeadStatusSheet {
                         onUpdated?.call();
 
                         if (!context.mounted) return;
+                        final rootCtx = Navigator.of(context).context;
                         Navigator.pop(context);
 
-                        AppNotification.show(context, message: isAppr
-                                  ? 'Lead approved! Project "${affectedProject?['name'] ?? clientName}" is live across Projects, Design, Materials & Accounts.'
-                                  : 'Status updated to "$currentStage"!', backgroundColor: AppColors.success, action: isAppr
-                                ? SnackBarAction(
-                                    label: 'VIEW IN PROJECTS',
-                                    textColor: Colors.white,
-                                    onPressed: () {
-                                      MainDashboardScreen.navigateToTab(2);
-                                    },
-                                  )
-                                : null);
+                        if (rootCtx.mounted) {
+                          AppNotification.showUndo(
+                            rootCtx,
+                            message: isAppr
+                                ? 'Lead approved! Project "${affectedProject?['name'] ?? clientName}" is live across Projects, Design, Materials & Accounts.'
+                                : 'Status updated to "$currentStage"!',
+                            backgroundColor: AppColors.success,
+                            onUndo: () async {
+                              if (isAppr) {
+                                await SalesPipelineService.revertLeadApproval(
+                                  lead,
+                                  targetStage: previousStage,
+                                  rollbackAutoCreated: true,
+                                  approvalResult: approvalResult,
+                                );
+                              } else if (wasConverted) {
+                                await SalesPipelineService.approveLeadAndMoveToProjects(
+                                  lead,
+                                  approvedStage: previousStage,
+                                );
+                              } else {
+                                if (cancelledProjectId != null &&
+                                    cancelledProjectPrevStatus != null) {
+                                  final projs = StorageService.getProjects();
+                                  final pIdx = projs.indexWhere(
+                                    (p) => p['id'] == cancelledProjectId,
+                                  );
+                                  if (pIdx != -1) {
+                                    projs[pIdx]['status'] =
+                                        cancelledProjectPrevStatus;
+                                    await StorageService.saveProjects(projs);
+                                    await BackendManager.instance.updateProject(
+                                      ProjectModel.fromMap(projs[pIdx]),
+                                    );
+                                  }
+                                }
+                                await SalesPipelineService.updateLeadStage(
+                                  lead: lead,
+                                  newStage: previousStage,
+                                );
+                              }
+                              onUpdated?.call();
+                            },
+                          );
+                        }
                       },
                     ),
                   ],

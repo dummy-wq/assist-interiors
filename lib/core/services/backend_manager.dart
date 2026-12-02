@@ -57,9 +57,7 @@ class BackendManager {
       syncStateNotifier.value = CloudSyncState.syncing;
       try {
         await _firestoreDb.init();
-        final authed = await CloudStorageService.ensureAuthenticated();
-        if (authed) {
-          await _ensureFirestoreUserBootstrap();
+        if (FirebaseAuth.instance.currentUser != null) {
           syncStateNotifier.value = CloudSyncState.synced;
           unawaited(syncLocalToCloud());
         } else {
@@ -71,29 +69,6 @@ class BackendManager {
       }
     } else {
       syncStateNotifier.value = CloudSyncState.offline;
-    }
-  }
-
-  Future<void> _ensureFirestoreUserBootstrap() async {
-    final fbUser = FirebaseAuth.instance.currentUser;
-    if (fbUser == null) return;
-    try {
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(fbUser.uid)
-          .set({
-        'id': fbUser.uid,
-        'fullName': 'Rajesh Sharma',
-        'email': fbUser.email ?? 'rajesh@assistinteriors.in',
-        'phone': '+91 98100 12345',
-        'role': 'proprietor',
-        'status': 'approved',
-        'seenByProprietor': true,
-        'createdAt': DateTime(2025, 1, 1).toIso8601String(),
-        'updatedAt': DateTime.now().toIso8601String(),
-      }, SetOptions(merge: true));
-    } catch (e) {
-      debugPrint('Firestore user bootstrap note: $e');
     }
   }
 
@@ -281,6 +256,7 @@ class BackendManager {
         'amendments': StorageService.getAmendments(),
         'expenses': StorageService.getExpenses(),
         'receipts': StorageService.getReceipts(),
+        'labour_roll': StorageService.getLabourRoll(),
         'custom_roles': StorageService.getCustomRoles(),
       };
 
@@ -347,54 +323,64 @@ class BackendManager {
       'amendments',
       'expenses',
       'receipts',
+      'labour_roll',
     ];
 
     for (final col in syncedCollections) {
-      final sub = db.collection(col).snapshots().listen(
-        (snapshot) {
-          if (snapshot.docs.isEmpty) return;
-          final docs = snapshot.docs
-              .map((d) => <String, dynamic>{'id': d.id, ...d.data()})
-              .toList();
-          StorageService.applyRemoteCollection(col, docs);
-        },
-        onError: (Object e) {
-          debugPrint('Realtime sync listener($col) notice: $e');
-        },
-      );
+      final sub = db
+          .collection(col)
+          .snapshots()
+          .listen(
+            (snapshot) {
+              if (snapshot.docs.isEmpty) return;
+              final docs = snapshot.docs
+                  .map((d) => <String, dynamic>{'id': d.id, ...d.data()})
+                  .toList();
+              StorageService.applyRemoteCollection(col, docs);
+            },
+            onError: (Object e) {
+              debugPrint('Realtime sync listener($col) notice: $e');
+            },
+          );
       _realtimeSubscriptions.add(sub);
     }
 
     if (onUsersSnapshot != null) {
-      final userSub = db.collection('users').snapshots().listen(
-        (snapshot) {
-          if (snapshot.docs.isEmpty) return;
-          final docs = snapshot.docs
-              .map((d) => <String, dynamic>{'id': d.id, ...d.data()})
-              .toList();
-          onUsersSnapshot(docs);
-        },
-        onError: (Object e) {
-          debugPrint('Realtime sync listener(users) notice: $e');
-        },
-      );
+      final userSub = db
+          .collection('users')
+          .snapshots()
+          .listen(
+            (snapshot) {
+              if (snapshot.docs.isEmpty) return;
+              final docs = snapshot.docs
+                  .map((d) => <String, dynamic>{'id': d.id, ...d.data()})
+                  .toList();
+              onUsersSnapshot(docs);
+            },
+            onError: (Object e) {
+              debugPrint('Realtime sync listener(users) notice: $e');
+            },
+          );
       _realtimeSubscriptions.add(userSub);
     }
 
     if (onCustomRolesSnapshot != null) {
-      final rolesSub = db.collection('custom_roles').snapshots().listen(
-        (snapshot) {
-          if (snapshot.docs.isEmpty) return;
-          final docs = snapshot.docs
-              .map((d) => <String, dynamic>{'id': d.id, ...d.data()})
-              .toList();
-          StorageService.applyRemoteCollection('custom_roles', docs);
-          onCustomRolesSnapshot(docs);
-        },
-        onError: (Object e) {
-          debugPrint('Realtime sync listener(custom_roles) notice: $e');
-        },
-      );
+      final rolesSub = db
+          .collection('custom_roles')
+          .snapshots()
+          .listen(
+            (snapshot) {
+              if (snapshot.docs.isEmpty) return;
+              final docs = snapshot.docs
+                  .map((d) => <String, dynamic>{'id': d.id, ...d.data()})
+                  .toList();
+              StorageService.applyRemoteCollection('custom_roles', docs);
+              onCustomRolesSnapshot(docs);
+            },
+            onError: (Object e) {
+              debugPrint('Realtime sync listener(custom_roles) notice: $e');
+            },
+          );
       _realtimeSubscriptions.add(rolesSub);
     }
 
@@ -404,20 +390,22 @@ class BackendManager {
           .doc('retention_policy')
           .snapshots()
           .listen(
-        (doc) {
-          if (!doc.exists) return;
-          final data = doc.data();
-          if (data == null) return;
-          final photoM = (data['photoRetentionMonths'] as num?)?.toInt() ??
-              StorageService.defaultPhotoRetentionMonths;
-          final cadM = (data['cadRetentionMonths'] as num?)?.toInt() ??
-              StorageService.defaultCadRetentionMonths;
-          onRetentionSnapshot(photoM, cadM);
-        },
-        onError: (Object e) {
-          debugPrint('Realtime sync listener(studio_settings) notice: $e');
-        },
-      );
+            (doc) {
+              if (!doc.exists) return;
+              final data = doc.data();
+              if (data == null) return;
+              final photoM =
+                  (data['photoRetentionMonths'] as num?)?.toInt() ??
+                  StorageService.defaultPhotoRetentionMonths;
+              final cadM =
+                  (data['cadRetentionMonths'] as num?)?.toInt() ??
+                  StorageService.defaultCadRetentionMonths;
+              onRetentionSnapshot(photoM, cadM);
+            },
+            onError: (Object e) {
+              debugPrint('Realtime sync listener(studio_settings) notice: $e');
+            },
+          );
       _realtimeSubscriptions.add(retentionSub);
     }
   }

@@ -126,16 +126,12 @@ class _UploadRenderSheetState extends State<UploadRenderSheet> {
         case 'CAD Drawing':
         case 'MEP Layout':
           _selectedFormat = '.DWG';
-          break;
         case '3D Render':
           _selectedFormat = '.MAX';
-          break;
         case 'Material BOQ':
           _selectedFormat = '.XLSX';
-          break;
         case 'Mood Board':
           _selectedFormat = '.PDF';
-          break;
       }
     });
   }
@@ -632,7 +628,23 @@ class _UploadRenderSheetState extends State<UploadRenderSheet> {
                       ),
                       if (_pickedFiles.isNotEmpty)
                         InkWell(
-                          onTap: () => setState(() => _pickedFiles.clear()),
+                          onTap: () {
+                            final previousFiles = List.of(_pickedFiles);
+                            setState(_pickedFiles.clear);
+                            AppNotification.showUndo(
+                              context,
+                              message:
+                                  'Cleared ${previousFiles.length} selected ${previousFiles.length == 1 ? 'file' : 'files'}.',
+                              onUndo: () {
+                                if (!mounted) return;
+                                setState(() {
+                                  _pickedFiles
+                                    ..clear()
+                                    ..addAll(previousFiles);
+                                });
+                              },
+                            );
+                          },
                           child: const Padding(
                             padding: EdgeInsets.all(4.0),
                             child: Text(
@@ -713,9 +725,32 @@ class _UploadRenderSheetState extends State<UploadRenderSheet> {
                                         Icons.close_rounded,
                                         size: 15,
                                       ),
-                                      onPressed: () => setState(() {
-                                        _pickedFiles.removeAt(idx);
-                                      }),
+                                      onPressed: () {
+                                        final removedFile = _pickedFiles[idx];
+                                        final removedIdx = idx;
+                                        setState(() {
+                                          _pickedFiles.removeAt(removedIdx);
+                                        });
+                                        AppNotification.showUndo(
+                                          context,
+                                          message:
+                                              'Removed "${removedFile.name}".',
+                                          onUndo: () {
+                                            if (!mounted) return;
+                                            setState(() {
+                                              final insertIdx = removedIdx
+                                                  .clamp(
+                                                    0,
+                                                    _pickedFiles.length,
+                                                  );
+                                              _pickedFiles.insert(
+                                                insertIdx,
+                                                removedFile,
+                                              );
+                                            });
+                                          },
+                                        );
+                                      },
                                       padding: EdgeInsets.zero,
                                       constraints: const BoxConstraints(),
                                     ),
@@ -727,7 +762,7 @@ class _UploadRenderSheetState extends State<UploadRenderSheet> {
                                   value: item.deliverableType,
                                   options: _types,
                                   decoration: _inputDecoration(isDark),
-                                  borderRadius: BorderRadius.circular(4.0),
+                                  borderRadius: AppSizes.menuBorderRadius,
                                   customFieldLabel: 'Custom Type',
                                   customFieldHint: 'Enter file type...',
                                   style: const TextStyle(
@@ -848,7 +883,7 @@ class _UploadRenderSheetState extends State<UploadRenderSheet> {
               value: _selectedProject,
               isExpanded: true,
               decoration: _inputDecoration(isDark),
-              borderRadius: BorderRadius.circular(4.0),
+              borderRadius: AppSizes.menuBorderRadius,
               items: projectNames.map((name) {
                 return DropdownMenuItem<String>(
                   value: name,
@@ -886,7 +921,7 @@ class _UploadRenderSheetState extends State<UploadRenderSheet> {
                           value: _selectedType,
                           options: _types,
                           decoration: _inputDecoration(isDark),
-                          borderRadius: BorderRadius.circular(4.0),
+                          borderRadius: AppSizes.menuBorderRadius,
                           customFieldLabel: 'Custom Deliverable Type',
                           customFieldHint: 'Enter deliverable type...',
                           style: const TextStyle(
@@ -920,7 +955,7 @@ class _UploadRenderSheetState extends State<UploadRenderSheet> {
                           value: _selectedFormat,
                           options: _formats,
                           decoration: _inputDecoration(isDark),
-                          borderRadius: BorderRadius.circular(4.0),
+                          borderRadius: AppSizes.menuBorderRadius,
                           customFieldLabel: 'Custom Format',
                           customFieldHint: 'e.g. .SKP, .ZIP',
                           style: const TextStyle(
@@ -945,8 +980,8 @@ class _UploadRenderSheetState extends State<UploadRenderSheet> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.brandPeach,
                 foregroundColor: Colors.black,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(4.0),
+                shape: const RoundedRectangleBorder(
+                  borderRadius: AppSizes.borderRadiusMd,
                 ),
               ),
               onPressed: _submit,
@@ -955,7 +990,10 @@ class _UploadRenderSheetState extends State<UploadRenderSheet> {
                 _pickedFiles.length > 1
                     ? 'Save ${_pickedFiles.length} Deliverables'
                     : 'Save Deliverable for Client Review',
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
               ),
             ),
           ],
@@ -969,26 +1007,23 @@ class _UploadRenderSheetState extends State<UploadRenderSheet> {
       isDense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(4.0),
+        borderRadius: AppSizes.borderRadiusMd,
         borderSide: BorderSide(
           color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
           width: 0.8,
         ),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(4.0),
+        borderRadius: AppSizes.borderRadiusMd,
         borderSide: BorderSide(
           color: (isDark ? AppColors.darkBorder : AppColors.lightBorder)
               .withValues(alpha: 0.8),
           width: 0.8,
         ),
       ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(4.0),
-        borderSide: const BorderSide(
-          color: AppColors.brandPeach,
-          width: 1.2,
-        ),
+      focusedBorder: const OutlineInputBorder(
+        borderRadius: AppSizes.borderRadiusMd,
+        borderSide: BorderSide(color: AppColors.brandPeach, width: 1.2),
       ),
     );
   }

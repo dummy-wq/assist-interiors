@@ -31,7 +31,7 @@ class StatCard extends StatelessWidget {
     final color = accentColor ?? AppColors.brandPeach;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: AppSizes.cardDecoration(isDark),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -48,7 +48,7 @@ class StatCard extends StatelessWidget {
                   child: Text(
                     AppStrings.tr(title).toUpperCase(),
                     style: AppTypography.bodySmall(isDark).copyWith(
-                      fontSize: 9.5,
+                      fontSize: 10.0,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.5,
                       color: isDark
@@ -60,10 +60,10 @@ class StatCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 4),
-              Icon(icon, color: color, size: 13.0),
+              Icon(icon, color: color, size: 14.5),
             ],
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 3),
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -74,7 +74,7 @@ class StatCard extends StatelessWidget {
                   child: Text(
                     value,
                     style: AppTypography.displayMedium(isDark).copyWith(
-                      fontSize: 14.5,
+                      fontSize: 15.0,
                       fontWeight: FontWeight.w700,
                       height: 1.15,
                     ),

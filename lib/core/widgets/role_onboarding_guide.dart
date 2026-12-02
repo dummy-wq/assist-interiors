@@ -30,47 +30,26 @@ class RoleOnboardingGuide {
     final String mainButtonDesc;
     switch (role) {
       case UserRole.supervisor:
-        roleFocus =
-            'Track your site stages, capture site inspection photos, and request materials directly from site.';
-        mainButtonDesc =
-            'Tap the large "Take Site Photo" button right on your Home screen or inside any project\'s Photos tab.';
-        break;
+        roleFocus = 'Track your site stages, capture site inspection photos, and request materials directly from site.';
+        mainButtonDesc = 'Tap the large "Take Site Photo" button right on your Home screen or inside any project\'s Photos tab.';
       case UserRole.siteEngineer:
-        roleFocus =
-            'Verify technical drawings, log site inspections & snags, update stage progress, and record roll calls.';
-        mainButtonDesc =
-            'Tap "Take Site Photo" on your Home screen or open any project to review drawings, progress, and snags.';
-        break;
+        roleFocus = 'Verify technical drawings, log site inspections & snags, update stage progress, and record roll calls.';
+        mainButtonDesc = 'Tap "Take Site Photo" on your Home screen or open any project to review drawings, progress, and snags.';
       case UserRole.designer:
-        roleFocus =
-            'Share 2D layouts, 3D renders, mood boards, and PDFs with site and management.';
-        mainButtonDesc =
-            'Tap "Upload Drawing" on your Home screen or open a project\'s Files tab to publish files.';
-        break;
+        roleFocus = 'Share 2D layouts, 3D renders, mood boards, and PDFs with site and management.';
+        mainButtonDesc = 'Tap "Upload Drawing" on your Home screen or open a project\'s Files tab to publish files.';
       case UserRole.accounts:
-        roleFocus =
-            'Create client bills, upload UPI QR codes, record expenses, and download PDF reports.';
-        mainButtonDesc =
-            'Tap the large "New Invoice" button to bill any project and track pending payments.';
-        break;
+        roleFocus = 'Create client bills, upload UPI QR codes, record expenses, and download PDF reports.';
+        mainButtonDesc = 'Tap the large "New Invoice" button to bill any project and track pending payments.';
       case UserRole.sales:
-        roleFocus =
-            'Track client inquiries, schedule follow-up calls, and move approved projects into execution.';
-        mainButtonDesc =
-            'Tap "Add New Lead" to record a new client inquiry with reminder date and time.';
-        break;
+        roleFocus = 'Track client inquiries, schedule follow-up calls, and move approved projects into execution.';
+        mainButtonDesc = 'Tap "Add New Lead" to record a new client inquiry with reminder date and time.';
       case UserRole.projectManager:
-        roleFocus =
-            'Oversee project progress, assign tasks, upload Excel schedules, and approve material indents.';
-        mainButtonDesc =
-            'Open any project to switch smoothly between Progress, Photos, Files, and Billing tabs.';
-        break;
+        roleFocus = 'Oversee project progress, assign tasks, upload Excel schedules, and approve material indents.';
+        mainButtonDesc = 'Open any project to switch smoothly between Progress, Photos, Files, and Billing tabs.';
       case UserRole.proprietor:
-        roleFocus =
-            'Approve new staff, manage roles & passwords, monitor cash flow, and export full project backups.';
-        mainButtonDesc =
-            'Use the Team tab to approve staff requests or reset passwords, and Projects to add new sites.';
-        break;
+        roleFocus = 'Approve new staff, manage roles & passwords, monitor cash flow, and export full project backups.';
+        mainButtonDesc = 'Use the Team tab to approve staff requests or reset passwords, and Projects to add new sites.';
     }
 
     return [
@@ -82,8 +61,7 @@ class RoleOnboardingGuide {
       const _GuideStep(
         icon: Icons.view_carousel_outlined,
         title: 'Simple Bottom Tabs',
-        body:
-            'Your most-used screens sit right at the bottom of your screen. Tap "More" anytime to open additional studio tools.',
+        body: 'Your most-used screens sit right at the bottom of your screen. Tap "More" anytime to open additional studio tools.',
       ),
       _GuideStep(
         icon: Icons.touch_app_rounded,
@@ -93,8 +71,7 @@ class RoleOnboardingGuide {
       const _GuideStep(
         icon: Icons.cloud_done_rounded,
         title: 'Undo & Auto-Save',
-        body:
-            'Made a mistake? Look for "Undo" or "Step Back" to reverse changes. Even without internet, photos and updates save on your phone and sync automatically later.',
+        body: 'Made a mistake? Look for "Undo" or "Step Back" to reverse changes. Even without internet, photos and updates save on your phone and sync automatically later.',
       ),
     ];
   }
@@ -131,7 +108,9 @@ class RoleOnboardingGuide {
             final isLast = currentStep == steps.length - 1;
 
             return Dialog(
-              backgroundColor: isDark ? AppColors.darkCard : AppColors.lightCard,
+              backgroundColor: isDark
+                  ? AppColors.darkCard
+                  : AppColors.lightCard,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10.0),
                 side: BorderSide(

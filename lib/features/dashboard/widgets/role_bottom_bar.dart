@@ -46,7 +46,7 @@ class RoleBottomBar extends StatelessWidget {
           activeIcon: isFieldStaff ? Icons.home_rounded : Icons.hub_rounded,
         );
       case 1:
-        return _NavTabSpec(
+        return const _NavTabSpec(
           tabIndex: 1,
           label: AppStrings.tabSales,
           icon: Icons.campaign_outlined,
@@ -60,14 +60,14 @@ class RoleBottomBar extends StatelessWidget {
           activeIcon: Icons.apartment_rounded,
         );
       case 3:
-        return _NavTabSpec(
+        return const _NavTabSpec(
           tabIndex: 3,
           label: AppStrings.tabDesign,
           icon: Icons.draw_outlined,
           activeIcon: Icons.draw_rounded,
         );
       case 4:
-        return _NavTabSpec(
+        return const _NavTabSpec(
           tabIndex: 4,
           label: AppStrings.tabMaterials,
           icon: Icons.inventory_2_outlined,
@@ -83,14 +83,28 @@ class RoleBottomBar extends StatelessWidget {
           activeIcon: Icons.published_with_changes_rounded,
         );
       case 6:
-        return _NavTabSpec(
+        return const _NavTabSpec(
           tabIndex: 6,
           label: AppStrings.tabAccounts,
           icon: Icons.account_balance_wallet_outlined,
           activeIcon: Icons.account_balance_wallet_rounded,
         );
-      default:
+      case 8:
         return _NavTabSpec(
+          tabIndex: 8,
+          label: AppStrings.tr('Vendors'),
+          icon: Icons.storefront_outlined,
+          activeIcon: Icons.storefront_rounded,
+        );
+      case 9:
+        return _NavTabSpec(
+          tabIndex: 9,
+          label: AppStrings.tr('Tasks'),
+          icon: Icons.task_alt_outlined,
+          activeIcon: Icons.task_alt_rounded,
+        );
+      default:
+        return const _NavTabSpec(
           tabIndex: 7,
           label: AppStrings.tabTeam,
           icon: Icons.badge_outlined,
@@ -106,23 +120,17 @@ class RoleBottomBar extends StatelessWidget {
     switch (role) {
       case UserRole.proprietor:
         indices = const [0, 1, 2, 6];
-        break;
       case UserRole.sales:
         indices = const [0, 1, 2, 5];
-        break;
       case UserRole.projectManager:
         indices = const [0, 2, 4, 5];
-        break;
       case UserRole.designer:
         indices = const [0, 3, 2, 5];
-        break;
       case UserRole.accounts:
         indices = const [0, 6, 2, 4];
-        break;
       case UserRole.supervisor:
       case UserRole.siteEngineer:
         indices = const [0, 2, 4, 5];
-        break;
     }
     return [
       for (final idx in indices) _tabSpec(idx, isFieldStaff: isFieldStaff),
@@ -148,14 +156,13 @@ class RoleBottomBar extends StatelessWidget {
       currentScreenIndex: selectedIndex,
       pendingStaffCount: pendingStaffCount,
       onSelectTab: onTabSelected,
+      primaryTabIndices: [for (final t in primaryTabs) t.tabIndex],
     );
   }
 
-  BottomNavigationBarItem _buildMoreItem(
-    List<_NavTabSpec> primaryTabs,
-  ) {
+  BottomNavigationBarItem _buildMoreItem(List<_NavTabSpec> primaryTabs) {
     final isPrimaryActive = primaryTabs.any((t) => t.tabIndex == selectedIndex);
-    if (!isPrimaryActive && selectedIndex >= 0 && selectedIndex <= 7) {
+    if (!isPrimaryActive && selectedIndex >= 0 && selectedIndex <= 9) {
       final spec = _tabSpec(selectedIndex);
       final showBadge = selectedIndex == 7 && pendingStaffCount > 0;
       return BottomNavigationBarItem(

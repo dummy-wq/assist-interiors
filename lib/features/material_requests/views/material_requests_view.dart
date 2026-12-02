@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -23,6 +22,7 @@ import '../../../core/widgets/expanded_detail_dialog.dart';
 import '../../../core/widgets/full_screen_media_viewer.dart';
 import '../../../core/widgets/pill_box.dart';
 import '../../../core/widgets/quick_fade_dropdown.dart';
+import '../../../core/widgets/screen_filter_button.dart';
 import '../../../core/widgets/screen_layout.dart';
 import '../../dashboard/widgets/mobile_action_sheets.dart';
 
@@ -30,7 +30,9 @@ class MaterialRequestsView extends StatefulWidget {
   const MaterialRequestsView({super.key});
 
   /// Notifier triggered from top action bar to open the "Upload Material List" modal.
-  static final ValueNotifier<int> openCreateModalTrigger = ValueNotifier<int>(0);
+  static final ValueNotifier<int> openCreateModalTrigger = ValueNotifier<int>(
+    0,
+  );
 
   @override
   State<MaterialRequestsView> createState() => _MaterialRequestsViewState();
@@ -125,7 +127,9 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
   String _getApprovalStatus(Map<String, dynamic> req) {
     if (_isRequestPaid(req)) return 'approved';
     final explicit = (req['approvalStatus'] ?? '').toString().toLowerCase();
-    if (explicit == 'approved' || explicit == 'rejected' || explicit == 'pending') {
+    if (explicit == 'approved' ||
+        explicit == 'rejected' ||
+        explicit == 'pending') {
       return explicit;
     }
     final st = (req['status'] ?? '').toString().toLowerCase();
@@ -138,6 +142,12 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
     Map<String, dynamic> req,
     String newApproval,
   ) async {
+    final prevApproval = req['approvalStatus'];
+    final prevStatus = req['status'];
+    final prevColor = req['color'];
+    final prevIsPaid = req['isPaid'];
+    final prevPaidDate = req['paidDate'];
+
     setState(() {
       req['approvalStatus'] = newApproval;
       if (newApproval == 'approved') {
@@ -145,31 +155,58 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
         req['color'] = AppColors.warning;
       } else if (newApproval == 'rejected') {
         req['isPaid'] = false;
+        req['paidDate'] = null;
         req['status'] = 'Rejected';
         req['color'] = AppColors.error;
       } else {
         req['isPaid'] = false;
+        req['paidDate'] = null;
         req['status'] = 'Pending Approval';
         req['color'] = AppColors.warning;
       }
     });
     _saveRequests();
-    if (newApproval == 'rejected') {
+    if (newApproval == 'rejected' ||
+        (newApproval == 'pending' && prevIsPaid == true)) {
       await _syncPaymentToAccounts(req, isPaid: false);
     }
     if (!mounted) return;
-    final vendor =
-        (req['assignedSupplier'] ?? req['vendor'] ?? 'Vendor').toString();
-    AppNotification.show(
+    final vendor = (req['assignedSupplier'] ?? req['vendor'] ?? 'Vendor')
+        .toString();
+    final String message;
+    final Color? bgColor;
+    if (newApproval == 'rejected') {
+      message =
+          'Rejected material request for $vendor. Moved to Rejected pane.';
+      bgColor = AppColors.error;
+    } else if (newApproval == 'approved') {
+      message = 'Approved material request for $vendor. Ready to mark as paid.';
+      bgColor = AppColors.success;
+    } else {
+      message = 'Moved material request for $vendor back to Pending Approval.';
+      bgColor = AppColors.brandPeach;
+    }
+
+    AppNotification.showUndo(
       context,
-      message: newApproval == 'approved'
-          ? 'Approved material request for $vendor. Ready to mark as paid.'
-          : (newApproval == 'rejected'
-                ? 'Rejected material request for $vendor. Moved to Rejected pane.'
-                : 'Restored material request for $vendor to Active.'),
-      backgroundColor: newApproval == 'approved'
-          ? AppColors.success
-          : (newApproval == 'rejected' ? AppColors.error : AppColors.brandPeach),
+      message: message,
+      backgroundColor: bgColor,
+      onUndo: () async {
+        if (!mounted) return;
+        setState(() {
+          if (prevApproval == null) {
+            req.remove('approvalStatus');
+          } else {
+            req['approvalStatus'] = prevApproval;
+          }
+          req['status'] = prevStatus ?? 'Pending Approval';
+          req['color'] = prevColor ?? AppColors.warning;
+          req['isPaid'] = prevIsPaid ?? false;
+          req['paidDate'] = prevPaidDate;
+        });
+        _saveRequests();
+        await _syncPaymentToAccounts(req, isPaid: prevIsPaid == true);
+      },
     );
   }
 
@@ -199,7 +236,10 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
         .first
         .trim();
     final vendor =
-        (req['assignedSupplier'] ?? req['vendor'] ?? req['supplier'] ?? 'Vendor')
+        (req['assignedSupplier'] ??
+                req['vendor'] ??
+                req['supplier'] ??
+                'Vendor')
             .toString();
     final project = (req['project'] ?? 'Project Site').toString();
     final amount =
@@ -250,6 +290,9 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
 
   Future<void> _togglePaidStatus(Map<String, dynamic> req) async {
     final currentlyPaid = _isRequestPaid(req);
+    final prevStatus = req['status'];
+    final prevPaidDate = req['paidDate'];
+    final prevColor = req['color'];
     final nextPaid = !currentlyPaid;
     final today = DateFormat('dd MMM yyyy').format(DateTime.now());
 
@@ -263,76 +306,31 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
     await _syncPaymentToAccounts(req, isPaid: nextPaid);
 
     if (!mounted) return;
-    final vendor =
-        (req['assignedSupplier'] ?? req['vendor'] ?? 'Vendor').toString();
-    final amount =
-        (req['estimatedCost'] ?? req['cost'] ?? '₹ 0').toString();
+    final vendor = (req['assignedSupplier'] ?? req['vendor'] ?? 'Vendor')
+        .toString();
+    final amount = (req['estimatedCost'] ?? req['cost'] ?? '₹ 0').toString();
 
-    AppNotification.show(
+    AppNotification.showUndo(
       context,
       message: nextPaid
           ? 'Marked as Paid ($amount to $vendor) and recorded in Accounts.'
           : 'Reverted to Payment Pending and removed from Accounts.',
       backgroundColor: nextPaid ? AppColors.success : AppColors.warning,
+      onUndo: () async {
+        if (!mounted) return;
+        setState(() {
+          req['isPaid'] = currentlyPaid;
+          req['status'] =
+              prevStatus ?? (currentlyPaid ? 'Paid' : 'Payment Pending');
+          req['paidDate'] = prevPaidDate;
+          req['color'] =
+              prevColor ??
+              (currentlyPaid ? AppColors.success : AppColors.warning);
+        });
+        _saveRequests();
+        await _syncPaymentToAccounts(req, isPaid: currentlyPaid);
+      },
     );
-  }
-
-  Widget? _buildAttachedImageWidget({
-    required String? localPath,
-    required String? base64Data,
-    required String? networkUrl,
-    double? height,
-    double? width,
-    BoxFit fit = BoxFit.cover,
-  }) {
-    if (localPath != null &&
-        localPath.isNotEmpty &&
-        !localPath.startsWith('http') &&
-        !kIsWeb &&
-        File(localPath).existsSync()) {
-      return Image.file(
-        File(localPath),
-        height: height,
-        width: width,
-        fit: fit,
-      );
-    }
-    if (base64Data != null && base64Data.isNotEmpty) {
-      try {
-        return Image.memory(
-          base64Decode(base64Data),
-          height: height,
-          width: width,
-          fit: fit,
-        );
-      } catch (_) {}
-    }
-    if (networkUrl != null && networkUrl.isNotEmpty) {
-      return CloudNetworkImage(
-        url: networkUrl,
-        height: height,
-        width: width,
-        fit: fit,
-      );
-    }
-    return null;
-  }
-
-  bool _hasImageSource({
-    required String? localPath,
-    required String? base64Data,
-    required String? networkUrl,
-  }) {
-    if (localPath != null &&
-        localPath.isNotEmpty &&
-        !localPath.startsWith('http') &&
-        !kIsWeb &&
-        File(localPath).existsSync()) {
-      return true;
-    }
-    if (base64Data != null && base64Data.isNotEmpty) return true;
-    if (networkUrl != null && networkUrl.isNotEmpty) return true;
-    return false;
   }
 
   void _showFullImageDialog(
@@ -343,7 +341,7 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
     required String? base64Data,
     required String? networkUrl,
   }) {
-    if (!_hasImageSource(
+    if (!CloudNetworkImage.hasAttachmentSource(
       localPath: localPath,
       base64Data: base64Data,
       networkUrl: networkUrl,
@@ -385,91 +383,48 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
     final rejectedRequests = filteredRequests
         .where((r) => _getApprovalStatus(r) == 'rejected')
         .toList();
-    final displayedRequests =
-        _selectedPane == 'rejected' ? rejectedRequests : activeRequests;
+    final displayedRequests = _selectedPane == 'rejected'
+        ? rejectedRequests
+        : activeRequests;
 
     return ScreenScrollView(
       children: [
-        const ScreenHeader(
-          'Material Requests & Indents',
-          subtitle:
-              'Upload project material lists, vendor payment scanner QR & sync paid bills to Accounts',
-        ),
+        const ScreenHeader('Materials'),
         const SizedBox(height: ScreenLayout.headerGap),
 
-        if (filterProjects.length > 1) ...[
-          SizedBox(
-            width: double.infinity,
-            height: AppSizes.chipHeight,
-            child: QuickFadeDropdown<String>(
-              value: effectiveSelectedProject,
-              isExpanded: true,
-              dropdownColor: isDark
-                  ? AppColors.darkCardElevated
-                  : AppColors.lightCard,
-              icon: const Icon(
-                Icons.filter_alt_rounded,
-                size: 14,
-                color: AppColors.brandPeach,
-              ),
-              style: AppTypography.labelSmall(isDark).copyWith(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: isDark
-                    ? AppColors.textLightPrimary
-                    : AppColors.textDarkPrimary,
-              ),
-              decoration: InputDecoration(
-                isDense: true,
-                filled: true,
-                fillColor: isDark
-                    ? AppColors.darkCardElevated
-                    : AppColors.lightCard,
-                prefixIcon: const Icon(
-                  Icons.apartment_rounded,
-                  size: 15,
-                  color: AppColors.brandPeach,
-                ),
-                prefixIconConstraints: const BoxConstraints(
-                  minWidth: 34,
-                  minHeight: 0,
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 7,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppSizes.chipRadius),
-                  borderSide: BorderSide(
-                    color: (isDark
-                            ? AppColors.darkBorder
-                            : AppColors.lightBorder)
-                        .withValues(alpha: 0.7),
-                    width: 0.8,
+        ScreenFilterButton(
+          buttonKey: const Key('materials_filter_btn'),
+          isFiltered: effectiveSelectedProject != 'All',
+          label: effectiveSelectedProject == 'All'
+              ? 'Filter Materials (${_requests.length})'
+              : 'Filter: $effectiveSelectedProject (${filteredRequests.length})',
+          onClear: () => setState(() => _selectedProject = 'All'),
+          onPressed: () {
+            showScreenFilterSheet(
+              context: context,
+              title: 'Filter Materials',
+              selectedValue: effectiveSelectedProject,
+              options: [
+                for (final p in filterProjects)
+                  ScreenFilterOption(
+                    value: p,
+                    label: p == 'All' ? 'All Projects' : p,
+                    icon: Icons.apartment_rounded,
+                    count: p == 'All'
+                        ? _requests.length
+                        : _requests
+                              .where(
+                                (r) => (r['project'] ?? '').toString() == p,
+                              )
+                              .length,
                   ),
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppSizes.chipRadius),
-                ),
-              ),
-              onChanged: (val) {
-                if (val != null) {
-                  setState(() => _selectedProject = val);
-                }
-              },
-              items: filterProjects.map((p) {
-                return DropdownMenuItem<String>(
-                  value: p,
-                  child: Text(
-                    p == 'All' ? 'All Projects' : p,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-          const SizedBox(height: ScreenLayout.listGap),
-        ],
+              ],
+              onSelected: (val) => setState(() => _selectedProject = val),
+              onReset: () => setState(() => _selectedProject = 'All'),
+            );
+          },
+        ),
+        const SizedBox(height: ScreenLayout.listGap),
 
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -552,15 +507,17 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
     Map<String, dynamic> req,
     bool isDark,
   ) {
-    final itemName =
-        (req['itemName'] ?? req['title'] ?? 'Material List').toString();
+    final itemName = (req['itemName'] ?? req['title'] ?? 'Material List')
+        .toString();
     final project = (req['project'] ?? 'Project Site').toString();
     final vendor =
-        (req['assignedSupplier'] ?? req['vendor'] ?? req['supplier'] ?? 'Vendor')
+        (req['assignedSupplier'] ??
+                req['vendor'] ??
+                req['supplier'] ??
+                'Vendor')
             .toString();
-    final cost =
-        (req['estimatedCost'] ?? req['cost'] ?? req['amount'] ?? '₹ 0')
-            .toString();
+    final cost = (req['estimatedCost'] ?? req['cost'] ?? req['amount'] ?? '₹ 0')
+        .toString();
     final isPaid = _isRequestPaid(req);
     final approvalStatus = _getApprovalStatus(req);
     final isRejected = approvalStatus == 'rejected';
@@ -577,7 +534,7 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
     final listPhotoPath = req['listPhotoPath']?.toString();
     final listPhotoBase64 = req['listPhotoBase64']?.toString();
     final listPhotoUrl = req['listPhotoUrl']?.toString();
-    final hasListPhoto = _hasImageSource(
+    final hasListPhoto = CloudNetworkImage.hasAttachmentSource(
       localPath: listPhotoPath,
       base64Data: listPhotoBase64,
       networkUrl: listPhotoUrl,
@@ -586,7 +543,7 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
     final scannerPhotoPath = req['scannerPhotoPath']?.toString();
     final scannerPhotoBase64 = req['scannerPhotoBase64']?.toString();
     final scannerPhotoUrl = req['scannerPhotoUrl']?.toString();
-    final hasScannerPhoto = _hasImageSource(
+    final hasScannerPhoto = CloudNetworkImage.hasAttachmentSource(
       localPath: scannerPhotoPath,
       base64Data: scannerPhotoBase64,
       networkUrl: scannerPhotoUrl,
@@ -615,15 +572,12 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
             children: [
               // Top Row: Project Name + Payment Status Badge
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  const Padding(
-                    padding: EdgeInsets.only(top: 2),
-                    child: Icon(
-                      Icons.apartment_rounded,
-                      size: 15,
-                      color: AppColors.brandPeach,
-                    ),
+                  const Icon(
+                    Icons.apartment_rounded,
+                    size: 15,
+                    color: AppColors.brandPeach,
                   ),
                   const SizedBox(width: 6),
                   Expanded(
@@ -794,7 +748,9 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                             color: AppColors.brandPeach.withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(4.0),
                             border: Border.all(
-                              color: AppColors.brandPeach.withValues(alpha: 0.45),
+                              color: AppColors.brandPeach.withValues(
+                                alpha: 0.45,
+                              ),
                               width: 0.8,
                             ),
                           ),
@@ -835,11 +791,11 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                         style: AppSizes.compactOutlinedStyle(
                           foregroundColor: AppColors.brandPeach,
                           borderColor: AppColors.brandPeach.withValues(
-                            alpha: 0.7,
+                            alpha: 0.75,
                           ),
                         ),
                         onPressed: () => _setApprovalStatus(req, 'pending'),
-                        icon: const Icon(Icons.restore_rounded, size: 15),
+                        icon: const Icon(Icons.restore_rounded, size: 16),
                         label: const Text(
                           'Restore to Active',
                           maxLines: 1,
@@ -864,7 +820,7 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                           foregroundColor: Colors.white,
                         ),
                         onPressed: () => _setApprovalStatus(req, 'approved'),
-                        icon: const Icon(Icons.check_rounded, size: 16),
+                        icon: const Icon(Icons.check_rounded, size: 17),
                         label: const Text(
                           'Approve',
                           maxLines: 1,
@@ -882,10 +838,10 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                         key: Key('material_reject_${req['id']}'),
                         style: AppSizes.compactOutlinedStyle(
                           foregroundColor: AppColors.error,
-                          borderColor: AppColors.error.withValues(alpha: 0.7),
+                          borderColor: AppColors.error.withValues(alpha: 0.75),
                         ),
                         onPressed: () => _setApprovalStatus(req, 'rejected'),
-                        icon: const Icon(Icons.close_rounded, size: 16),
+                        icon: const Icon(Icons.close_rounded, size: 17),
                         label: const Text(
                           'Reject',
                           maxLines: 1,
@@ -902,27 +858,62 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
               else
                 Row(
                   children: [
+                    OutlinedButton.icon(
+                      key: Key(
+                        isPaid
+                            ? 'material_back_to_pending_${req['id']}'
+                            : 'material_step_back_${req['id']}',
+                      ),
+                      style: AppSizes.compactOutlinedStyle(
+                        foregroundColor: isDark
+                            ? AppColors.textLightPrimary
+                            : AppColors.textDarkPrimary,
+                        borderColor:
+                            (isDark
+                                    ? AppColors.darkBorder
+                                    : AppColors.lightBorder)
+                                .withValues(alpha: 0.85),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                      ),
+                      onPressed: () => _setApprovalStatus(req, 'pending'),
+                      icon: const Icon(Icons.undo_rounded, size: 16),
+                      label: const Text(
+                        'Step Back',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: AppSizes.compactButtonFontSize,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: isPaid
                           ? OutlinedButton.icon(
                               style: AppSizes.compactOutlinedStyle(
                                 foregroundColor: AppColors.success,
                                 borderColor: AppColors.success.withValues(
-                                  alpha: 0.6,
+                                  alpha: 0.65,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
                                 ),
                               ),
                               onPressed: () => _togglePaidStatus(req),
                               icon: const Icon(
                                 Icons.check_circle_rounded,
-                                size: 15,
+                                size: 16,
                               ),
-                              label: const Text(
-                                'Paid · In Accounts (Tap to Undo)',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: AppSizes.compactButtonFontSize,
-                                  fontWeight: FontWeight.w700,
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'Paid · In Accounts (Tap to Undo)',
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontSize: AppSizes.compactButtonFontSize,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                             )
@@ -930,19 +921,24 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                               style: AppSizes.compactElevatedStyle(
                                 backgroundColor: AppColors.success,
                                 foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
                               ),
                               onPressed: () => _togglePaidStatus(req),
                               icon: const Icon(
                                 Icons.check_circle_outline_rounded,
-                                size: 15,
+                                size: 16,
                               ),
-                              label: const Text(
-                                'Mark as Paid (Send to Accounts)',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: AppSizes.compactButtonFontSize,
-                                  fontWeight: FontWeight.w700,
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'Mark as Paid (Send to Accounts)',
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontSize: AppSizes.compactButtonFontSize,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                             ),
@@ -961,23 +957,34 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
     Map<String, dynamic> req,
     bool isDark,
   ) {
-    final itemName =
-        (req['itemName'] ?? req['title'] ?? 'Material List').toString();
+    final itemName = (req['itemName'] ?? req['title'] ?? 'Material List')
+        .toString();
     final project = (req['project'] ?? 'Project Site').toString();
     final vendor =
-        (req['assignedSupplier'] ?? req['vendor'] ?? req['supplier'] ?? 'Vendor')
+        (req['assignedSupplier'] ??
+                req['vendor'] ??
+                req['supplier'] ??
+                'Vendor')
             .toString();
-    final cost =
-        (req['estimatedCost'] ?? req['cost'] ?? req['amount'] ?? '₹ 0')
-            .toString();
+    final cost = (req['estimatedCost'] ?? req['cost'] ?? req['amount'] ?? '₹ 0')
+        .toString();
     final isPaid = _isRequestPaid(req);
-    final statusLabel = isPaid ? 'Paid' : 'Payment Pending';
-    final statusColor = isPaid ? AppColors.success : AppColors.warning;
+    final approvalStatus = _getApprovalStatus(req);
+    final isRejected = approvalStatus == 'rejected';
+    final isApproved = approvalStatus == 'approved';
+    final statusLabel = isPaid
+        ? 'Paid'
+        : (isRejected
+              ? 'Rejected'
+              : (isApproved ? 'Payment Pending' : 'Pending Approval'));
+    final statusColor = isPaid
+        ? AppColors.success
+        : (isRejected ? AppColors.error : AppColors.warning);
 
     final listPhotoPath = req['listPhotoPath']?.toString();
     final listPhotoBase64 = req['listPhotoBase64']?.toString();
     final listPhotoUrl = req['listPhotoUrl']?.toString();
-    final listImg = _buildAttachedImageWidget(
+    final listImg = CloudNetworkImage.buildAttachment(
       localPath: listPhotoPath,
       base64Data: listPhotoBase64,
       networkUrl: listPhotoUrl,
@@ -989,7 +996,7 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
     final scannerPhotoPath = req['scannerPhotoPath']?.toString();
     final scannerPhotoBase64 = req['scannerPhotoBase64']?.toString();
     final scannerPhotoUrl = req['scannerPhotoUrl']?.toString();
-    final scannerImg = _buildAttachedImageWidget(
+    final scannerImg = CloudNetworkImage.buildAttachment(
       localPath: scannerPhotoPath,
       base64Data: scannerPhotoBase64,
       networkUrl: scannerPhotoUrl,
@@ -1019,12 +1026,14 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                 icon: Icons.currency_rupee_rounded,
               ),
               DetailMetric(
-                label: 'Payment Status',
-                value: isPaid ? 'Paid · In Accounts' : 'Payment Pending',
+                label: 'Status',
+                value: isPaid ? 'Paid · In Accounts' : statusLabel,
                 color: statusColor,
                 icon: isPaid
                     ? Icons.verified_rounded
-                    : Icons.pending_actions_rounded,
+                    : (isRejected
+                          ? Icons.cancel_outlined
+                          : Icons.pending_actions_rounded),
               ),
             ],
           ),
@@ -1042,11 +1051,7 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
             isDark: isDark,
           ),
           const SizedBox(height: 10),
-          DetailNoteBox(
-            label: 'MATERIAL LIST',
-            text: itemName,
-            isDark: isDark,
-          ),
+          DetailNoteBox(label: 'MATERIAL LIST', text: itemName, isDark: isDark),
           if (listImg != null) ...[
             const SizedBox(height: 12),
             DetailSectionTitle(label: 'Material List Photo', isDark: isDark),
@@ -1088,34 +1093,91 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
         ],
       ),
       actionsBuilder: (dialogCtx) => [
-        OutlinedButton(
-          onPressed: () => Navigator.of(dialogCtx).pop(),
-          child: const FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text('Close', maxLines: 1),
-          ),
-        ),
-        ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: isPaid ? AppColors.warning : AppColors.success,
-            foregroundColor: isPaid ? Colors.black : Colors.white,
-          ),
-          onPressed: () {
-            Navigator.of(dialogCtx).pop();
-            _togglePaidStatus(req);
-          },
-          icon: Icon(
-            isPaid ? Icons.undo_rounded : Icons.check_circle_rounded,
-            size: 16,
-          ),
-          label: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              isPaid ? 'Mark Unpaid' : 'Mark as Paid',
-              maxLines: 1,
+        if (isRejected) ...[
+          OutlinedButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('Close', maxLines: 1),
             ),
           ),
-        ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.brandPeach,
+              foregroundColor: Colors.black,
+            ),
+            onPressed: () {
+              Navigator.of(dialogCtx).pop();
+              _setApprovalStatus(req, 'pending');
+            },
+            icon: const Icon(Icons.restore_rounded, size: 16),
+            label: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('Restore to Pending', maxLines: 1),
+            ),
+          ),
+        ] else if (!isApproved && !isPaid) ...[
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.error,
+              side: BorderSide(color: AppColors.error.withValues(alpha: 0.7)),
+            ),
+            onPressed: () {
+              Navigator.of(dialogCtx).pop();
+              _setApprovalStatus(req, 'rejected');
+            },
+            icon: const Icon(Icons.close_rounded, size: 16),
+            label: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('Reject', maxLines: 1),
+            ),
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.success,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              Navigator.of(dialogCtx).pop();
+              _setApprovalStatus(req, 'approved');
+            },
+            icon: const Icon(Icons.check_rounded, size: 16),
+            label: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('Approve', maxLines: 1),
+            ),
+          ),
+        ] else ...[
+          OutlinedButton.icon(
+            onPressed: () {
+              Navigator.of(dialogCtx).pop();
+              _setApprovalStatus(req, 'pending');
+            },
+            icon: const Icon(Icons.undo_rounded, size: 16),
+            label: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('Back to Pending', maxLines: 1),
+            ),
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: isPaid ? AppColors.warning : AppColors.success,
+              foregroundColor: isPaid ? Colors.black : Colors.white,
+            ),
+            onPressed: () {
+              Navigator.of(dialogCtx).pop();
+              _togglePaidStatus(req);
+            },
+            icon: Icon(
+              isPaid ? Icons.undo_rounded : Icons.check_circle_rounded,
+              size: 16,
+            ),
+            label: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(isPaid ? 'Mark Unpaid' : 'Mark as Paid', maxLines: 1),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -1413,12 +1475,31 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                             )
                           else if (listPhotoBytes != null)
                             InkWell(
-                              onTap: () => setModalState(() {
-                                listPhotoPath = null;
-                                listPhotoBytes = null;
-                                listPhotoBase64 = null;
-                                listPhotoUrl = null;
-                              }),
+                              onTap: () {
+                                final prevPath = listPhotoPath;
+                                final prevBytes = listPhotoBytes;
+                                final prevBase64 = listPhotoBase64;
+                                final prevUrl = listPhotoUrl;
+                                setModalState(() {
+                                  listPhotoPath = null;
+                                  listPhotoBytes = null;
+                                  listPhotoBase64 = null;
+                                  listPhotoUrl = null;
+                                });
+                                AppNotification.showUndo(
+                                  ctx,
+                                  message: 'Material list photo removed.',
+                                  onUndo: () {
+                                    if (!ctx.mounted) return;
+                                    setModalState(() {
+                                      listPhotoPath = prevPath;
+                                      listPhotoBytes = prevBytes;
+                                      listPhotoBase64 = prevBase64;
+                                      listPhotoUrl = prevUrl;
+                                    });
+                                  },
+                                );
+                              },
                               child: const Text(
                                 'Remove',
                                 style: TextStyle(
@@ -1450,6 +1531,9 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                               style: AppSizes.compactOutlinedStyle(
                                 foregroundColor: AppColors.brandPeach,
                                 borderColor: AppColors.brandPeach,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
                               ),
                               onPressed: () => pickAndUploadImage(
                                 modalCtx: ctx,
@@ -1459,9 +1543,12 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                               ),
                               icon: const Icon(
                                 Icons.photo_camera_rounded,
-                                size: 14,
+                                size: 15,
                               ),
-                              label: const Text('Camera'),
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text('Camera', maxLines: 1),
+                              ),
                             ),
                           ),
                           const SizedBox(width: 6),
@@ -1474,6 +1561,9 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                                 borderColor: isDark
                                     ? AppColors.darkBorder
                                     : AppColors.lightBorder,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
                               ),
                               onPressed: () => pickAndUploadImage(
                                 modalCtx: ctx,
@@ -1483,9 +1573,12 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                               ),
                               icon: const Icon(
                                 Icons.photo_library_outlined,
-                                size: 14,
+                                size: 15,
                               ),
-                              label: const Text('Gallery'),
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text('Gallery', maxLines: 1),
+                              ),
                             ),
                           ),
                           const SizedBox(width: 6),
@@ -1498,6 +1591,9 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                                 borderColor: isDark
                                     ? AppColors.darkBorder
                                     : AppColors.lightBorder,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
                               ),
                               onPressed: () => pickAndUploadImage(
                                 modalCtx: ctx,
@@ -1507,9 +1603,12 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                               ),
                               icon: const Icon(
                                 Icons.folder_open_rounded,
-                                size: 14,
+                                size: 15,
                               ),
-                              label: const Text('Files'),
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text('Files', maxLines: 1),
+                              ),
                             ),
                           ),
                         ],
@@ -1575,12 +1674,31 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                             )
                           else if (scannerPhotoBytes != null)
                             InkWell(
-                              onTap: () => setModalState(() {
-                                scannerPhotoPath = null;
-                                scannerPhotoBytes = null;
-                                scannerPhotoBase64 = null;
-                                scannerPhotoUrl = null;
-                              }),
+                              onTap: () {
+                                final prevPath = scannerPhotoPath;
+                                final prevBytes = scannerPhotoBytes;
+                                final prevBase64 = scannerPhotoBase64;
+                                final prevUrl = scannerPhotoUrl;
+                                setModalState(() {
+                                  scannerPhotoPath = null;
+                                  scannerPhotoBytes = null;
+                                  scannerPhotoBase64 = null;
+                                  scannerPhotoUrl = null;
+                                });
+                                AppNotification.showUndo(
+                                  ctx,
+                                  message: 'Payment scanner photo removed.',
+                                  onUndo: () {
+                                    if (!ctx.mounted) return;
+                                    setModalState(() {
+                                      scannerPhotoPath = prevPath;
+                                      scannerPhotoBytes = prevBytes;
+                                      scannerPhotoBase64 = prevBase64;
+                                      scannerPhotoUrl = prevUrl;
+                                    });
+                                  },
+                                );
+                              },
                               child: const Text(
                                 'Remove',
                                 style: TextStyle(
@@ -1612,6 +1730,9 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                               style: AppSizes.compactOutlinedStyle(
                                 foregroundColor: AppColors.brandPeach,
                                 borderColor: AppColors.brandPeach,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
                               ),
                               onPressed: () => pickAndUploadImage(
                                 modalCtx: ctx,
@@ -1621,9 +1742,12 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                               ),
                               icon: const Icon(
                                 Icons.qr_code_scanner_rounded,
-                                size: 14,
+                                size: 15,
                               ),
-                              label: const Text('Scan QR'),
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text('Scan QR', maxLines: 1),
+                              ),
                             ),
                           ),
                           const SizedBox(width: 6),
@@ -1636,6 +1760,9 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                                 borderColor: isDark
                                     ? AppColors.darkBorder
                                     : AppColors.lightBorder,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
                               ),
                               onPressed: () => pickAndUploadImage(
                                 modalCtx: ctx,
@@ -1645,9 +1772,12 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                               ),
                               icon: const Icon(
                                 Icons.photo_library_outlined,
-                                size: 14,
+                                size: 15,
                               ),
-                              label: const Text('Gallery'),
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text('Gallery', maxLines: 1),
+                              ),
                             ),
                           ),
                           const SizedBox(width: 6),
@@ -1660,6 +1790,9 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                                 borderColor: isDark
                                     ? AppColors.darkBorder
                                     : AppColors.lightBorder,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
                               ),
                               onPressed: () => pickAndUploadImage(
                                 modalCtx: ctx,
@@ -1669,9 +1802,12 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                               ),
                               icon: const Icon(
                                 Icons.folder_open_rounded,
-                                size: 14,
+                                size: 15,
                               ),
-                              label: const Text('Files'),
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text('Files', maxLines: 1),
+                              ),
                             ),
                           ),
                         ],
@@ -1690,7 +1826,10 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                   onChanged: (v) => setModalState(() => markPaidNow = v),
                   title: const Text(
                     'Mark as Paid (Reflect in Accounts)',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -1718,8 +1857,7 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                     if (typedItems.isEmpty && listPhotoBase64 == null) {
                       AppNotification.show(
                         context,
-                        message:
-                            'Please type the list of items or attach a photo of the material list.',
+                        message: 'Please type the list of items or attach a photo of the material list.',
                       );
                       return;
                     }
@@ -1731,9 +1869,8 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                     final displayItem = typedItems.isNotEmpty
                         ? typedItems
                         : 'Material List Photo (${vendor.isEmpty ? resolvedProj : vendor})';
-                    final today = DateFormat('dd MMM yyyy').format(
-                      DateTime.now(),
-                    );
+                    final today = DateFormat('dd MMM yyyy')
+                        .format(DateTime.now());
                     final reqId =
                         'MR-${DateTime.now().millisecondsSinceEpoch % 100000}';
 

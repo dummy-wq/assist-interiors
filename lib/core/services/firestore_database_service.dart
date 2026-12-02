@@ -217,8 +217,9 @@ class FirestoreDatabaseService implements DatabaseService {
       return map;
     }
     if (value is List) {
-      final sanitizedList =
-          value.map((e) => _sanitizeValue(e, insideList: true)).toList();
+      final sanitizedList = value
+          .map((e) => _sanitizeValue(e, insideList: true))
+          .toList();
       if (insideList) {
         return <String, dynamic>{'_nestedList': sanitizedList};
       }

@@ -20,6 +20,8 @@ import '../../design/views/design_view.dart';
 import '../../material_requests/views/material_requests_view.dart';
 import '../../amendments/views/amendments_view.dart';
 import '../../team/views/team_view.dart';
+import '../../vendors/views/vendors_view.dart';
+import '../../tasks/views/tasks_view.dart';
 import '../../team/widgets/staff_management_sheet.dart';
 import '../../../core/services/storage_service.dart';
 import '../../../core/services/pdf_service.dart';
@@ -30,7 +32,6 @@ import '../widgets/studio_side_pane_drawer.dart';
 import 'accounts_dashboard.dart';
 import 'proprietor_dashboard.dart';
 import '../../sales/views/sales_view.dart';
-
 
 // ---------------------------------------------------------------------------
 // Animated IndexedStack — all children stay alive, active child fades cleanly
@@ -87,10 +88,7 @@ class _AnimatedIndexedStackState extends State<_AnimatedIndexedStack>
         return Offstage(
           offstage: !isActive,
           child: isActive
-              ? FadeTransition(
-                  opacity: _opacity,
-                  child: entry.value,
-                )
+              ? FadeTransition(opacity: _opacity, child: entry.value)
               : entry.value,
         );
       }).toList(),
@@ -125,9 +123,7 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
     _selectedTabIndex = MainDashboardScreen.activeTabNotifier.value;
     MainDashboardScreen.activeTabNotifier.addListener(_onActiveTabChanged);
     _auth = context.read<AuthProvider>();
-    _auth?.newSignupNotificationNotifier.addListener(
-      _onNewSignupNotification,
-    );
+    _auth?.newSignupNotificationNotifier.addListener(_onNewSignupNotification);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _maybeShowInitialProprietorAlert();
       final auth = _auth;
@@ -208,6 +204,8 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
           Expanded(
             child: Text(
               msg,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 12.5,
@@ -243,212 +241,229 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
         }
       },
       child: Scaffold(
-      drawer: const StudioSidePaneDrawer(),
-      appBar: AppBar(
-        leadingWidth: 50,
-        leading: Builder(
-          builder: (drawerCtx) => Padding(
-            padding: const EdgeInsets.only(left: 10),
-            child: Center(
-              child: _buildLeftSidePaneButton(drawerCtx, auth, isDark),
+        drawer: const StudioSidePaneDrawer(),
+        appBar: AppBar(
+          leadingWidth: 50,
+          leading: Builder(
+            builder: (drawerCtx) => Padding(
+              padding: const EdgeInsets.only(left: 10),
+              child: Center(
+                child: _buildLeftSidePaneButton(drawerCtx, auth, isDark),
+              ),
             ),
           ),
-        ),
-        titleSpacing: 6,
-        title: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Image.asset(
-                AppConstants.logoPath,
-                height: 28,
-                errorBuilder: (context, error, stackTrace) => Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: const BoxDecoration(
-                        color: AppColors.brandPeach,
-                        borderRadius: BorderRadius.all(Radius.circular(6.0)),
-                      ),
-                      child: const Text(
-                        'ASSIST',
-                        style: TextStyle(
-                          color: Colors.black,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
-                          letterSpacing: 1.2,
+          titleSpacing: 6,
+          title: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Image.asset(
+                  AppConstants.logoPath,
+                  height: 28,
+                  errorBuilder: (context, error, stackTrace) => Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: const BoxDecoration(
+                          color: AppColors.brandPeach,
+                          borderRadius: BorderRadius.all(Radius.circular(6.0)),
+                        ),
+                        child: const Text(
+                          'ASSIST',
+                          style: TextStyle(
+                            color: Colors.black,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                            letterSpacing: 1.2,
+                          ),
                         ),
                       ),
-                    ),
-                    if (isWide) ...[
-                      const SizedBox(width: 8),
-                      const Text(
-                        'INTERIORS',
-                        style: TextStyle(fontSize: 14, letterSpacing: 2),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              if (isWide) ...[
-                const SizedBox(width: 24),
-                Container(
-                  height: 20,
-                  width: 1,
-                  color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-                ),
-                const SizedBox(width: 20),
-                Text(
-                  'ENTERPRISE SUITE',
-                  style: AppTypography.bodySmall(isDark).copyWith(
-                    letterSpacing: 2.0,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.brandPeach,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Center(child: SyncStatusBadge(compact: !isWide)),
-          ),
-        ],
-        bottom: isWide
-            ? PreferredSize(
-                preferredSize: const Size.fromHeight(48),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: isDark ? AppColors.darkCard : AppColors.lightCard,
-                    border: Border(
-                      top: BorderSide(
-                        color:
-                            (isDark
-                                    ? AppColors.darkBorder
-                                    : AppColors.lightBorder)
-                                .withValues(alpha: 0.6),
-                        width: 0.8,
-                      ),
-                      bottom: BorderSide(
-                        color:
-                            (isDark
-                                    ? AppColors.darkBorder
-                                    : AppColors.lightBorder)
-                                .withValues(alpha: 0.6),
-                        width: 0.8,
-                      ),
-                    ),
-                  ),
-                  child: ScreenContentFrame(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        physics: const BouncingScrollPhysics(),
-                        child: Row(
-                      children: [
-                        _buildWideNavTab(
-                          0,
-                          AppStrings.tabHub,
-                          Icons.hub_rounded,
-                          isDark,
-                        ),
-                        _buildWideNavTab(
-                          1,
-                          AppStrings.tabSales,
-                          Icons.campaign_rounded,
-                          isDark,
-                        ),
-                        _buildWideNavTab(
-                          2,
-                          AppStrings.tabProjects,
-                          Icons.apartment_rounded,
-                          isDark,
-                        ),
-                        _buildWideNavTab(
-                          3,
-                          AppStrings.tabDesign,
-                          Icons.draw_rounded,
-                          isDark,
-                        ),
-                        _buildWideNavTab(
-                          4,
-                          AppStrings.tabMaterials,
-                          Icons.inventory_2_rounded,
-                          isDark,
-                        ),
-                        _buildWideNavTab(
-                          5,
-                          AppStrings.tabAmendments,
-                          Icons.published_with_changes_rounded,
-                          isDark,
-                        ),
-                        _buildWideNavTab(
-                          6,
-                          AppStrings.tabAccounts,
-                          Icons.account_balance_wallet_rounded,
-                          isDark,
-                        ),
-                        _buildWideNavTab(
-                          7,
-                          AppStrings.tabTeam,
-                          Icons.badge_rounded,
-                          isDark,
-                          badgeCount: auth.currentRole == UserRole.proprietor
-                              ? auth.pendingUsers.length
-                              : 0,
+                      if (isWide) ...[
+                        const SizedBox(width: 8),
+                        const Text(
+                          'INTERIORS',
+                          style: TextStyle(fontSize: 14, letterSpacing: 2),
                         ),
                       ],
+                    ],
+                  ),
+                ),
+                if (isWide) ...[
+                  const SizedBox(width: 24),
+                  Container(
+                    height: 20,
+                    width: 1,
+                    color: isDark
+                        ? AppColors.darkBorder
+                        : AppColors.lightBorder,
+                  ),
+                  const SizedBox(width: 20),
+                  Text(
+                    'ENTERPRISE SUITE',
+                    style: AppTypography.bodySmall(isDark).copyWith(
+                      letterSpacing: 2.0,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.brandPeach,
                     ),
                   ),
-                ),
-                  ),
-                ),
-              )
-            : null,
-      ),
-      body: Column(
-        children: [
-          if (_selectedTabIndex != 0 || isWide)
-            _buildScreenActionSection(context, auth, isDark, isWide),
-          Expanded(
-            child: _AnimatedIndexedStack(
-              index: _selectedTabIndex,
-              children: [
-                const ProprietorDashboard(),
-                const SalesView(),
-                const ProjectsView(),
-                const DesignView(),
-                const MaterialRequestsView(),
-                const AmendmentsView(),
-                const AccountsDashboard(),
-                const TeamView(),
+                ],
               ],
             ),
           ),
-        ],
-      ),
-      bottomNavigationBar: !isWide
-          ? RoleBottomBar(
-              role: auth.currentRole,
-              selectedIndex: _selectedTabIndex,
-              pendingStaffCount: auth.currentRole == UserRole.proprietor
-                  ? auth.pendingUsers.length
-                  : 0,
-              onTabSelected: (idx) {
-                HapticFeedback.selectionClick();
-                MainDashboardScreen.navigateToTab(idx);
-              },
-            )
-          : null,
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Center(child: SyncStatusBadge(compact: !isWide)),
+            ),
+          ],
+          bottom: isWide
+              ? PreferredSize(
+                  preferredSize: const Size.fromHeight(48),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: isDark ? AppColors.darkCard : AppColors.lightCard,
+                      border: Border(
+                        top: BorderSide(
+                          color:
+                              (isDark
+                                      ? AppColors.darkBorder
+                                      : AppColors.lightBorder)
+                                  .withValues(alpha: 0.6),
+                          width: 0.8,
+                        ),
+                        bottom: BorderSide(
+                          color:
+                              (isDark
+                                      ? AppColors.darkBorder
+                                      : AppColors.lightBorder)
+                                  .withValues(alpha: 0.6),
+                          width: 0.8,
+                        ),
+                      ),
+                    ),
+                    child: ScreenContentFrame(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          physics: const BouncingScrollPhysics(),
+                          child: Row(
+                            children: [
+                              _buildWideNavTab(
+                                0,
+                                AppStrings.tabHub,
+                                Icons.hub_rounded,
+                                isDark,
+                              ),
+                              _buildWideNavTab(
+                                1,
+                                AppStrings.tabSales,
+                                Icons.campaign_rounded,
+                                isDark,
+                              ),
+                              _buildWideNavTab(
+                                2,
+                                AppStrings.tabProjects,
+                                Icons.apartment_rounded,
+                                isDark,
+                              ),
+                              _buildWideNavTab(
+                                3,
+                                AppStrings.tabDesign,
+                                Icons.draw_rounded,
+                                isDark,
+                              ),
+                              _buildWideNavTab(
+                                4,
+                                AppStrings.tabMaterials,
+                                Icons.inventory_2_rounded,
+                                isDark,
+                              ),
+                              _buildWideNavTab(
+                                5,
+                                AppStrings.tabAmendments,
+                                Icons.published_with_changes_rounded,
+                                isDark,
+                              ),
+                              _buildWideNavTab(
+                                6,
+                                AppStrings.tabAccounts,
+                                Icons.account_balance_wallet_rounded,
+                                isDark,
+                              ),
+                              _buildWideNavTab(
+                                7,
+                                AppStrings.tabTeam,
+                                Icons.badge_rounded,
+                                isDark,
+                                badgeCount:
+                                    auth.currentRole == UserRole.proprietor
+                                    ? auth.pendingUsers.length
+                                    : 0,
+                              ),
+                              _buildWideNavTab(
+                                8,
+                                AppStrings.tr('Vendors'),
+                                Icons.storefront_rounded,
+                                isDark,
+                              ),
+                              _buildWideNavTab(
+                                9,
+                                AppStrings.tr('Tasks'),
+                                Icons.task_alt_rounded,
+                                isDark,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              : null,
+        ),
+        body: Column(
+          children: [
+            if (_selectedTabIndex != 0 || isWide)
+              _buildScreenActionSection(context, auth, isDark, isWide),
+            Expanded(
+              child: _AnimatedIndexedStack(
+                index: _selectedTabIndex,
+                children: [
+                  const ProprietorDashboard(),
+                  const SalesView(),
+                  const ProjectsView(),
+                  const DesignView(),
+                  const MaterialRequestsView(),
+                  const SizedBox.shrink(),
+                  const AccountsDashboard(),
+                  const TeamView(),
+                  const SizedBox.shrink(),
+                  const TasksView(),
+                ],
+              ),
+            ),
+          ],
+        ),
+        bottomNavigationBar: !isWide
+            ? RoleBottomBar(
+                role: auth.currentRole,
+                selectedIndex: _selectedTabIndex,
+                pendingStaffCount: auth.currentRole == UserRole.proprietor
+                    ? auth.pendingUsers.length
+                    : 0,
+                onTabSelected: (idx) {
+                  HapticFeedback.selectionClick();
+                  MainDashboardScreen.navigateToTab(idx);
+                },
+              )
+            : null,
       ),
     );
   }
@@ -530,7 +545,6 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
     );
   }
 
-
   Widget _buildLeftSidePaneButton(
     BuildContext drawerCtx,
     AuthProvider auth,
@@ -556,13 +570,13 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
               color: hasUnseen
                   ? AppColors.brandPeach.withValues(alpha: 0.16)
                   : (isDark ? AppColors.darkCardElevated : AppColors.lightCard)
-                      .withValues(alpha: 0.6),
+                        .withValues(alpha: 0.6),
               borderRadius: BorderRadius.circular(AppSizes.topActionRadius),
               border: Border.all(
                 color: hasUnseen
                     ? AppColors.brandPeach
                     : (isDark ? AppColors.darkBorder : AppColors.lightBorder)
-                        .withValues(alpha: 0.7),
+                          .withValues(alpha: 0.7),
                 width: hasUnseen ? 1.1 : 0.8,
               ),
             ),
@@ -576,8 +590,8 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
                   color: hasPending
                       ? AppColors.brandPeach
                       : (isDark
-                          ? AppColors.textLightPrimary
-                          : AppColors.textDarkPrimary),
+                            ? AppColors.textLightPrimary
+                            : AppColors.textDarkPrimary),
                 ),
                 if (hasPending)
                   Positioned(
@@ -636,7 +650,12 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
 
     return Container(
       width: double.infinity,
-      constraints: isWide ? const BoxConstraints(minHeight: 55) : null,
+      constraints: isWide
+          ? const BoxConstraints(
+              minHeight:
+                  AppSizes.compactButtonHeight + 16 + AppSizes.borderWidth,
+            )
+          : null,
       decoration: BoxDecoration(
         color: isDark ? AppColors.darkCard : AppColors.lightCard,
         border: Border(
@@ -712,7 +731,7 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
 
   Widget _buildMobileActionButtonsGrid(List<Widget> buttons) {
     if (buttons.isEmpty) return const SizedBox.shrink();
-    if (buttons.length <= 3) {
+    if (buttons.length <= 2) {
       return Row(
         children: [
           for (int i = 0; i < buttons.length; i++) ...[
@@ -724,7 +743,7 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
         ],
       );
     }
-    // 4+ buttons (e.g. Accounts): clean balanced 2-column rows filling 100% width
+    // 3+ buttons (e.g. Team, Accounts): clean balanced 2-column rows filling 100% width
     final rows = <Widget>[];
     for (int i = 0; i < buttons.length; i += 2) {
       final hasSecond = i + 1 < buttons.length;
@@ -760,10 +779,10 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
         style: AppSizes.compactElevatedStyle(
           backgroundColor: AppColors.brandPeach,
           foregroundColor: Colors.black,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 15),
         ),
         onPressed: onPressed,
-        icon: Icon(icon, size: 15, color: Colors.black),
+        icon: Icon(icon, size: 16, color: Colors.black),
         label: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(AppStrings.tr(label), maxLines: 1),
@@ -781,17 +800,18 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
     Key? key,
   }) {
     final effectiveColor =
-        accentColor ?? (isDark ? AppColors.brandPeach : AppColors.brandPeachDark);
+        accentColor ??
+        (isDark ? AppColors.brandPeach : AppColors.brandPeachDark);
     return InstantPressFeedback(
       child: OutlinedButton.icon(
         key: key,
         style: AppSizes.compactOutlinedStyle(
           foregroundColor: effectiveColor,
           borderColor: effectiveColor.withValues(alpha: 0.8),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 15),
         ),
         onPressed: onPressed,
-        icon: Icon(icon, size: 15, color: effectiveColor),
+        icon: Icon(icon, size: 16, color: effectiveColor),
         label: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(AppStrings.tr(label), maxLines: 1),
@@ -823,9 +843,14 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
 
       case 2:
         // PROJECTS PORTFOLIO
-        final canCreateProject = AppPermissions.canCreateProject(role, user: user);
-        final canTakePhotos =
-            AppPermissions.canAddProjectPhotos(role, user: user);
+        final canCreateProject = AppPermissions.canCreateProject(
+          role,
+          user: user,
+        );
+        final canTakePhotos = AppPermissions.canAddProjectPhotos(
+          role,
+          user: user,
+        );
         return [
           if ((role == UserRole.supervisor || role == UserRole.siteEngineer) &&
               canTakePhotos)
@@ -847,8 +872,10 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
 
       case 3:
         // DESIGN & TECHNICAL DRAWINGS
-        final canManageDesign =
-            AppPermissions.canManageDesignAssets(role, user: user);
+        final canManageDesign = AppPermissions.canManageDesignAssets(
+          role,
+          user: user,
+        );
         return [
           if (canManageDesign)
             _buildPrimaryActionButton(
@@ -864,11 +891,7 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
             label: 'Filter Drawings',
             isDark: isDark,
             onPressed: () {
-              AppNotification.show(
-                context,
-                message:
-                    'Filter 2D floor plans, 3D views, and site drawings.',
-              );
+              DesignView.openFilterModalTrigger.value++;
             },
           ),
         ];
@@ -903,21 +926,21 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
             label: 'Pending Sign-Off',
             isDark: isDark,
             onPressed: () {
-              AppNotification.show(
-                context,
-                message:
-                    'Showing change requests awaiting client sign-off.',
-              );
+              AmendmentsView.togglePendingSignOffTrigger.value++;
             },
           ),
         ];
 
       case 6:
         // ACCOUNTS & BILLING
-        final canManageAccounts =
-            AppPermissions.canManageAccounts(role, user: user);
-        final canExportFinancials =
-            AppPermissions.canExportFinancials(role, user: user);
+        final canManageAccounts = AppPermissions.canManageAccounts(
+          role,
+          user: user,
+        );
+        final canExportFinancials = AppPermissions.canExportFinancials(
+          role,
+          user: user,
+        );
 
         if (!canManageAccounts && !canExportFinancials) {
           return [
@@ -956,18 +979,16 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
         return [
           if (canManageAccounts) ...[
             _buildPrimaryActionButton(
-              key: const Key('action_bar_add_invoice'),
-              icon: Icons.receipt_long_rounded,
-              label: 'Add Invoice',
-              onPressed: () =>
-                  MobileActionSheets.showCreateInvoiceSheet(context),
+              key: const Key('action_bar_add_incoming'),
+              icon: Icons.south_west_rounded,
+              label: 'Add Incoming',
+              onPressed: () => MobileActionSheets.showAddReceiptSheet(context),
             ),
             _buildPrimaryActionButton(
-              key: const Key('action_bar_add_receipt'),
-              icon: Icons.receipt_rounded,
-              label: 'New Receipt',
-              onPressed: () =>
-                  MobileActionSheets.showAddReceiptSheet(context),
+              key: const Key('action_bar_add_outgoing'),
+              icon: Icons.north_east_rounded,
+              label: 'Add Outgoing',
+              onPressed: () => MobileActionSheets.showAddExpenseSheet(context),
             ),
           ],
           if (canExportFinancials)
@@ -978,31 +999,14 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
               isDark: isDark,
               onPressed: () => PdfService.showProfitLoss(context),
             ),
-          if (canManageAccounts)
-            _buildSecondaryActionButton(
-              key: const Key('action_bar_record_expense'),
-              icon: Icons.payments_outlined,
-              label: 'Record Expense',
-              isDark: isDark,
-              onPressed: () =>
-                  MobileActionSheets.showAddExpenseSheet(context),
-            ),
-          if (canManageAccounts || canExportFinancials) ...[
-            _buildSecondaryActionButton(
-              key: const Key('action_bar_print_invoice'),
-              icon: Icons.print_rounded,
-              label: 'Print Invoice',
-              isDark: isDark,
-              onPressed: () => _onPrintInvoicePressed(context),
-            ),
+          if (canManageAccounts || canExportFinancials)
             _buildSecondaryActionButton(
               key: const Key('action_bar_print_receipt'),
-              icon: Icons.print_outlined,
-              label: 'Print Receipt',
+              icon: Icons.print_rounded,
+              label: 'Print',
               isDark: isDark,
-              onPressed: () => _onPrintReceiptPressed(context),
+              onPressed: () => _onPrintAccountsPressed(context),
             ),
-          ],
         ];
 
       case 7:
@@ -1014,9 +1018,15 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
               key: const Key('action_bar_invite_staff'),
               icon: Icons.person_add_rounded,
               label: 'Invite Staff',
-              onPressed: () =>
-                  MobileActionSheets.showInviteStaffSheet(context),
+              onPressed: () => MobileActionSheets.showInviteStaffSheet(context),
             ),
+          _buildSecondaryActionButton(
+            key: const Key('action_bar_view_labour_roll'),
+            icon: Icons.calendar_month_rounded,
+            label: 'View Labour Roll',
+            isDark: isDark,
+            onPressed: () => MobileActionSheets.showLabourRollViewer(context),
+          ),
           _buildSecondaryActionButton(
             key: const Key('action_bar_labour_roll'),
             icon: Icons.groups_rounded,
@@ -1027,6 +1037,35 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
           ),
         ];
 
+      case 8:
+        // VENDORS & TRADE PARTNERS
+        final canManageVendors = AppPermissions.canManageVendors(
+          role,
+          user: user,
+        );
+        return [
+          if (canManageVendors)
+            _buildPrimaryActionButton(
+              key: const Key('action_bar_add_vendor'),
+              icon: Icons.storefront_rounded,
+              label: 'Add Vendor',
+              onPressed: () => MobileActionSheets.showAddVendorSheet(context),
+            ),
+        ];
+
+      case 9:
+        // TASKS & MILESTONES
+        final canCreateTask = AppPermissions.canCreateTask(role, user: user);
+        return [
+          if (canCreateTask)
+            _buildPrimaryActionButton(
+              key: const Key('action_bar_add_task'),
+              icon: Icons.add_task_rounded,
+              label: 'Add Task',
+              onPressed: () => MobileActionSheets.showCreateTaskSheet(context),
+            ),
+        ];
+
       default:
         return [];
     }
@@ -1035,24 +1074,230 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
   String _getScreenTitle(int index) {
     switch (index) {
       case 0:
-        return 'Executive Studio Hub';
+        return 'Hub';
       case 1:
-        return 'Sales & Client Acquisition';
+        return 'Sales';
       case 2:
-        return 'Projects Portfolio';
+        return 'Projects';
       case 3:
-        return 'Drawings & Renders';
+        return 'Drawings';
       case 4:
-        return 'Material Requests & Procurement';
+        return 'Materials';
       case 5:
-        return 'Change Requests & Scope';
+        return 'Change Requests';
       case 6:
-        return 'Accounts & Billing';
+        return 'Accounts';
       case 7:
-        return 'Team & Access';
+        return 'Team';
+      case 8:
+        return 'Vendors';
+      case 9:
+        return 'Tasks';
       default:
         return '';
     }
+  }
+
+  void _onPrintAccountsPressed(BuildContext context) {
+    final receipts = StorageService.getReceipts();
+    final invoices = StorageService.getInvoices();
+    if (receipts.isNotEmpty && invoices.isNotEmpty) {
+      _showCombinedPrintPickerSheet(context, invoices, receipts);
+      return;
+    }
+    if (receipts.isNotEmpty) {
+      _onPrintReceiptPressed(context);
+      return;
+    }
+    if (invoices.isNotEmpty) {
+      _onPrintInvoicePressed(context);
+      return;
+    }
+    AppNotification.show(
+      context,
+      message: 'No transactions available to print yet.',
+      backgroundColor: AppColors.warning,
+    );
+  }
+
+  void _showCombinedPrintPickerSheet(
+    BuildContext context,
+    List<Map<String, dynamic>> invoices,
+    List<Map<String, dynamic>> receipts,
+  ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final entries = <({bool isInvoice, Map<String, dynamic> doc})>[
+      for (final inv in invoices) (isInvoice: true, doc: inv),
+      for (final rec in receipts) (isInvoice: false, doc: rec),
+    ];
+    showAppModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) {
+        return Container(
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.darkCard : AppColors.lightCard,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+            border: Border.all(
+              color: (isDark ? AppColors.darkBorder : AppColors.lightBorder)
+                  .withValues(alpha: 0.8),
+              width: 0.8,
+            ),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(ctx).size.height * 0.7,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.print_rounded,
+                    color: AppColors.brandPeach,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Select Invoice or Receipt to Print',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: isDark
+                            ? AppColors.textLightPrimary
+                            : AppColors.textDarkPrimary,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    onPressed: () => Navigator.of(ctx).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: entries.length,
+                  separatorBuilder: (_, _) => Divider(
+                    height: 1,
+                    color:
+                        (isDark ? AppColors.darkBorder : AppColors.lightBorder)
+                            .withValues(alpha: 0.5),
+                  ),
+                  itemBuilder: (_, idx) {
+                    final item = entries[idx];
+                    final doc = item.doc;
+                    final docId =
+                        (doc['id'] ??
+                                doc['invoiceNumber'] ??
+                                doc['receiptNumber'] ??
+                                '')
+                            .toString();
+                    final label =
+                        (doc['title'] ??
+                                doc['client'] ??
+                                doc['receivedFrom'] ??
+                                docId)
+                            .toString();
+                    final amount = (doc['amount'] ?? '₹ 0').toString();
+                    final kindLabel = item.isInvoice
+                        ? 'Tax Invoice'
+                        : 'Receipt';
+                    void openPreview() {
+                      Navigator.of(ctx).pop();
+                      PdfService.showPdfViewer(
+                        context,
+                        title: '$kindLabel $docId',
+                        documentBuilder: () => item.isInvoice
+                            ? PdfService.generateInvoicePdf(doc)
+                            : PdfService.generateReceiptPdf(doc),
+                      );
+                    }
+
+                    return Material(
+                      color: Colors.transparent,
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 2,
+                        ),
+                        leading: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color:
+                                (item.isInvoice
+                                        ? AppColors.brandPeach
+                                        : AppColors.success)
+                                    .withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Icon(
+                            item.isInvoice
+                                ? Icons.receipt_long_rounded
+                                : Icons.task_alt_rounded,
+                            color: item.isInvoice
+                                ? AppColors.brandPeach
+                                : AppColors.success,
+                            size: 19,
+                          ),
+                        ),
+                        title: Text(
+                          '$kindLabel • $label',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '$docId • $amount',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: isDark
+                                ? AppColors.textLightMuted
+                                : AppColors.textDarkMuted,
+                          ),
+                        ),
+                        trailing: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.brandPeach,
+                            foregroundColor: Colors.black,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            minimumSize: const Size(0, 32),
+                          ),
+                          onPressed: openPreview,
+                          child: const Text(
+                            'Print',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        onTap: openPreview,
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   void _onPrintInvoicePressed(BuildContext context) {
@@ -1147,8 +1392,9 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
                   itemCount: invoices.length,
                   separatorBuilder: (context, index) => Divider(
                     height: 1,
-                    color: (isDark ? AppColors.darkBorder : AppColors.lightBorder)
-                        .withValues(alpha: 0.5),
+                    color:
+                        (isDark ? AppColors.darkBorder : AppColors.lightBorder)
+                            .withValues(alpha: 0.5),
                   ),
                   itemBuilder: (context, index) {
                     final inv = invoices[index];
@@ -1336,8 +1582,9 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
                   itemCount: receipts.length,
                   separatorBuilder: (context, index) => Divider(
                     height: 1,
-                    color: (isDark ? AppColors.darkBorder : AppColors.lightBorder)
-                        .withValues(alpha: 0.5),
+                    color:
+                        (isDark ? AppColors.darkBorder : AppColors.lightBorder)
+                            .withValues(alpha: 0.5),
                   ),
                   itemBuilder: (context, index) {
                     final rec = receipts[index];
@@ -1431,4 +1678,3 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
     );
   }
 }
-

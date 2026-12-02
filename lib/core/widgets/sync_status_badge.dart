@@ -72,17 +72,14 @@ class _SyncStatusBadgeState extends State<SyncStatusBadge>
             color = AppColors.success;
             icon = Icons.cloud_done_outlined;
             tooltipMessage = 'Saved · Synced';
-            break;
           case CloudSyncState.syncing:
             color = AppColors.brandPeach;
             icon = Icons.sync_rounded;
             tooltipMessage = 'Syncing...';
-            break;
           case CloudSyncState.offline:
             color = AppColors.warning;
             icon = Icons.cloud_off_outlined;
             tooltipMessage = 'Offline – will sync later';
-            break;
         }
 
         final Widget iconWidget = state == CloudSyncState.syncing

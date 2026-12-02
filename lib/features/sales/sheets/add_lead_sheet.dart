@@ -14,6 +14,7 @@ import '../../dashboard/views/main_dashboard_screen.dart';
 import '../../dashboard/widgets/mobile_action_sheets.dart';
 
 import '../../../core/utils/app_notification.dart';
+
 class AddLeadSheet {
   AddLeadSheet._();
 
@@ -30,8 +31,8 @@ class AddLeadSheet {
     String selectedStage = 'Lead';
     DateTime selectedNextCallDate = DateTime.now().add(const Duration(days: 1));
     TimeOfDay selectedNextCallTime = const TimeOfDay(hour: 11, minute: 30);
-    bool hasReminder = true;
-    bool autoCreateProject = true;
+    final bool hasReminder = true;
+    bool autoCreateProject = false;
 
     showAppModalBottomSheet(
       context: context,
@@ -85,7 +86,7 @@ class AddLeadSheet {
                                   fit: BoxFit.scaleDown,
                                   alignment: Alignment.centerLeft,
                                   child: Text(
-                                    'Add Prospective Lead',
+                                    'Add Lead',
                                     style: AppTypography.titleLarge(isDark),
                                   ),
                                 ),
@@ -118,9 +119,7 @@ class AddLeadSheet {
                       controller: phoneController,
                       keyboardType: TextInputType.phone,
                       inputFormatters: [
-                        FilteringTextInputFormatter.allow(
-                          RegExp(r'[0-9+\- ]'),
-                        ),
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9+\- ]')),
                       ],
                       decoration: const InputDecoration(
                         label: FittedBox(
@@ -148,18 +147,25 @@ class AddLeadSheet {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    TextField(
-                      controller: locationController,
-                      keyboardType: TextInputType.streetAddress,
-                      textCapitalization: TextCapitalization.words,
-                      decoration: const InputDecoration(
-                        label: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text('Site Location / City'),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: locationController,
+                            keyboardType: TextInputType.streetAddress,
+                            textCapitalization: TextCapitalization.words,
+                            decoration: const InputDecoration(
+                              label: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text('Site Location / City'),
+                              ),
+                              prefixIcon: Icon(Icons.place_outlined),
+                            ),
+                          ),
                         ),
-                        prefixIcon: Icon(Icons.place_outlined),
-                      ),
+                      ],
                     ),
                     const SizedBox(height: 16),
 
@@ -187,14 +193,17 @@ class AddLeadSheet {
                                 color: AppColors.brandPeach,
                               ),
                               const SizedBox(width: 6),
-                              Text(
-                                'REFERRAL & LEAD SOURCE',
-                                style: AppTypography.labelLarge(isDark)
-                                    .copyWith(
-                                      color: AppColors.brandPeach,
-                                      fontWeight: FontWeight.bold,
-                                      letterSpacing: 1.1,
-                                    ),
+                              Flexible(
+                                child: Text(
+                                  'REFERRAL & LEAD SOURCE',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.labelLarge(isDark)
+                                      .copyWith(
+                                        color: AppColors.brandPeach,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 1.1,
+                                      ),
+                                ),
                               ),
                             ],
                           ),
@@ -217,9 +226,7 @@ class AddLeadSheet {
                               ),
                             ),
                             onChanged: (val) {
-                              setModalState(
-                                () => selectedReferralSource = val,
-                              );
+                              setModalState(() => selectedReferralSource = val);
                             },
                           ),
                           const SizedBox(height: 10),
@@ -271,14 +278,17 @@ class AddLeadSheet {
                                 color: AppColors.brandPeach,
                               ),
                               const SizedBox(width: 6),
-                              Text(
-                                'STATUS & NEXT CALL REMINDER',
-                                style: AppTypography.labelLarge(isDark)
-                                    .copyWith(
-                                      color: AppColors.brandPeach,
-                                      fontWeight: FontWeight.bold,
-                                      letterSpacing: 1.1,
-                                    ),
+                              Flexible(
+                                child: Text(
+                                  'STATUS & NEXT CALL REMINDER',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.labelLarge(isDark)
+                                      .copyWith(
+                                        color: AppColors.brandPeach,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 1.1,
+                                      ),
+                                ),
                               ),
                             ],
                           ),
@@ -320,7 +330,10 @@ class AddLeadSheet {
                                   ),
                                   label: Text(
                                     nextCallDateFormatted,
-                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                   onPressed: () async {
                                     final picked = await showDatePicker(
@@ -355,7 +368,10 @@ class AddLeadSheet {
                                   ),
                                   label: Text(
                                     nextCallTimeFormatted,
-                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                   onPressed: () async {
                                     final pickedTime = await showTimePicker(
@@ -409,8 +425,8 @@ class AddLeadSheet {
                           color: autoCreateProject
                               ? AppColors.brandPeach.withValues(alpha: 0.5)
                               : (isDark
-                                  ? AppColors.darkBorder
-                                  : AppColors.lightBorder),
+                                    ? AppColors.darkBorder
+                                    : AppColors.lightBorder),
                           width: 0.8,
                         ),
                       ),
@@ -428,12 +444,13 @@ class AddLeadSheet {
                               children: [
                                 Text(
                                   'Auto-initialize Turnkey Project',
-                                  style: AppTypography.bodySmall(isDark).copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    color: autoCreateProject
-                                        ? AppColors.brandPeach
-                                        : null,
-                                  ),
+                                  style: AppTypography.bodySmall(isDark)
+                                      .copyWith(
+                                        fontWeight: FontWeight.bold,
+                                        color: autoCreateProject
+                                            ? AppColors.brandPeach
+                                            : null,
+                                      ),
                                 ),
                                 Text(
                                   'Provisions project, moodboard & 10% advance invoice',
@@ -474,7 +491,7 @@ class AddLeadSheet {
                         final name = nameController.text.trim();
                         if (name.isEmpty) return;
 
-                        const budgetStr = '₹ 25L';
+                        const String budgetStr = '₹ 25L';
 
                         final leadId =
                             'lead_${DateTime.now().millisecondsSinceEpoch}';
@@ -483,7 +500,7 @@ class AddLeadSheet {
                         Map<String, dynamic>? newProj;
 
                         if (autoCreateProject) {
-                          projName = '$name Residence';
+                          projName = name;
                           final swatch = AppColors.getProjectSwatch(projName);
                           final chosenColor = swatch['color'] as Color;
 
@@ -491,7 +508,8 @@ class AddLeadSheet {
                             'id':
                                 'proj_${DateTime.now().millisecondsSinceEpoch}',
                             'name': projName,
-                            'location': locationController.text.trim().isNotEmpty
+                            'location':
+                                locationController.text.trim().isNotEmpty
                                 ? locationController.text.trim()
                                 : 'Site Location',
                             'client': name,
@@ -518,50 +536,30 @@ class AddLeadSheet {
                             'material': swatch['material'],
                             'isChecklistOpen': false,
                             'originLeadId': leadId,
-                            'stages': <Map<String, dynamic>>[
-                              {
-                                'title':
-                                    'Site Measurement & As-Built CAD',
-                                'isDone': false,
-                              },
-                              {
-                                'title':
-                                    'Concept 3D & Moodboard Sign-off',
-                                'isDone': false,
-                              },
-                              {
-                                'title':
-                                    'Civil Demolition & Wet Masonry',
-                                'isDone': false,
-                              },
-                              {
-                                'title':
-                                    'False Ceiling Framing & Laser Alignment',
-                                'isDone': false,
-                              },
-                              {
-                                'title':
-                                    'Modular Joinery & PU Finishing',
-                                'isDone': false,
-                              },
-                            ],
+                            'stages': <Map<String, dynamic>>[],
                             'photos': <Map<String, dynamic>>[],
                             'designAssets': <Map<String, dynamic>>[],
-                            'timelineSpreadsheet': SpreadsheetService
-                                .generateDefaultTimelineForProject(projName)
-                                .toMap(),
+                            'timelineSpreadsheet':
+                                SpreadsheetService.generateDefaultTimelineForProject(
+                                  projName,
+                                ).toMap(),
                           };
 
                           final currentProjects = StorageService.getProjects();
-                          if (!currentProjects
-                              .any((p) => p['name'] == projName)) {
+                          if (!currentProjects.any(
+                            (p) => p['name'] == projName,
+                          )) {
                             currentProjects.insert(0, newProj);
                             await StorageService.saveProjects(currentProjects);
                           }
 
-                          if (!AppConstants.preExistingProjects
-                              .contains(projName)) {
-                            AppConstants.preExistingProjects.insert(0, projName);
+                          if (!AppConstants.preExistingProjects.contains(
+                            projName,
+                          )) {
+                            AppConstants.preExistingProjects.insert(
+                              0,
+                              projName,
+                            );
                           }
                         }
 
@@ -590,8 +588,9 @@ class AddLeadSheet {
                           'hasReminder': hasReminder,
                           'isReminderDismissed': false,
                           'isConverted': autoCreateProject,
-                          'convertedToProject':
-                              autoCreateProject ? projName : null,
+                          'convertedToProject': autoCreateProject
+                              ? projName
+                              : null,
                           'convertedAt': autoCreateProject
                               ? DateTime.now().toIso8601String()
                               : null,
@@ -614,23 +613,35 @@ class AddLeadSheet {
                         MobileActionSheets.leadCreatedNotifier.value = newLead;
 
                         if (autoCreateProject && newProj != null) {
+                          final allProjects = StorageService.getProjects();
+                          if (!allProjects.any(
+                            (p) => p['id'] == newProj!['id'],
+                          )) {
+                            allProjects.insert(0, newProj);
+                            await StorageService.saveProjects(allProjects);
+                          }
                           MobileActionSheets.projectCreatedNotifier.value =
                               newProj;
                         }
 
                         if (context.mounted) {
                           Navigator.pop(context);
-                          AppNotification.show(context, message: autoCreateProject
-                                    ? 'Lead "$name" saved & Turnkey Project "$projName" initialized!'
-                                    : 'Lead "$name" saved to pipeline with call reminder for $nextCallDateFormatted!', backgroundColor: AppColors.success, action: autoCreateProject
-                                  ? SnackBarAction(
-                                      label: 'VIEW IN PROJECTS',
-                                      textColor: Colors.white,
-                                      onPressed: () {
-                                        MainDashboardScreen.navigateToTab(2);
-                                      },
-                                    )
-                                  : null);
+                          AppNotification.show(
+                            context,
+                            message: autoCreateProject
+                                ? 'Lead "$name" saved & Turnkey Project "$projName" initialized!'
+                                : 'Lead "$name" saved to pipeline with call reminder for $nextCallDateFormatted!',
+                            backgroundColor: AppColors.success,
+                            action: autoCreateProject
+                                ? SnackBarAction(
+                                    label: 'VIEW IN PROJECTS',
+                                    textColor: Colors.white,
+                                    onPressed: () {
+                                      MainDashboardScreen.navigateToTab(2);
+                                    },
+                                  )
+                                : null,
+                          );
                         }
                       },
                     ),

@@ -114,10 +114,11 @@ class TakeSitePhotoSheet {
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(6.0),
                           side: BorderSide(
-                            color: (isDark
-                                    ? AppColors.darkBorder
-                                    : AppColors.lightBorder)
-                                .withValues(alpha: 0.7),
+                            color:
+                                (isDark
+                                        ? AppColors.darkBorder
+                                        : AppColors.lightBorder)
+                                    .withValues(alpha: 0.7),
                           ),
                         ),
                         leading: const Icon(
@@ -328,9 +329,8 @@ class TakeSitePhotoSheet {
                               ),
                               Flexible(
                                 child: Text(
-                                  DateFormat(
-                                    'dd MMM yyyy, hh:mm:ss a',
-                                  ).format(latestTime),
+                                  DateFormat('dd MMM yyyy, hh:mm:ss a')
+                                      .format(latestTime),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
@@ -373,9 +373,36 @@ class TakeSitePhotoSheet {
                                           top: 4,
                                           right: 4,
                                           child: InkWell(
-                                            onTap: () => setModalState(() {
-                                              queuedPhotos.removeAt(idx);
-                                            }),
+                                            onTap: () {
+                                              final removedItem =
+                                                  queuedPhotos[idx];
+                                              final removedIdx = idx;
+                                              setModalState(() {
+                                                queuedPhotos.removeAt(
+                                                  removedIdx,
+                                                );
+                                              });
+                                              AppNotification.showUndo(
+                                                modalContext,
+                                                message: 'Photo removed.',
+                                                onUndo: () {
+                                                  if (!modalContext.mounted) {
+                                                    return;
+                                                  }
+                                                  setModalState(() {
+                                                    final insertIdx = removedIdx
+                                                        .clamp(
+                                                          0,
+                                                          queuedPhotos.length,
+                                                        );
+                                                    queuedPhotos.insert(
+                                                      insertIdx,
+                                                      removedItem,
+                                                    );
+                                                  });
+                                                },
+                                              );
+                                            },
                                             child: Container(
                                               padding: const EdgeInsets.all(3),
                                               decoration: BoxDecoration(
@@ -409,9 +436,8 @@ class TakeSitePhotoSheet {
                                                   BorderRadius.circular(3.0),
                                             ),
                                             child: Text(
-                                              DateFormat(
-                                                'dd MMM • hh:mm a',
-                                              ).format(item.capturedAt),
+                                              DateFormat('dd MMM • hh:mm a')
+                                                  .format(item.capturedAt),
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: const TextStyle(
@@ -441,25 +467,24 @@ class TakeSitePhotoSheet {
                                         : () async {
                                             try {
                                               final allowed =
-                                                  await PermissionService
-                                                      .requestCamera(
-                                                        modalContext,
-                                                      );
+                                                  await PermissionService.requestCamera(
+                                                    modalContext,
+                                                  );
                                               if (!allowed) return;
                                               setModalState(
                                                 () => isCapturing = true,
                                               );
                                               final picker = ImagePicker();
-                                              final XFile? file =
-                                                  await picker.pickImage(
-                                                source: ImageSource.camera,
-                                                maxWidth: 1920,
-                                                maxHeight: 1080,
-                                                imageQuality: 85,
-                                              );
+                                              final XFile? file = await picker
+                                                  .pickImage(
+                                                    source: ImageSource.camera,
+                                                    maxWidth: 1920,
+                                                    maxHeight: 1080,
+                                                    imageQuality: 85,
+                                                  );
                                               if (file != null) {
-                                                final pickedBytes =
-                                                    await file.readAsBytes();
+                                                final pickedBytes = await file
+                                                    .readAsBytes();
                                                 setModalState(() {
                                                   queuedPhotos.add(
                                                     _QueuedSitePhoto(
@@ -522,10 +547,9 @@ class TakeSitePhotoSheet {
                                         : () async {
                                             try {
                                               final allowed =
-                                                  await PermissionService
-                                                      .requestMediaOrStorage(
-                                                        modalContext,
-                                                      );
+                                                  await PermissionService.requestMediaOrStorage(
+                                                    modalContext,
+                                                  );
                                               if (!allowed) return;
                                               setModalState(
                                                 () => isCapturing = true,
@@ -533,16 +557,16 @@ class TakeSitePhotoSheet {
                                               final picker = ImagePicker();
                                               final List<XFile> files =
                                                   await picker.pickMultiImage(
-                                                maxWidth: 1920,
-                                                maxHeight: 1080,
-                                                imageQuality: 85,
-                                              );
+                                                    maxWidth: 1920,
+                                                    maxHeight: 1080,
+                                                    imageQuality: 85,
+                                                  );
                                               if (files.isNotEmpty) {
                                                 final loaded =
                                                     <_QueuedSitePhoto>[];
                                                 for (final f in files) {
-                                                  final b =
-                                                      await f.readAsBytes();
+                                                  final b = await f
+                                                      .readAsBytes();
                                                   loaded.add(
                                                     _QueuedSitePhoto(
                                                       path: f.path,
@@ -615,24 +639,23 @@ class TakeSitePhotoSheet {
                                         : () async {
                                             try {
                                               final allowed =
-                                                  await PermissionService
-                                                      .requestMediaOrStorage(
-                                                        modalContext,
-                                                      );
+                                                  await PermissionService.requestMediaOrStorage(
+                                                    modalContext,
+                                                  );
                                               if (!allowed) return;
                                               setModalState(
                                                 () => isCapturing = true,
                                               );
                                               final results =
                                                   await FilePicker.pickFiles(
-                                                type: FileType.image,
-                                              );
+                                                    type: FileType.image,
+                                                  );
                                               if (results.isNotEmpty) {
                                                 final loaded =
                                                     <_QueuedSitePhoto>[];
                                                 for (final r in results) {
-                                                  final b =
-                                                      await r.readAsBytes();
+                                                  final b = await r
+                                                      .readAsBytes();
                                                   loaded.add(
                                                     _QueuedSitePhoto(
                                                       path: r.path ?? r.name,
@@ -701,9 +724,7 @@ class TakeSitePhotoSheet {
                           if (queuedPhotos.isNotEmpty) ...[
                             const SizedBox(height: 8),
                             InkWell(
-                              onTap: () => setModalState(() {
-                                queuedPhotos.clear();
-                              }),
+                              onTap: () => setModalState(queuedPhotos.clear),
                               borderRadius: BorderRadius.circular(3.0),
                               child: const Padding(
                                 padding: EdgeInsets.symmetric(
@@ -783,15 +804,17 @@ class TakeSitePhotoSheet {
                     InstantPressFeedback(
                       child: ElevatedButton.icon(
                         onPressed: () {
-                          final baseTitle = textController.text.trim().isNotEmpty
+                          final baseTitle =
+                              textController.text.trim().isNotEmpty
                               ? textController.text.trim()
                               : 'Site Photo';
                           final now = DateTime.now();
                           final retentionMonths =
                               StorageService.getPhotoRetentionMonths();
-                          final reservedUntil = DateFormat('dd MMM yyyy').format(
-                            now.add(Duration(days: retentionMonths * 30)),
-                          );
+                          final reservedUntil = DateFormat('dd MMM yyyy')
+                              .format(
+                                now.add(Duration(days: retentionMonths * 30)),
+                              );
                           final projId = (project['id'] ?? '').toString();
 
                           final itemsToSave = queuedPhotos.isNotEmpty
@@ -799,9 +822,8 @@ class TakeSitePhotoSheet {
                               : <_QueuedSitePhoto>[];
 
                           if (itemsToSave.isEmpty) {
-                            final timestamp = DateFormat(
-                              'dd MMM yyyy, hh:mm a',
-                            ).format(now);
+                            final timestamp = DateFormat('dd MMM yyyy, hh:mm a')
+                                .format(now);
                             final photoPayload = <String, dynamic>{
                               'id': 'photo_${now.millisecondsSinceEpoch}',
                               'title': baseTitle,
@@ -824,9 +846,8 @@ class TakeSitePhotoSheet {
                           for (var i = 0; i < itemsToSave.length; i++) {
                             final item = itemsToSave[i];
                             final photoTime = item.capturedAt;
-                            final timestamp = DateFormat(
-                              'dd MMM yyyy, hh:mm a',
-                            ).format(photoTime);
+                            final timestamp = DateFormat('dd MMM yyyy, hh:mm a')
+                                .format(photoTime);
                             final photoId =
                                 'photo_${now.millisecondsSinceEpoch}_$i';
                             final itemTitle = itemsToSave.length > 1
@@ -865,8 +886,7 @@ class TakeSitePhotoSheet {
                                   if (context.mounted) {
                                     AppNotification.show(
                                       context,
-                                      message:
-                                          'Photo saved on phone. It will upload when you\'re back online.',
+                                      message: 'Photo saved on phone. It will upload when you\'re back online.',
                                       backgroundColor: AppColors.warning,
                                     );
                                   }
@@ -880,12 +900,14 @@ class TakeSitePhotoSheet {
                                 );
                                 if (pIdx != -1 &&
                                     projects[pIdx]['photos'] is List) {
-                                  final photos = List<Map<String, dynamic>>.from(
-                                    (projects[pIdx]['photos'] as List).map(
-                                      (e) =>
-                                          Map<String, dynamic>.from(e as Map),
-                                    ),
-                                  );
+                                  final photos =
+                                      List<Map<String, dynamic>>.from(
+                                        (projects[pIdx]['photos'] as List).map(
+                                          (e) => Map<String, dynamic>.from(
+                                            e as Map,
+                                          ),
+                                        ),
+                                      );
                                   final phIdx = photos.indexWhere(
                                     (ph) => ph['id'] == photoId,
                                   );

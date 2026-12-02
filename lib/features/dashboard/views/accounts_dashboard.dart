@@ -1,14 +1,11 @@
-import 'dart:convert';
-import 'dart:io';
-
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_constants.dart';
-import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_sizes.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/cloud_network_image.dart';
 import '../../../core/widgets/stat_card.dart';
@@ -20,7 +17,6 @@ import '../../../core/models/invoice_model.dart';
 import '../../../core/utils/app_notification.dart';
 import '../../../core/widgets/expanded_detail_dialog.dart';
 import '../../../core/widgets/full_screen_media_viewer.dart';
-import '../../../core/widgets/pill_box.dart';
 import '../../../core/widgets/screen_layout.dart';
 import '../../../core/services/pdf_service.dart';
 import '../../../core/permissions/app_permissions.dart';
@@ -38,10 +34,10 @@ class AccountsDashboard extends StatefulWidget {
 }
 
 class _AccountsDashboardState extends State<AccountsDashboard> {
+  int _selectedTabIndex = 0; // 0 = Incoming, 1 = Outgoing
   final List<Map<String, dynamic>> _invoices = [];
   final List<Map<String, dynamic>> _expenses = [];
   final List<Map<String, dynamic>> _receipts = [];
-  String _selectedIncomingTab = 'Invoices';
 
   @override
   void initState() {
@@ -102,13 +98,11 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
     if (updated != null && mounted) {
       setState(() {
         final idx = _invoices.indexWhere(
-          (i) => i['id'] == updated['id'] || i['invoiceNumber'] == updated['id'],
+          (i) =>
+              i['id'] == updated['id'] || i['invoiceNumber'] == updated['id'],
         );
         if (idx != -1) {
-          _invoices[idx] = {
-            ..._invoices[idx],
-            ...updated,
-          };
+          _invoices[idx] = {..._invoices[idx], ...updated};
         } else {
           _invoices.clear();
           _invoices.addAll(StorageService.getInvoices());
@@ -127,6 +121,9 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
         } else {
           _expenses.insert(0, Map<String, dynamic>.from(exp));
         }
+        if (exp['source'] == 'accounts') {
+          _selectedTabIndex = 1;
+        }
       });
       StorageService.saveExpenses(_expenses);
     }
@@ -142,77 +139,32 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
         } else {
           _receipts.insert(0, Map<String, dynamic>.from(rec));
         }
+        if (rec['invoiceId'] == null) {
+          _selectedTabIndex = 0;
+        }
       });
       StorageService.saveReceipts(_receipts);
     }
   }
 
   void _onProjectCreated() {
-    final newProj = MobileActionSheets.projectCreatedNotifier.value;
-    if (newProj != null && mounted) {
-      // Auto-generate mobilization advance invoice if originating from sales lead conversion
-      final originLeadId = newProj['originLeadId'];
-      if (originLeadId == null || originLeadId.toString().isEmpty) {
-        return;
-      }
+    // Mobilization advance auto-generation removed.
+  }
 
-      final projName = newProj['name'] as String? ?? 'Turnkey Site';
-      final clientName =
-          (newProj['client'] ?? newProj['location'] ?? 'Client') as String;
-      final budgetStr = (newProj['budget'] ?? '₹ 0') as String;
-      final rawBudget = CurrencyUtils.parseAmount(budgetStr);
+  bool _isInvoiceTransaction(Map<String, dynamic> item) {
+    final direction = (item['direction'] ?? '').toString().toLowerCase();
+    if (direction == 'outgoing') return false;
+    final id = (item['id'] ?? '').toString();
+    if (id.startsWith('RCP-') || item['receiptNumber'] != null) return false;
+    return true;
+  }
 
-      // Auto-generate 10% mobilization advance invoice for the newly created turnkey project
-      final advanceAmount =
-          rawBudget > 0 ? (rawBudget * 0.10).round() : 100000;
-      final advanceFormatted = CurrencyUtils.formatInr(advanceAmount);
-
-      final invId =
-          'INV-${DateTime.now().millisecondsSinceEpoch % 100000}';
-      final autoInvoice = {
-        'id': invId,
-        'invoiceNumber': invId,
-        'title': '$projName - Mobilization Advance (10%)',
-        'client': clientName,
-        'project': projName,
-        'projectId': newProj['id'],
-        'leadId': originLeadId.toString(),
-        'leadName': clientName,
-        'amount': advanceFormatted,
-        'status': 'Pending Payment',
-        'dueDate': DateFormat('dd MMM yyyy')
-            .format(DateTime.now().add(const Duration(days: 7))),
-        'date': DateFormat('dd MMM yyyy').format(DateTime.now()),
-        'color': AppColors.warning,
-        'statusColor': AppColors.warning,
-        'qrCodeBase64': AppConstants.samplePaymentQrBase64,
-        'upiId': AppConstants.defaultUpiId,
-        'items': [
-          {
-            'desc': 'Turnkey mobilization & procurement advance (10%)',
-            'amount': advanceFormatted,
-          }
-        ],
-        'createdAt': DateTime.now().toIso8601String(),
-      };
-
-      if (!_invoices.any(
-        (inv) =>
-            inv['project'] == projName &&
-            (inv['title'] ?? '')
-                .toString()
-                .contains('Mobilization Advance'),
-      )) {
-        setState(() {
-          _invoices.insert(0, autoInvoice);
-        });
-        StorageService.saveInvoices(_invoices);
-        BackendManager.instance.createInvoice(
-          InvoiceModel.fromMap(autoInvoice),
-        );
-        MobileActionSheets.invoiceCreatedNotifier.value = autoInvoice;
-      }
-    }
+  bool _isReceiptTransaction(Map<String, dynamic> item) {
+    final direction = (item['direction'] ?? '').toString().toLowerCase();
+    if (direction == 'outgoing') return false;
+    final id = (item['id'] ?? '').toString();
+    if (id.startsWith('INV-') || item['invoiceNumber'] != null) return false;
+    return true;
   }
 
   @override
@@ -241,8 +193,9 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
     for (final exp in _expenses) {
       totalDisbursed += CurrencyUtils.parseAmount(exp['amount']);
     }
-    final outgoingStr =
-        totalDisbursed > 0 ? CurrencyUtils.formatInr(totalDisbursed) : '₹ 0';
+    final outgoingStr = totalDisbursed > 0
+        ? CurrencyUtils.formatInr(totalDisbursed)
+        : '₹ 0';
 
     int unlinkedReceipts = 0;
     for (final rec in _receipts) {
@@ -252,13 +205,21 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
       }
     }
     final totalIncoming = totalInvoiced + unlinkedReceipts;
-    final incomingStr =
-        totalIncoming > 0 ? CurrencyUtils.formatInr(totalIncoming) : '₹ 0';
+    final incomingStr = totalIncoming > 0
+        ? CurrencyUtils.formatInr(totalIncoming)
+        : '₹ 0';
 
-    final isWide = MediaQuery.of(context).size.width > 900;
-    final isIncomingEmpty = _selectedIncomingTab == 'Invoices'
-        ? _invoices.isEmpty
-        : _receipts.isEmpty;
+    final visibleInvoices = _invoices.where(_isInvoiceTransaction).toList();
+    final visibleReceipts = _receipts.where(_isReceiptTransaction).toList();
+
+    // Build a single unified Incoming list (deduplicating auto-created receipts
+    // linked to an already-listed settled entry).
+    final incomingEntries = <({bool isInvoice, Map<String, dynamic> data})>[
+      for (final rec in visibleReceipts)
+        if (!settledInvoiceIds.contains(rec['invoiceId']?.toString()))
+          (isInvoice: false, data: rec),
+      for (final inv in visibleInvoices) (isInvoice: true, data: inv),
+    ];
 
     final incomingPane = Container(
       key: const Key('accounts_incoming_pane'),
@@ -276,76 +237,62 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: AppColors.success.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(5.0),
-                      ),
-                      child: const Icon(
-                        Icons.south_west_rounded,
-                        size: 16,
-                        color: AppColors.success,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          'Incoming (Receivables & Receipts)',
-                          style: AppTypography.titleMedium(isDark),
-                        ),
-                      ),
-                    ),
-                  ],
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: AppColors.success.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(5.0),
+                  ),
+                  child: const Icon(
+                    Icons.south_west_rounded,
+                    size: 16,
+                    color: AppColors.success,
+                  ),
                 ),
-                const SizedBox(height: 10),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      PillBox(
-                        label: 'Invoices (${_invoices.length})',
-                        isSelected: _selectedIncomingTab == 'Invoices',
-                        activeColor: AppColors.brandPeach,
-                        icon: Icons.receipt_long_rounded,
-                        onSelected: () =>
-                            setState(() => _selectedIncomingTab = 'Invoices'),
-                      ),
-                      const SizedBox(width: 8),
-                      PillBox(
-                        label: 'Receipts (${_receipts.length})',
-                        isSelected: _selectedIncomingTab == 'Receipts',
-                        activeColor: AppColors.brandPeach,
-                        icon: Icons.receipt_rounded,
-                        onSelected: () =>
-                            setState(() => _selectedIncomingTab = 'Receipts'),
-                      ),
-                    ],
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Invoices & Payment Receipts',
+                    style: AppTypography.titleMedium(isDark),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.success.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(4.0),
+                  ),
+                  child: Text(
+                    '${incomingEntries.length}',
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.success,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
           const Divider(height: 1),
-          FilterSwitcher(
-            child: Container(
-              key: ValueKey(_selectedIncomingTab),
-              width: double.infinity,
-              padding: isIncomingEmpty
-                  ? const EdgeInsets.symmetric(vertical: 40, horizontal: 20)
-                  : EdgeInsets.zero,
-              child: _selectedIncomingTab == 'Invoices'
-                  ? _buildInvoicesSection(context, isDark, canManageAccounts)
-                  : _buildReceiptsSection(context, isDark, canManageAccounts),
+          Container(
+            width: double.infinity,
+            padding: incomingEntries.isEmpty
+                ? const EdgeInsets.symmetric(vertical: 40, horizontal: 20)
+                : EdgeInsets.zero,
+            child: _buildIncomingSection(
+              context,
+              isDark,
+              canManageAccounts,
+              incomingEntries,
             ),
           ),
         ],
@@ -385,13 +332,10 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Outgoing (Payables & Expenses)',
-                      style: AppTypography.titleMedium(isDark),
-                    ),
+                  child: Text(
+                    'Disbursements & Site Expenses',
+                    style: AppTypography.titleMedium(isDark),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -405,7 +349,7 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                     borderRadius: BorderRadius.circular(4.0),
                   ),
                   child: Text(
-                    '${_expenses.length} Vouchers',
+                    '${_expenses.length}',
                     style: const TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w700,
@@ -430,30 +374,20 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
 
     return ScreenScrollView(
       children: [
-        const ScreenHeader(
-          'Finance, Invoicing & Expense Control',
-          subtitle:
-              'Manage incoming client invoices & receipts and outgoing vendor & site expenses',
-        ),
+        const ScreenHeader('Accounts'),
         const SizedBox(height: ScreenLayout.headerGap),
-        // Financial KPIs (Compact StatStrip: Total Incoming & Total Outgoing)
+        // Financial KPIs (Simple Incoming & Outgoing totals only)
         StatStrip(
           cards: [
             StatCard(
               title: 'Total Incoming',
               value: incomingStr,
-              subtitle: (_invoices.isEmpty && _receipts.isEmpty)
-                  ? null
-                  : '${_invoices.length} invoices • ${_receipts.length} receipts',
               icon: Icons.south_west_rounded,
               accentColor: AppColors.success,
             ),
             StatCard(
               title: 'Total Outgoing',
               value: outgoingStr,
-              subtitle: _expenses.isEmpty
-                  ? null
-                  : '${_expenses.length} expense vouchers',
               icon: Icons.north_east_rounded,
               accentColor: AppColors.warning,
             ),
@@ -462,65 +396,194 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
         if (!canManageAccounts) ...[
           const SizedBox(height: ScreenLayout.noticeGap),
           ReadOnlyNotice(
-            'Confidential Financial Ledger: Signed in as ${auth.currentRole.title}. Financial vouchers, ledger mutations, and invoices are restricted to Accounts & Proprietor.',
+            'Read-only access for ${auth.currentRole.title}. Only Accounts & Proprietor can edit.',
           ),
         ],
         const SizedBox(height: ScreenLayout.sectionGap),
-        if (isWide)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: incomingPane),
-              const SizedBox(width: ScreenLayout.gridGap),
-              Expanded(child: outgoingPane),
-            ],
-          )
-        else ...[
-          incomingPane,
-          const SizedBox(height: ScreenLayout.itemGap),
-          outgoingPane,
-        ],
+        _buildAccountsTabSwitcher(
+          isDark: isDark,
+          incomingCount: incomingEntries.length,
+          outgoingCount: _expenses.length,
+        ),
+        const SizedBox(height: ScreenLayout.listGap),
+        FilterSwitcher(
+          child: _selectedTabIndex == 0 ? incomingPane : outgoingPane,
+        ),
       ],
     );
   }
 
-  Widget _buildInvoicesSection(
+  Widget _buildAccountsTabSwitcher({
+    required bool isDark,
+    required int incomingCount,
+    required int outgoingCount,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkCard : AppColors.lightCard,
+        borderRadius: BorderRadius.circular(8.0),
+        border: Border.all(
+          color: (isDark ? AppColors.darkBorder : AppColors.lightBorder)
+              .withValues(alpha: 0.8),
+          width: 0.8,
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _buildAccountsTabButton(
+              tabKey: const Key('accounts_incoming_tab'),
+              title: 'Incoming',
+              count: '$incomingCount',
+              icon: Icons.south_west_rounded,
+              accentColor: AppColors.success,
+              isSelected: _selectedTabIndex == 0,
+              isDark: isDark,
+              onTap: () => setState(() => _selectedTabIndex = 0),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: _buildAccountsTabButton(
+              tabKey: const Key('accounts_outgoing_tab'),
+              title: 'Outgoing',
+              count: '$outgoingCount',
+              icon: Icons.north_east_rounded,
+              accentColor: AppColors.warning,
+              isSelected: _selectedTabIndex == 1,
+              isDark: isDark,
+              onTap: () => setState(() => _selectedTabIndex = 1),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAccountsTabButton({
+    required Key tabKey,
+    required String title,
+    required String count,
+    required IconData icon,
+    required Color accentColor,
+    required bool isSelected,
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      key: tabKey,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      borderRadius: BorderRadius.circular(6.0),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeInOut,
+        constraints: const BoxConstraints(
+          minHeight: AppSizes.segmentedTabHeight,
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? accentColor.withValues(alpha: isDark ? 0.2 : 0.16)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(6.0),
+          border: Border.all(
+            color: isSelected ? accentColor : Colors.transparent,
+            width: 1.2,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 16,
+              color: isSelected
+                  ? accentColor
+                  : (isDark
+                        ? AppColors.textLightSecondary
+                        : AppColors.textDarkSecondary),
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                    color: isSelected
+                        ? (isDark ? Colors.white : Colors.black87)
+                        : (isDark
+                              ? AppColors.textLightSecondary
+                              : AppColors.textDarkSecondary),
+                  ),
+                  maxLines: 1,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? accentColor
+                    : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                count,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.bold,
+                  color: isSelected
+                      ? Colors.black
+                      : (isDark
+                            ? AppColors.textLightPrimary
+                            : AppColors.textDarkPrimary),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildIncomingSection(
     BuildContext context,
     bool isDark,
     bool canManageAccounts,
+    List<({bool isInvoice, Map<String, dynamic> data})> entries,
   ) {
-    if (_invoices.isEmpty) {
+    if (entries.isEmpty) {
       return Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
-            Icons.receipt_long_outlined,
-            size: 44,
-            color: isDark
-                ? AppColors.textLightMuted
-                : AppColors.textDarkMuted,
+            Icons.south_west_rounded,
+            size: 40,
+            color: isDark ? AppColors.textLightMuted : AppColors.textDarkMuted,
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Text(
-            'No Invoices Generated',
+            'No Incoming Transactions',
             style: AppTypography.titleMedium(isDark),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'No invoices yet. Tap below to create your first invoice.',
-            textAlign: TextAlign.center,
-            style: AppTypography.bodySmall(isDark),
           ),
           if (canManageAccounts) ...[
             const SizedBox(height: 14),
             FilledButton.icon(
-              onPressed: () => MobileActionSheets.showCreateInvoiceSheet(context),
+              onPressed: () => MobileActionSheets.showAddReceiptSheet(context),
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.brandPeach,
                 foregroundColor: Colors.black,
               ),
-              icon: const Icon(Icons.receipt_long_rounded, size: 18),
-              label: Text(AppStrings.tr('New Invoice')),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('Add Incoming'),
             ),
           ],
         ],
@@ -530,13 +593,104 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
     return ListView.separated(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      itemCount: _invoices.length,
-      separatorBuilder: (context, index) => const Divider(),
+      itemCount: entries.length,
+      separatorBuilder: (context, index) => const Divider(height: 1),
       itemBuilder: (context, index) {
-        final inv = _invoices[index];
+        final entry = entries[index];
+        if (!entry.isInvoice) {
+          final rec = entry.data;
+          final color = (rec['statusColor'] as Color?) ?? AppColors.success;
+          final party = (rec['party'] ?? 'Client').toString();
+          final project = (rec['project'] ?? '').toString();
+          final mode = (rec['paymentMode'] ?? '').toString();
+          final date = (rec['date'] ?? '').toString();
+          final subtitleParts = <String>[
+            party,
+            if (project.isNotEmpty) project,
+            if (mode.isNotEmpty) mode,
+            if (date.isNotEmpty) date,
+          ];
+          return InkWell(
+            onTap: () => _showReceiptExpandedBox(
+              context,
+              rec,
+              isDark,
+              canManageAccounts,
+            ),
+            borderRadius: BorderRadius.circular(4.0),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppColors.success.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(6.0),
+                    ),
+                    child: const Icon(
+                      Icons.south_west_rounded,
+                      color: AppColors.success,
+                      size: 18,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          (rec['title'] as String?) ?? 'Incoming Payment',
+                          style: AppTypography.titleMedium(isDark),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitleParts.join(' • '),
+                          style: AppTypography.bodySmall(isDark),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        (rec['amount'] as String?) ?? '₹ 0',
+                        style: AppTypography.titleMedium(isDark),
+                      ),
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(4.0),
+                        ),
+                        child: Text(
+                          (rec['status'] as String?) ?? 'Received',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: color,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        final inv = entry.data;
         final color = (inv['statusColor'] as Color?) ?? AppColors.warning;
-        final projName = (inv['project'] ?? inv['projectName'] ?? '') as String;
-        final leadName = (inv['leadName'] ?? '') as String;
+        final projName = (inv['project'] ?? inv['projectName'] ?? '')
+            .toString();
+        final leadName = (inv['leadName'] ?? '').toString();
 
         return InkWell(
           onTap: () => _showInvoiceExpandedBox(context, inv, isDark),
@@ -548,13 +702,13 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.12),
+                    color: AppColors.success.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(6.0),
                   ),
-                  child: Icon(
-                    Icons.description_rounded,
-                    color: color,
-                    size: 20,
+                  child: const Icon(
+                    Icons.south_west_rounded,
+                    color: AppColors.success,
+                    size: 18,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -624,8 +778,9 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                                   vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: AppColors.brandOrange
-                                      .withValues(alpha: 0.12),
+                                  color: AppColors.brandOrange.withValues(
+                                    alpha: 0.12,
+                                  ),
                                   borderRadius: BorderRadius.circular(3.0),
                                 ),
                                 child: Row(
@@ -667,47 +822,23 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                       style: AppTypography.titleMedium(isDark),
                     ),
                     const SizedBox(height: 4),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 5,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.success.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(4.0),
-                          ),
-                          child: const Text(
-                            'Incoming',
-                            style: TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.success,
-                            ),
-                          ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(4.0),
+                      ),
+                      child: Text(
+                        inv['status'] as String,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: color,
                         ),
-                        const SizedBox(width: 4),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: color.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(4.0),
-                          ),
-                          child: Text(
-                            inv['status'] as String,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              color: color,
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ],
                 ),
@@ -729,22 +860,14 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
-            Icons.receipt_outlined,
-            size: 44,
-            color: isDark
-                ? AppColors.textLightMuted
-                : AppColors.textDarkMuted,
+            Icons.north_east_rounded,
+            size: 40,
+            color: isDark ? AppColors.textLightMuted : AppColors.textDarkMuted,
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Text(
-            'No Expense Vouchers Logged',
+            'No Outgoing Transactions',
             style: AppTypography.titleMedium(isDark),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'No expenses logged yet. Tap below to record site or material expenses.',
-            textAlign: TextAlign.center,
-            style: AppTypography.bodySmall(isDark),
           ),
           if (canManageAccounts) ...[
             const SizedBox(height: 14),
@@ -754,8 +877,8 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                 backgroundColor: AppColors.brandPeach,
                 foregroundColor: Colors.black,
               ),
-              icon: const Icon(Icons.payments_outlined, size: 18),
-              label: Text(AppStrings.tr('Record Expense')),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('Add Outgoing'),
             ),
           ],
         ],
@@ -783,11 +906,7 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                     color: color.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(6.0),
                   ),
-                  child: Icon(
-                    Icons.payments_outlined,
-                    color: color,
-                    size: 22,
-                  ),
+                  child: Icon(Icons.payments_outlined, color: color, size: 22),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
@@ -799,9 +918,30 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                         style: AppTypography.titleMedium(isDark),
                       ),
                       const SizedBox(height: 2),
-                      Text(
-                        '${exp['project']} • ${exp['category']} • ${exp['date']}',
-                        style: AppTypography.bodySmall(isDark),
+                      Builder(
+                        builder: (_) {
+                          final projLabel =
+                              (exp['project']?.toString().trim().isNotEmpty ==
+                                  true)
+                              ? exp['project'].toString().trim()
+                              : 'General Studio';
+                          final catLabel =
+                              (exp['category']?.toString().trim().isNotEmpty ==
+                                  true)
+                              ? exp['category'].toString().trim()
+                              : 'Site Expense';
+                          final dateLabel =
+                              (exp['date']?.toString().trim().isNotEmpty ==
+                                  true)
+                              ? exp['date'].toString().trim()
+                              : 'Today';
+                          return Text(
+                            '$projLabel • $catLabel • $dateLabel',
+                            style: AppTypography.bodySmall(isDark),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -866,219 +1006,19 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
     );
   }
 
-  Widget _buildReceiptsSection(
-    BuildContext context,
-    bool isDark,
-    bool canManageAccounts,
-  ) {
-    if (_receipts.isEmpty) {
-      return Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.receipt_outlined,
-            size: 44,
-            color: isDark
-                ? AppColors.textLightMuted
-                : AppColors.textDarkMuted,
-          ),
-          const SizedBox(height: 14),
-          Text(
-            'No Receipts Logged',
-            style: AppTypography.titleMedium(isDark),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Upload payment receipts, client remittance slips, or vendor bill scans.',
-            textAlign: TextAlign.center,
-            style: AppTypography.bodySmall(isDark),
-          ),
-          if (canManageAccounts) ...[
-            const SizedBox(height: 14),
-            FilledButton.icon(
-              onPressed: () => MobileActionSheets.showAddReceiptSheet(context),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.brandPeach,
-                foregroundColor: Colors.black,
-              ),
-              icon: const Icon(Icons.receipt_rounded, size: 18),
-              label: const Text('Add Receipt'),
-            ),
-          ],
-        ],
-      );
-    }
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (canManageAccounts)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Payment & Bill Receipts',
-                  style: AppTypography.titleMedium(isDark),
-                ),
-                TextButton.icon(
-                  onPressed: () =>
-                      MobileActionSheets.showAddReceiptSheet(context),
-                  icon: const Icon(
-                    Icons.add_rounded,
-                    size: 16,
-                    color: AppColors.brandPeach,
-                  ),
-                  label: const Text(
-                    'Add Receipt',
-                    style: TextStyle(
-                      color: AppColors.brandPeach,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12.5,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ListView.separated(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: _receipts.length,
-          separatorBuilder: (context, index) => const Divider(),
-          itemBuilder: (context, index) {
-            final rec = _receipts[index];
-            final color =
-                (rec['statusColor'] as Color?) ?? AppColors.success;
-            final party = (rec['party'] ?? 'Client / Vendor').toString();
-            final project = (rec['project'] ?? 'General Studio').toString();
-            final mode = (rec['paymentMode'] ?? 'UPI').toString();
-            final date = (rec['date'] ?? '').toString();
-            final hasAttachment = (rec['attachmentName'] ?? '').toString().isNotEmpty ||
-                (rec['attachmentBase64'] ?? '').toString().isNotEmpty ||
-                (rec['downloadUrl'] ?? '').toString().isNotEmpty;
-
-            return InkWell(
-              onTap: () => _showReceiptExpandedBox(
-                context,
-                rec,
-                isDark,
-                canManageAccounts,
-              ),
-              borderRadius: BorderRadius.circular(4.0),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(6.0),
-                      ),
-                      child: Icon(
-                        hasAttachment
-                            ? Icons.document_scanner_rounded
-                            : Icons.receipt_rounded,
-                        color: color,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            (rec['title'] as String?) ?? 'Payment Receipt',
-                            style: AppTypography.titleMedium(isDark),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '$party • $project • $mode • $date',
-                            style: AppTypography.bodySmall(isDark),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          (rec['amount'] as String?) ?? '₹ 0',
-                          style: AppTypography.titleMedium(isDark),
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 5,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.success.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(4.0),
-                              ),
-                              child: const Text(
-                                'Incoming',
-                                style: TextStyle(
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.success,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: color.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(4.0),
-                              ),
-                              child: Text(
-                                (rec['status'] as String?) ?? 'Verified',
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: color,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      ],
-    );
-  }
-
   void _showInvoiceExpandedBox(
     BuildContext context,
     Map<String, dynamic> inv,
     bool isDark,
   ) {
     final color = (inv['statusColor'] as Color?) ?? AppColors.warning;
-    final hasQr = (inv['qrCodePath'] != null &&
+    final hasQr =
+        (inv['qrCodePath'] != null &&
             inv['qrCodePath'].toString().isNotEmpty) ||
         (inv['qrCodeBase64'] != null &&
             inv['qrCodeBase64'].toString().isNotEmpty);
-    final invTitle = (inv['title'] != null && (inv['title'] as String).isNotEmpty)
+    final invTitle =
+        (inv['title'] != null && (inv['title'] as String).isNotEmpty)
         ? inv['title'] as String
         : (inv['client'] as String? ?? 'Tax Invoice');
     final invId = inv['id']?.toString() ?? 'INV';
@@ -1172,15 +1112,14 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
             foregroundColor: Colors.black,
           ),
           icon: Icon(
-            hasQr ? Icons.qr_code_2_rounded : Icons.add_photo_alternate_outlined,
+            hasQr
+                ? Icons.qr_code_2_rounded
+                : Icons.add_photo_alternate_outlined,
             size: 15,
           ),
           label: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(
-              hasQr ? 'Pay via QR' : 'Upload QR',
-              maxLines: 1,
-            ),
+            child: Text(hasQr ? 'Pay via QR' : 'Upload QR', maxLines: 1),
           ),
           onPressed: () {
             Navigator.of(dialogCtx).pop();
@@ -1244,20 +1183,20 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
             isDark: isDark,
             metrics: [
               DetailMetric(
-                label: 'Disbursed Amount',
+                label: 'Amount',
                 value: amount,
                 color: color,
                 icon: Icons.currency_rupee_rounded,
               ),
               DetailMetric(
-                label: 'Voucher Date',
+                label: 'Date',
                 value: date.isNotEmpty ? date : 'Recorded',
                 icon: Icons.calendar_today_rounded,
               ),
             ],
           ),
           const SizedBox(height: 16),
-          DetailSectionTitle(label: 'Voucher Breakdown', isDark: isDark),
+          DetailSectionTitle(label: 'Outgoing Details', isDark: isDark),
           DetailInfoRow(
             icon: Icons.apartment_rounded,
             label: 'Project Site',
@@ -1298,48 +1237,64 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
     BoxFit fit = BoxFit.cover,
   }) {
     final isImg = (rec['isImageAttachment'] as bool?) ?? true;
-    final path = rec['attachmentPath']?.toString();
-    final b64 = rec['attachmentBase64']?.toString();
-    final url = rec['downloadUrl']?.toString();
-
     if (!isImg) return null;
-    if (path != null &&
-        path.isNotEmpty &&
-        !path.startsWith('http') &&
-        !kIsWeb &&
-        File(path).existsSync()) {
-      return Image.file(File(path), height: height, fit: fit);
-    }
-    if (b64 != null && b64.isNotEmpty) {
-      try {
-        return Image.memory(base64Decode(b64), height: height, fit: fit);
-      } catch (_) {}
-    }
-    if (url != null && url.isNotEmpty) {
-      return CloudNetworkImage(url: url, height: height, fit: fit);
-    }
-    return null;
+    return CloudNetworkImage.buildAttachment(
+      localPath: rec['attachmentPath']?.toString(),
+      base64Data: rec['attachmentBase64']?.toString(),
+      networkUrl: rec['downloadUrl']?.toString(),
+      height: height,
+      fit: fit,
+    );
   }
 
   Future<void> _deleteReceipt(Map<String, dynamic> rec) async {
     final id = rec['id']?.toString() ?? '';
+    final title = (rec['title'] as String?) ?? 'Payment Receipt';
     final storagePath = rec['storagePath']?.toString();
     final downloadUrl = rec['downloadUrl']?.toString();
+    final removedIndex = _receipts.indexWhere((r) => r['id'] == id);
+    final snapshot = Map<String, dynamic>.from(rec);
 
     setState(() {
-      _receipts.removeWhere((r) => r['id'] == id);
+      if (removedIndex != -1) {
+        _receipts.removeAt(removedIndex);
+      } else {
+        _receipts.removeWhere((r) => r['id'] == id);
+      }
     });
     await StorageService.saveReceipts(_receipts);
-    if (id.isNotEmpty) {
-      BackendManager.instance.deleteDocument('receipts', id);
-    }
-    if ((storagePath != null && storagePath.isNotEmpty) ||
-        (downloadUrl != null && downloadUrl.isNotEmpty)) {
-      CloudStorageService.deleteFile(
-        storagePath: storagePath,
-        downloadUrl: downloadUrl,
-      );
-    }
+    if (!mounted) return;
+
+    AppNotification.showUndo(
+      context,
+      message: 'Receipt "$title" removed from ledger.',
+      onUndo: () {
+        if (!mounted) return;
+        setState(() {
+          if (!_receipts.any((r) => r['id'] == id)) {
+            final insertIdx =
+                (removedIndex >= 0 ? removedIndex : _receipts.length).clamp(
+                  0,
+                  _receipts.length,
+                );
+            _receipts.insert(insertIdx, snapshot);
+          }
+        });
+        StorageService.saveReceipts(_receipts);
+      },
+      onCommit: () {
+        if (id.isNotEmpty) {
+          BackendManager.instance.deleteDocument('receipts', id);
+        }
+        if ((storagePath != null && storagePath.isNotEmpty) ||
+            (downloadUrl != null && downloadUrl.isNotEmpty)) {
+          CloudStorageService.deleteFile(
+            storagePath: storagePath,
+            downloadUrl: downloadUrl,
+          );
+        }
+      },
+    );
   }
 
   void _showReceiptExpandedBox(
@@ -1433,7 +1388,10 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
             ),
           if (preview != null || attachmentName.isNotEmpty) ...[
             const SizedBox(height: 14),
-            DetailSectionTitle(label: 'Receipt Scan / Attachment', isDark: isDark),
+            DetailSectionTitle(
+              label: 'Receipt Scan / Attachment',
+              isDark: isDark,
+            ),
             InkWell(
               key: const Key('receipt_attachment_fullscreen_tap'),
               borderRadius: BorderRadius.circular(6.0),
@@ -1540,12 +1498,6 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
             onPressed: () async {
               Navigator.of(dialogCtx).pop();
               await _deleteReceipt(rec);
-              if (mounted) {
-                AppNotification.show(
-                  this.context,
-                  message: 'Receipt "$title" removed from ledger.',
-                );
-              }
             },
           ),
         ElevatedButton(

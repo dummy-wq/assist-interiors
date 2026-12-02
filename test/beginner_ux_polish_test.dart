@@ -29,23 +29,27 @@ void main() {
     await StorageService.clearUsers();
   });
 
-  test('Production AuthProvider starts with empty studio (only Master Proprietor)', () {
-    final prodAuth = AuthProvider(autoDemoLogin: false);
+  test('Production AuthProvider starts clean and requires initial Proprietor setup', () {
+    final prodAuth = AuthProvider();
     expect(prodAuth.shouldShowOnboardingTips, isTrue);
-    expect(prodAuth.approvedUsers.length, equals(1));
-    expect(prodAuth.approvedUsers.first.id, equals('USR-001'));
-    expect(prodAuth.approvedUsers.first.role, equals(UserRole.proprietor));
+    expect(prodAuth.isAuthenticated, isFalse);
+    expect(prodAuth.needsProprietorSetup, isTrue);
+    expect(prodAuth.approvedUsers, isEmpty);
     expect(prodAuth.pendingUsers, isEmpty);
     expect(StorageService.getProjects(), isEmpty);
     expect(StorageService.getLeads(), isEmpty);
   });
 
   test('Proprietor resetStaffPassword updates staff credentials & login works with new password', () {
-    final auth = AuthProvider(autoDemoLogin: true);
-    auth.switchRole(UserRole.proprietor);
+    final auth = AuthProvider()
+      ..establishTestSession(
+        role: UserRole.proprietor,
+        seedTeamDirectory: true,
+      );
 
-    final supervisor =
-        auth.approvedUsers.firstWhere((u) => u.role == UserRole.supervisor);
+    final supervisor = auth.approvedUsers.firstWhere(
+      (u) => u.role == UserRole.supervisor,
+    );
 
     final ok = auth.resetStaffPassword(
       userId: supervisor.id,
@@ -62,78 +66,82 @@ void main() {
     expect(auth.currentUser?.id, equals(supervisor.id));
   });
 
-  test('Text scale factor updates and persists via StorageService', () {
-    final auth = AuthProvider(autoDemoLogin: true);
-    expect(auth.textScaleFactor, equals(1.0));
-
-    auth.setTextScaleFactor(1.15);
-    expect(auth.textScaleFactor, equals(1.15));
-    expect(StorageService.getTextScaleFactor(), equals(1.15));
-  });
-
   test('Plain English labels map confusing jargon consistently', () {
     expect(AppStrings.tr('Upload BOQ'), equals('Upload Material List'));
     expect(AppStrings.tr('Add Amendment'), equals('New Change Request'));
     expect(AppStrings.tr('Take Site Photo'), equals('Take Site Photo'));
   });
 
-  testWidgets('SyncStatusBadge renders minimal theme-matched icon with status tooltip', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(body: Center(child: SyncStatusBadge())),
-      ),
-    );
-    await tester.pumpAndSettle();
+  testWidgets(
+    'SyncStatusBadge renders minimal theme-matched icon with status tooltip',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: Center(child: SyncStatusBadge())),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
-    final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
-    expect(tooltip.message, equals('Offline – will sync later'));
-  });
+      expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
+      final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
+      expect(tooltip.message, equals('Offline – will sync later'));
+    },
+  );
 
-  testWidgets('RoleOnboardingGuide displays tailored quick tips and navigates steps', (tester) async {
-    tester.view.physicalSize = const Size(500, 900);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(() => tester.view.resetPhysicalSize());
+  testWidgets(
+    'RoleOnboardingGuide displays tailored quick tips and navigates steps',
+    (tester) async {
+      tester.view.physicalSize = const Size(500, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: Center(
-              child: ElevatedButton(
-                onPressed: () => RoleOnboardingGuide.show(
-                  context,
-                  role: UserRole.supervisor,
-                  force: true,
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () => RoleOnboardingGuide.show(
+                    context,
+                    role: UserRole.supervisor,
+                    force: true,
+                  ),
+                  child: const Text('Open Guide'),
                 ),
-                child: const Text('Open Guide'),
               ),
             ),
           ),
         ),
-      ),
+      );
+
+      await tester.tap(find.text('Open Guide'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('1/4'), findsOneWidget);
+
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('2/4'), findsOneWidget);
+      expect(find.text('Simple Bottom Tabs'), findsOneWidget);
+
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('3/4'), findsOneWidget);
+      expect(find.textContaining('Take Site Photo'), findsWidgets);
+    },
+  );
+
+  testWidgets('ResetStaffPasswordDialog validates & resets password', (
+    tester,
+  ) async {
+    final auth = AuthProvider()
+      ..establishTestSession(
+        role: UserRole.proprietor,
+        seedTeamDirectory: true,
+      );
+    final staff = auth.approvedUsers.firstWhere(
+      (u) => u.role == UserRole.designer,
     );
-
-    await tester.tap(find.text('Open Guide'));
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('1/4'), findsOneWidget);
-
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('2/4'), findsOneWidget);
-    expect(find.text('Simple Bottom Tabs'), findsOneWidget);
-
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('3/4'), findsOneWidget);
-    expect(find.textContaining('Take Site Photo'), findsWidgets);
-  });
-
-  testWidgets('ResetStaffPasswordDialog validates & resets password', (tester) async {
-    final auth = AuthProvider(autoDemoLogin: true);
-    auth.switchRole(UserRole.proprietor);
-    final staff = auth.approvedUsers.firstWhere((u) => u.role == UserRole.designer);
 
     await tester.pumpWidget(
       ChangeNotifierProvider<AuthProvider>.value(
@@ -142,7 +150,8 @@ void main() {
           home: Builder(
             builder: (context) => Scaffold(
               body: ElevatedButton(
-                onPressed: () => ResetStaffPasswordDialog.show(context, targetUser: staff),
+                onPressed: () =>
+                    ResetStaffPasswordDialog.show(context, targetUser: staff),
                 child: const Text('Open Reset'),
               ),
             ),
@@ -166,140 +175,148 @@ void main() {
     expect(auth.login(staff.email, 'Design@2027'), isTrue);
   });
 
-  testWidgets('Expanded project card filters tabs by role and supports Undo photo delete', (tester) async {
-    tester.view.physicalSize = const Size(800, 1200);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(() => tester.view.resetPhysicalSize());
+  testWidgets(
+    'Expanded project card filters tabs by role and supports Undo photo delete',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
 
-    await StorageService.saveProjects([
-      {
-        'id': 'proj_ux_1',
-        'name': 'Maple Residency',
-        'client': 'Kiran Rao',
-        'budget': '₹ 40,00,000',
-        'spent': '₹ 12,00,000',
-        'pm': 'Vikram',
-        'supervisor': 'Suresh',
-        'handover': 'Dec 2026',
-        'status': 'Active',
-        'progress': 0.5,
-        'stages': <Map<String, dynamic>>[],
-        'photos': [
-          {
-            'id': 'ph_ux_1',
-            'title': 'False ceiling grid check',
-            'tag': 'Living Room',
-            'timestamp': '10 Nov 2026, 02:30 PM',
-            'capturedBy': 'Suresh',
-            'note': 'Framing complete',
-            'milestone': 'Ceiling',
-          },
-        ],
-        'designAssets': <Map<String, dynamic>>[],
-      },
-    ]);
+      await StorageService.saveProjects([
+        {
+          'id': 'proj_ux_1',
+          'name': 'Maple Residency',
+          'client': 'Kiran Rao',
+          'budget': '₹ 40,00,000',
+          'spent': '₹ 12,00,000',
+          'pm': 'Vikram',
+          'supervisor': 'Suresh',
+          'handover': 'Dec 2026',
+          'status': 'Active',
+          'progress': 0.5,
+          'stages': <Map<String, dynamic>>[],
+          'photos': [
+            {
+              'id': 'ph_ux_1',
+              'title': 'False ceiling grid check',
+              'tag': 'Living Room',
+              'timestamp': '10 Nov 2026, 02:30 PM',
+              'capturedBy': 'Suresh',
+              'note': 'Framing complete',
+              'milestone': 'Ceiling',
+            },
+          ],
+          'designAssets': <Map<String, dynamic>>[],
+        },
+      ]);
 
-    // 1. Supervisor sees Progress, Photos, Files and NOT Billing
-    final supAuth = AuthProvider(autoDemoLogin: true);
-    supAuth.switchRole(UserRole.supervisor);
-    await tester.pumpWidget(
-      ChangeNotifierProvider<AuthProvider>.value(
-        value: supAuth,
-        child: const MaterialApp(
-          home: Scaffold(body: ProjectsView()),
+      // 1. Supervisor sees Progress, Photos, Files and NOT Billing
+      final supAuth = AuthProvider()
+        ..establishTestSession(role: UserRole.supervisor);
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AuthProvider>.value(
+          value: supAuth,
+          child: const MaterialApp(home: Scaffold(body: ProjectsView())),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    final expandFinder = find.text('Tap to view Progress, Photos & Files');
-    await tester.ensureVisible(expandFinder);
-    await tester.tap(expandFinder);
-    await tester.pumpAndSettle();
+      final expandFinder = find.text('Tap to view Progress, Photos & Files');
+      await tester.ensureVisible(expandFinder);
+      await tester.tap(expandFinder);
+      await tester.pumpAndSettle();
 
-    expect(find.text('Progress'), findsOneWidget);
-    expect(find.textContaining('Photos (1)'), findsOneWidget);
-    expect(find.text('Files'), findsOneWidget);
-    expect(find.text('Billing'), findsNothing);
+      expect(find.text('Progress'), findsOneWidget);
+      expect(find.textContaining('Photos (1)'), findsOneWidget);
+      expect(find.text('Files'), findsOneWidget);
+      expect(find.text('Billing'), findsNothing);
 
-    // 2. Open Photos tab, open photo viewer, remove photo, and tap Undo
-    await tester.tap(find.textContaining('Photos (1)'));
-    await tester.pumpAndSettle();
-    expect(find.text('False ceiling grid check'), findsOneWidget);
+      // 2. Open Photos tab, open photo viewer, remove photo, and tap Undo
+      await tester.tap(find.textContaining('Photos (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('False ceiling grid check'), findsOneWidget);
 
-    await tester.tap(find.text('False ceiling grid check'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Remove Photo'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('False ceiling grid check'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove Photo'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Photo removed'), findsOneWidget);
-    expect(find.text('Undo'), findsOneWidget);
-    expect(StorageService.getProjects().first['photos'], isEmpty);
+      expect(find.text('Photo removed'), findsOneWidget);
+      expect(find.text('Undo'), findsOneWidget);
+      expect(StorageService.getProjects().first['photos'], isEmpty);
 
-    await tester.tap(find.text('Undo'));
-    await tester.pumpAndSettle();
-    expect((StorageService.getProjects().first['photos'] as List).length, equals(1));
-  });
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(
+        (StorageService.getProjects().first['photos'] as List).length,
+        equals(1),
+      );
+    },
+  );
 
-  testWidgets('StaffManagementSheet buttons and PillBox chips share uniform sizes', (tester) async {
-    tester.view.physicalSize = const Size(900, 1000);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(() => tester.view.resetPhysicalSize());
+  testWidgets(
+    'StaffManagementSheet buttons and PillBox chips share uniform sizes',
+    (tester) async {
+      tester.view.physicalSize = const Size(900, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
 
-    final auth = AuthProvider(autoDemoLogin: true);
-    auth.switchRole(UserRole.proprietor);
+      final auth = AuthProvider()
+        ..establishTestSession(
+          role: UserRole.proprietor,
+          seedTeamDirectory: true,
+        );
 
-    await tester.pumpWidget(
-      ChangeNotifierProvider<AuthProvider>.value(
-        value: auth,
-        child: MaterialApp(
-          home: Scaffold(
-            body: Column(
-              children: [
-                PillBox(
-                  label: 'Short',
-                  isSelected: true,
-                  onSelected: () {},
-                ),
-                PillBox(
-                  label: 'Icon Filter Chip',
-                  icon: Icons.filter_list_rounded,
-                  isSelected: false,
-                  onSelected: () {},
-                ),
-                const Expanded(child: StaffManagementSheet(initialTabIndex: 1)),
-              ],
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AuthProvider>.value(
+          value: auth,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Column(
+                children: [
+                  PillBox(label: 'Short', isSelected: true, onSelected: () {}),
+                  PillBox(
+                    label: 'Icon Filter Chip',
+                    icon: Icons.filter_list_rounded,
+                    isSelected: false,
+                    onSelected: () {},
+                  ),
+                  const Expanded(
+                    child: StaffManagementSheet(initialTabIndex: 1),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    // Verify all PillBoxes share exact 35.0 height
-    final chip1 = tester.getRect(find.byType(PillBox).at(0));
-    final chip2 = tester.getRect(find.byType(PillBox).at(1));
-    expect(chip1.height, equals(AppSizes.chipHeight));
-    expect(chip2.height, equals(AppSizes.chipHeight));
+      // Verify all PillBoxes share exact 35.0 height
+      final chip1 = tester.getRect(find.byType(PillBox).at(0));
+      final chip2 = tester.getRect(find.byType(PillBox).at(1));
+      expect(chip1.height, equals(AppSizes.chipHeight));
+      expect(chip2.height, equals(AppSizes.chipHeight));
 
-    // Verify Active Directory buttons share uniform equal width, top, and 38.0 height matching Pending Requests
-    final editRect = tester.getRect(
-      find.widgetWithText(OutlinedButton, 'Edit Role & Access').first,
-    );
-    final resetRect = tester.getRect(
-      find.widgetWithText(OutlinedButton, 'Reset Password').first,
-    );
-    final dismissRect = tester.getRect(
-      find.widgetWithText(OutlinedButton, 'Dismiss Staff').first,
-    );
-    expect(editRect.top, closeTo(resetRect.top, 0.5));
-    expect(resetRect.top, closeTo(dismissRect.top, 0.5));
-    expect(editRect.height, closeTo(AppSizes.compactButtonHeight, 0.5));
-    expect(resetRect.height, closeTo(AppSizes.compactButtonHeight, 0.5));
-    expect(dismissRect.height, closeTo(AppSizes.compactButtonHeight, 0.5));
-    expect(editRect.width, closeTo(resetRect.width, 1.0));
-    expect(resetRect.width, closeTo(dismissRect.width, 1.0));
-  });
+      // Verify Active Directory buttons share uniform equal width, top, and 38.0 height matching Pending Requests
+      final editRect = tester.getRect(
+        find.widgetWithText(OutlinedButton, 'Edit Role & Access').first,
+      );
+      final resetRect = tester.getRect(
+        find.widgetWithText(OutlinedButton, 'Reset Password').first,
+      );
+      final dismissRect = tester.getRect(
+        find.widgetWithText(OutlinedButton, 'Dismiss Staff').first,
+      );
+      expect(editRect.top, closeTo(resetRect.top, 0.5));
+      expect(resetRect.top, closeTo(dismissRect.top, 0.5));
+      expect(editRect.height, closeTo(AppSizes.compactButtonHeight, 0.5));
+      expect(resetRect.height, closeTo(AppSizes.compactButtonHeight, 0.5));
+      expect(dismissRect.height, closeTo(AppSizes.compactButtonHeight, 0.5));
+      expect(editRect.width, closeTo(resetRect.width, 1.0));
+      expect(resetRect.width, closeTo(dismissRect.width, 1.0));
+    },
+  );
 
   testWidgets(
     'Pending staff authorization screens open as normal full screens and do not dismiss on swipe',
@@ -309,8 +326,8 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final auth = AuthProvider(autoDemoLogin: false);
-      auth.quickLoginAs(UserRole.proprietor);
+      final auth = AuthProvider()
+        ..establishTestSession(role: UserRole.proprietor);
       auth.signUp(
         fullName: 'Aarav Nair',
         email: 'aarav@studio.in',
@@ -395,9 +412,7 @@ void main() {
       ]);
 
       await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(body: MaterialRequestsView()),
-        ),
+        const MaterialApp(home: Scaffold(body: MaterialRequestsView())),
       );
       await tester.pumpAndSettle();
 
@@ -475,9 +490,7 @@ void main() {
       ]);
 
       await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(body: MaterialRequestsView()),
-        ),
+        const MaterialApp(home: Scaffold(body: MaterialRequestsView())),
       );
       await tester.pumpAndSettle();
 
@@ -527,7 +540,9 @@ void main() {
       expect(find.text('Test bottom notification'), findsOneWidget);
 
       final barFinder = find.byKey(const Key('app_notification_progress_bar'));
-      final fillFinder = find.byKey(const Key('app_notification_progress_fill'));
+      final fillFinder = find.byKey(
+        const Key('app_notification_progress_fill'),
+      );
       expect(barFinder, findsOneWidget);
       expect(fillFinder, findsOneWidget);
 
@@ -576,23 +591,26 @@ void main() {
         },
       ]);
 
-      final auth = AuthProvider(autoDemoLogin: true);
-      auth.switchRole(UserRole.proprietor);
+      final auth = AuthProvider()
+        ..establishTestSession(role: UserRole.proprietor);
 
       await tester.pumpWidget(
         ChangeNotifierProvider<AuthProvider>.value(
           value: auth,
-          child: const MaterialApp(
-            home: Scaffold(body: ProjectsView()),
-          ),
+          child: const MaterialApp(home: Scaffold(body: ProjectsView())),
         ),
       );
       await tester.pumpAndSettle();
 
-      // Initially shows 'On Track' on the dropdown badge
-      final dropdownFinder = find.byKey(const ValueKey('project_status_dropdown_0'));
+      // Initially shows 'On Track' on the dropdown badge positioned directly underneath the project name
+      final dropdownFinder = find.byKey(
+        const ValueKey('project_status_dropdown_0'),
+      );
       expect(dropdownFinder, findsOneWidget);
       expect(find.text('On Track'), findsOneWidget);
+      final titleRect = tester.getRect(find.text('Lodha Altamount Residence'));
+      final dropdownRect = tester.getRect(dropdownFinder);
+      expect(dropdownRect.top, greaterThanOrEqualTo(titleRect.bottom));
 
       // Tap dropdown and manually change status to 'Completed'
       await tester.tap(dropdownFinder);
@@ -654,7 +672,10 @@ void main() {
       await tester.pump();
 
       expect(find.text('Master Suite Render'), findsOneWidget);
-      expect(find.byKey(const Key('fullscreen_interactive_viewer')), findsOneWidget);
+      expect(
+        find.byKey(const Key('fullscreen_interactive_viewer')),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('fullscreen_zoom_slider')), findsOneWidget);
       expect(find.text('100%'), findsOneWidget);
       expect(find.text('Open in Gallery'), findsOneWidget);
@@ -705,7 +726,10 @@ void main() {
 
       final imageDuringPinch = tester.widget<Image>(find.byType(Image));
       final providerDuringPinch = imageDuringPinch.image as MemoryImage;
-      expect(identical(providerBefore.bytes, providerDuringPinch.bytes), isTrue);
+      expect(
+        identical(providerBefore.bytes, providerDuringPinch.bytes),
+        isTrue,
+      );
 
       await pointer1.up();
       await pointer2.up();
@@ -733,8 +757,8 @@ void main() {
         },
       ]);
 
-      final auth = AuthProvider(autoDemoLogin: true);
-      auth.switchRole(UserRole.proprietor);
+      final auth = AuthProvider()
+        ..establishTestSession(role: UserRole.proprietor);
 
       await tester.pumpWidget(
         ChangeNotifierProvider<AuthProvider>.value(
@@ -773,20 +797,21 @@ void main() {
       expect(UserRole.siteEngineer.title, equals('Site Engineer'));
       expect(UserRole.siteEngineer.shortCode, equals('SE'));
 
-      final auth = AuthProvider(autoDemoLogin: true);
+      final auth = AuthProvider()
+        ..establishTestSession(
+          role: UserRole.proprietor,
+          seedTeamDirectory: true,
+        );
       final siteEngineer = auth.approvedUsers.firstWhere(
         (u) => u.role == UserRole.siteEngineer,
       );
-      expect(siteEngineer.fullName, equals('Vikram Nair'));
+      expect(siteEngineer.role, equals(UserRole.siteEngineer));
 
-      auth.switchRole(UserRole.siteEngineer);
+      auth.establishTestSession(role: UserRole.siteEngineer);
       expect(auth.currentRole, equals(UserRole.siteEngineer));
       expect(AppPermissions.canAddProjectPhotos(UserRole.siteEngineer), isTrue);
       expect(AppPermissions.canCreateTask(UserRole.siteEngineer), isTrue);
-      expect(
-        AppPermissions.canManageAccounts(UserRole.siteEngineer),
-        isFalse,
-      );
+      expect(AppPermissions.canManageAccounts(UserRole.siteEngineer), isFalse);
     },
   );
 }

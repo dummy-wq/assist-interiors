@@ -30,7 +30,8 @@ class ProjectPhotoViewerDialog {
     final imagePath =
         (photo['imagePath'] ?? photo['localPath'] ?? photo['path']) as String?;
     final imageUrl = (photo['downloadUrl'] ?? photo['imageUrl']) as String?;
-    final hasLocalImage = imagePath != null &&
+    final hasLocalImage =
+        imagePath != null &&
         !imagePath.startsWith('http') &&
         !kIsWeb &&
         File(imagePath).existsSync();
@@ -50,213 +51,212 @@ class ProjectPhotoViewerDialog {
             }
           },
           child: Dialog(
-          backgroundColor: isDark ? AppColors.darkCard : AppColors.lightCard,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(6.0),
-            side: BorderSide(
-              color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-              width: 0.8,
+            backgroundColor: isDark ? AppColors.darkCard : AppColors.lightCard,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(6.0),
+              side: BorderSide(
+                color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+                width: 0.8,
+              ),
             ),
-          ),
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 20,
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Top Title Bar
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: projectAccent.withValues(
-                                  alpha: isDark ? 0.22 : 0.14,
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 20,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Top Title Bar
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3.5,
                                 ),
-                                borderRadius: BorderRadius.circular(4.0),
-                                border: Border.all(
+                                decoration: BoxDecoration(
                                   color: projectAccent.withValues(
-                                    alpha: isDark ? 0.5 : 0.35,
+                                    alpha: isDark ? 0.22 : 0.14,
                                   ),
-                                  width: 0.8,
+                                  borderRadius: BorderRadius.circular(4.0),
+                                  border: Border.all(
+                                    color: projectAccent.withValues(
+                                      alpha: isDark ? 0.5 : 0.35,
+                                    ),
+                                    width: 0.8,
+                                  ),
+                                ),
+                                child: Text(
+                                  photoTag.toUpperCase(),
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: projectAccent,
+                                    letterSpacing: 0.5,
+                                  ),
                                 ),
                               ),
-                              child: Text(
-                                photoTag.toUpperCase(),
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  color: projectAccent,
-                                  letterSpacing: 0.5,
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  projectName,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: isDark
+                                        ? AppColors.textLightMuted
+                                        : AppColors.textDarkMuted,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          key: const Key('photo_fullscreen_btn'),
+                          icon: const Icon(Icons.fullscreen_rounded, size: 22),
+                          tooltip: 'Open Full Screen',
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          onPressed: () {
+                            FullScreenMediaViewer.show(
+                              dialogCtx,
+                              title: photoTitle,
+                              subtitle: '$projectName • $photoTimestamp',
+                              filePath: imagePath,
+                              fileUrl: imageUrl,
+                              fileName: photo['fileName']?.toString(),
+                              fallbackIcon: Icons.photo_camera_rounded,
+                              accentColor: projectAccent,
+                            );
+                          },
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          icon: const Icon(Icons.close_rounded, size: 20),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          onPressed: () => Navigator.pop(dialogCtx),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Architectural Photo Frame Viewport (full uncropped image view)
+                    Container(
+                      height: viewportHeight,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? AppColors.darkCardElevated
+                            : AppColors.lightBackground,
+                        borderRadius: BorderRadius.circular(6.0),
+                        border: Border.all(
+                          color: projectAccent.withValues(alpha: 0.45),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Stack(
+                        children: [
+                          if (hasRealImage)
+                            Positioned.fill(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(6.0),
+                                child: InteractiveViewer(
+                                  minScale: 1.0,
+                                  maxScale: 4.0,
+                                  child: hasLocalImage
+                                      ? Image.file(
+                                          File(imagePath),
+                                          fit: BoxFit.contain,
+                                        )
+                                      : CloudNetworkImage(
+                                          url: imageUrl!,
+                                          fit: BoxFit.contain,
+                                          errorBuilder: (_, _, _) => Center(
+                                            child: Icon(
+                                              Icons.broken_image_outlined,
+                                              size: 42,
+                                              color: projectAccent,
+                                            ),
+                                          ),
+                                        ),
+                                ),
+                              ),
+                            )
+                          else ...[
+                            // Blueprint grid subtle overlay
+                            Positioned.fill(
+                              child: CustomPaint(
+                                painter: BlueprintGridPainter(
+                                  step: 20.0,
+                                  gridColor:
+                                      (isDark ? Colors.white : Colors.black)
+                                          .withValues(alpha: 0.04),
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                projectName,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: isDark
-                                      ? AppColors.textLightMuted
-                                      : AppColors.textDarkMuted,
+                            // Clean icon-only placeholder (no unnecessary text inside image frame)
+                            Center(
+                              child: Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: projectAccent.withValues(
+                                    alpha: isDark ? 0.2 : 0.12,
+                                  ),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: projectAccent.withValues(alpha: 0.5),
+                                    width: 1,
+                                  ),
                                 ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                                child: Icon(
+                                  Icons.photo_camera_rounded,
+                                  size: 32,
+                                  color: projectAccent,
+                                ),
                               ),
                             ),
                           ],
-                        ),
-                      ),
-                      IconButton(
-                        key: const Key('photo_fullscreen_btn'),
-                        icon: const Icon(Icons.fullscreen_rounded, size: 22),
-                        tooltip: 'Open Full Screen',
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
-                        onPressed: () {
-                          FullScreenMediaViewer.show(
-                            dialogCtx,
-                            title: photoTitle,
-                            subtitle: '$projectName • $photoTimestamp',
-                            filePath: imagePath,
-                            fileUrl: imageUrl,
-                            fileName: photo['fileName']?.toString(),
-                            fallbackIcon: Icons.photo_camera_rounded,
-                            accentColor: projectAccent,
-                          );
-                        },
-                      ),
-                      const SizedBox(width: 8),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded, size: 20),
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
-                        onPressed: () => Navigator.pop(dialogCtx),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Architectural Photo Frame Viewport (full uncropped image view)
-                  Container(
-                    height: viewportHeight,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? AppColors.darkCardElevated
-                          : AppColors.lightBackground,
-                      borderRadius: BorderRadius.circular(6.0),
-                      border: Border.all(
-                        color: projectAccent.withValues(alpha: 0.45),
-                        width: 0.8,
-                      ),
-                    ),
-                    child: Stack(
-                      children: [
-                        if (hasRealImage)
-                          Positioned.fill(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(6.0),
-                              child: InteractiveViewer(
-                                minScale: 1.0,
-                                maxScale: 4.0,
-                                child: hasLocalImage
-                                    ? Image.file(
-                                        File(imagePath),
-                                        fit: BoxFit.contain,
-                                      )
-                                    : CloudNetworkImage(
-                                        url: imageUrl!,
-                                        fit: BoxFit.contain,
-                                        errorBuilder: (_, _, _) => Center(
-                                          child: Icon(
-                                            Icons.broken_image_outlined,
-                                            size: 42,
-                                            color: projectAccent,
-                                          ),
-                                        ),
-                                      ),
-                              ),
-                            ),
-                          )
-                        else ...[
-                          // Blueprint grid subtle overlay
-                          Positioned.fill(
-                            child: CustomPaint(
-                              painter: BlueprintGridPainter(
-                                step: 20.0,
-                                gridColor: (isDark ? Colors.white : Colors.black)
-                                    .withValues(alpha: 0.04),
-                              ),
-                            ),
-                          ),
-                          // Clean icon-only placeholder (no unnecessary text inside image frame)
-                          Center(
-                            child: Container(
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                color: projectAccent.withValues(
-                                  alpha: isDark ? 0.2 : 0.12,
-                                ),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: projectAccent.withValues(
-                                    alpha: 0.5,
-                                  ),
-                                  width: 1,
-                                ),
-                              ),
-                              child: Icon(
-                                Icons.photo_camera_rounded,
-                                size: 32,
-                                color: projectAccent,
-                              ),
-                            ),
-                          ),
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 14),
+                    const SizedBox(height: 14),
 
-                  // Photo Title & Timestamp Details
-                  Text(
-                    photoTitle,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: isDark
-                          ? AppColors.textLightPrimary
-                          : AppColors.textDarkPrimary,
+                    // Photo Title & Timestamp Details
+                    Text(
+                      photoTitle,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: isDark
+                            ? AppColors.textLightPrimary
+                            : AppColors.textDarkPrimary,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$photoTimestamp  •  $capturedBy',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: isDark
-                          ? AppColors.textLightMuted
-                          : AppColors.textDarkMuted,
+                    const SizedBox(height: 4),
+                    Text(
+                      '$photoTimestamp  •  $capturedBy',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: isDark
+                            ? AppColors.textLightMuted
+                            : AppColors.textDarkMuted,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 10),
+                    const SizedBox(height: 10),
 
                     // Metadata Details
                     Container(
@@ -270,10 +270,11 @@ class ProjectPhotoViewerDialog {
                             : AppColors.lightBackground,
                         borderRadius: BorderRadius.circular(4.0),
                         border: Border.all(
-                          color: (isDark
-                                  ? AppColors.darkBorder
-                                  : AppColors.lightBorder)
-                              .withValues(alpha: 0.6),
+                          color:
+                              (isDark
+                                      ? AppColors.darkBorder
+                                      : AppColors.lightBorder)
+                                  .withValues(alpha: 0.6),
                           width: 0.8,
                         ),
                       ),
@@ -396,11 +397,11 @@ class ProjectPhotoViewerDialog {
                         ),
                       ],
                     ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
-        ),
         );
       },
     );

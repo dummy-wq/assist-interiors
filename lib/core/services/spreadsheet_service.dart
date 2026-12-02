@@ -1,7 +1,6 @@
 import 'dart:convert';
-import 'package:archive/archive.dart';
+
 import 'package:intl/intl.dart';
-import 'package:xml/xml.dart';
 
 /// Represents parsed spreadsheet data with headers and rows.
 class SpreadsheetData {
@@ -22,20 +21,20 @@ class SpreadsheetData {
   int get totalTasks => rows.length;
 
   int get completedTasks => rows.where((r) {
-        final status = r.length > 7 ? r[7].toString().toLowerCase() : '';
-        final progress = r.length > 6 ? r[6].toString() : '';
-        return status.contains('completed') || progress.contains('100');
-      }).length;
+    final status = r.length > 7 ? r[7].toString().toLowerCase() : '';
+    final progress = r.length > 6 ? r[6].toString() : '';
+    return status.contains('completed') || progress.contains('100');
+  }).length;
 
   int get inProgressTasks => rows.where((r) {
-        final status = r.length > 7 ? r[7].toString().toLowerCase() : '';
-        return status.contains('in progress') || status.contains('progress');
-      }).length;
+    final status = r.length > 7 ? r[7].toString().toLowerCase() : '';
+    return status.contains('in progress') || status.contains('progress');
+  }).length;
 
   int get criticalTasks => rows.where((r) {
-        final status = r.length > 7 ? r[7].toString().toLowerCase() : '';
-        return status.contains('critical') || status.contains('delayed');
-      }).length;
+    final status = r.length > 7 ? r[7].toString().toLowerCase() : '';
+    return status.contains('critical') || status.contains('delayed');
+  }).length;
 
   double get overallProgress {
     if (rows.isEmpty) return 0.0;
@@ -56,160 +55,31 @@ class SpreadsheetData {
   }
 
   Map<String, dynamic> toMap() => {
-        'fileName': fileName,
-        'sheetName': sheetName,
-        'headers': headers,
-        'rows': rows,
-        'lastUpdated': lastUpdated,
-      };
+    'fileName': fileName,
+    'sheetName': sheetName,
+    'headers': headers,
+    'rows': rows,
+    'lastUpdated': lastUpdated,
+  };
 
   factory SpreadsheetData.fromMap(Map<String, dynamic> map) {
     return SpreadsheetData(
       fileName: (map['fileName'] as String?) ?? 'Project_Timeline.xlsx',
       sheetName: (map['sheetName'] as String?) ?? 'Master Timeline',
-      headers: (map['headers'] as List?)?.map((h) => h.toString()).toList() ??
+      headers:
+          (map['headers'] as List?)?.map((h) => h.toString()).toList() ??
           <String>[],
-      rows: (map['rows'] as List?)
-              ?.map((r) => (r as List).toList())
-              .toList() ??
+      rows:
+          (map['rows'] as List?)?.map((r) => (r as List).toList()).toList() ??
           <List<dynamic>>[],
       lastUpdated: (map['lastUpdated'] as String?) ?? 'Just now',
     );
-  }
-
-  String toCsvString() {
-    final buffer = StringBuffer();
-    buffer.writeln(
-      headers.map((h) => '"${h.replaceAll('"', '""')}"').join(','),
-    );
-    for (final row in rows) {
-      buffer.writeln(
-        row.map((c) => '"${c.toString().replaceAll('"', '""')}"').join(','),
-      );
-    }
-    return buffer.toString();
   }
 }
 
 /// Service to parse, generate, and manage project timeline Excel/CSV spreadsheets.
 class SpreadsheetService {
   SpreadsheetService._();
-
-  /// Parse XLSX or CSV raw file bytes.
-  static SpreadsheetData parseBytes(
-    List<int> bytes, {
-    String fileName = 'Project_Timeline.xlsx',
-  }) {
-    if (fileName.toLowerCase().endsWith('.csv') ||
-        fileName.toLowerCase().endsWith('.tsv') ||
-        fileName.toLowerCase().endsWith('.txt')) {
-      return parseCsvString(
-        utf8.decode(bytes, allowMalformed: true),
-        fileName: fileName,
-      );
-    }
-
-    try {
-      final archive = ZipDecoder().decodeBytes(bytes);
-
-      // Extract shared strings if present
-      final sharedStrings = <String>[];
-      final sharedStringsFile = archive.findFile('xl/sharedStrings.xml');
-      if (sharedStringsFile != null) {
-        final xmlDoc = XmlDocument.parse(
-          utf8.decode(
-            sharedStringsFile.content as List<int>,
-            allowMalformed: true,
-          ),
-        );
-        for (final si in xmlDoc.findAllElements('si')) {
-          final t = si.findAllElements('t').map((e) => e.innerText).join('');
-          sharedStrings.add(t);
-        }
-      }
-
-      // Extract worksheet (sheet1.xml)
-      ArchiveFile? sheetFile = archive.findFile('xl/worksheets/sheet1.xml');
-      sheetFile ??= archive.files.firstWhere(
-        (f) =>
-            f.name.startsWith('xl/worksheets/sheet') && f.name.endsWith('.xml'),
-        orElse: () => throw Exception('No worksheet found in XLSX archive'),
-      );
-
-      final sheetXml = XmlDocument.parse(
-        utf8.decode(sheetFile.content as List<int>, allowMalformed: true),
-      );
-      final rowsList = <List<String>>[];
-
-      for (final rowElem in sheetXml.findAllElements('row')) {
-        final rowData = <String>[];
-        for (final c in rowElem.findElements('c')) {
-          final cellRef = c.getAttribute('r') ?? '';
-          final type = c.getAttribute('t');
-          String val = '';
-
-          if (type == 's') {
-            final vElem = c.findElements('v').firstOrNull;
-            if (vElem != null) {
-              final sIdx = int.tryParse(vElem.innerText) ?? -1;
-              if (sIdx >= 0 && sIdx < sharedStrings.length) {
-                val = sharedStrings[sIdx];
-              }
-            }
-          } else if (type == 'inlineStr') {
-            val = c.findAllElements('t').map((e) => e.innerText).join('');
-          } else {
-            val = c.findElements('v').firstOrNull?.innerText ?? '';
-          }
-
-          // Calculate column index from A1 notation
-          final colLetters = cellRef.replaceAll(RegExp(r'[0-9]'), '');
-          int colIdx = 0;
-          for (int i = 0; i < colLetters.length; i++) {
-            colIdx = colIdx * 26 + (colLetters.codeUnitAt(i) - 64);
-          }
-          colIdx = (colIdx > 0 ? colIdx - 1 : rowData.length);
-
-          while (rowData.length < colIdx) {
-            rowData.add('');
-          }
-          rowData.add(val);
-        }
-        if (rowData.any((cell) => cell.trim().isNotEmpty)) {
-          rowsList.add(rowData);
-        }
-      }
-
-      if (rowsList.isEmpty) {
-        throw Exception('Empty spreadsheet');
-      }
-
-      final maxCols =
-          rowsList.map((r) => r.length).reduce((a, b) => a > b ? a : b);
-      for (final r in rowsList) {
-        while (r.length < maxCols) {
-          r.add('');
-        }
-      }
-
-      final headers = rowsList.first;
-      final dataRows = rowsList.skip(1).toList();
-
-      return SpreadsheetData(
-        fileName: fileName,
-        sheetName: 'Master Timeline',
-        headers: headers,
-        rows: dataRows,
-        lastUpdated: DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now()),
-      );
-    } catch (_) {
-      // Fallback: try decoding as CSV/text
-      return parseCsvString(
-        utf8.decode(bytes, allowMalformed: true),
-        fileName: fileName,
-      );
-    }
-  }
 
   /// Parse plain CSV/TSV string.
   static SpreadsheetData parseCsvString(
@@ -243,8 +113,9 @@ class SpreadsheetService {
       return result;
     }).toList();
 
-    final maxCols =
-        rawRows.map((r) => r.length).reduce((a, b) => a > b ? a : b);
+    final maxCols = rawRows
+        .map((r) => r.length)
+        .reduce((a, b) => a > b ? a : b);
     for (final r in rawRows) {
       while (r.length < maxCols) {
         r.add('');
@@ -415,8 +286,7 @@ class SpreadsheetService {
       ],
     ];
 
-    final sanitizedName =
-        projectName.replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_');
+    final sanitizedName = projectName.replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_');
 
     return SpreadsheetData(
       fileName: '${sanitizedName}_Timeline_Schedule.xlsx',

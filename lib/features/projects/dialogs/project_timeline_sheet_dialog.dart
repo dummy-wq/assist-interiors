@@ -6,11 +6,13 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/services/cloud_storage_service.dart';
 import '../../../core/services/permission_service.dart';
 import '../../../core/services/spreadsheet_service.dart';
+import '../../../core/services/storage_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/instant_press_feedback.dart';
 import '../../../core/widgets/studio_dialog.dart';
 
 import '../../../core/utils/app_notification.dart';
+
 /// Compact dialog for linking a project timeline Excel (.xlsx, .xls, .csv)
 /// file and opening it externally in Excel, Google Sheets, or the system viewer.
 class ProjectTimelineSheetDialog {
@@ -68,14 +70,16 @@ class ProjectTimelineSheetDialog {
                     .toString()
                     .trim();
             final fileSize = (linkedFile?['fileSize'] ?? '').toString().trim();
-            final storagePath =
-                (linkedFile?['storagePath'] ?? '').toString().trim();
+            final storagePath = (linkedFile?['storagePath'] ?? '')
+                .toString()
+                .trim();
 
             Future<void> uploadExcelFile() async {
               if (isUploading) return;
               try {
-                final allowed =
-                    await PermissionService.requestMediaOrStorage(modalCtx);
+                final allowed = await PermissionService.requestMediaOrStorage(
+                  modalCtx,
+                );
                 if (!allowed) return;
                 setDialogState(() => isUploading = true);
                 final picked = await FilePicker.pickFile(
@@ -136,7 +140,11 @@ class ProjectTimelineSheetDialog {
                 onSheetUpdated?.call(newSheetData);
 
                 if (modalCtx.mounted) {
-                  AppNotification.show(modalCtx, message: 'Linked Excel file "${picked.name}".', backgroundColor: AppColors.success);
+                  AppNotification.show(
+                    modalCtx,
+                    message: 'Linked Excel file "${picked.name}".',
+                    backgroundColor: AppColors.success,
+                  );
                 }
               } catch (e) {
                 debugPrint('Error linking Excel file: $e');
@@ -167,32 +175,84 @@ class ProjectTimelineSheetDialog {
                   return;
                 }
                 if (modalCtx.mounted) {
-                  AppNotification.show(modalCtx, message: 'File URL not available yet. Please re-upload the Excel file to sync it to cloud storage.', backgroundColor: AppColors.warning);
+                  AppNotification.show(
+                    modalCtx,
+                    message: 'File URL not available yet. Please re-upload the Excel file to sync it to cloud storage.',
+                    backgroundColor: AppColors.warning,
+                  );
                 }
               } catch (e) {
                 if (modalCtx.mounted) {
-                  AppNotification.show(modalCtx, message: 'Could not launch external viewer: $e', backgroundColor: AppColors.error);
+                  AppNotification.show(
+                    modalCtx,
+                    message: 'Could not launch external viewer: $e',
+                    backgroundColor: AppColors.error,
+                  );
                 }
               }
             }
 
             Future<void> removeExcelFile() async {
-              if (storagePath.isNotEmpty || downloadUrl.isNotEmpty) {
-                CloudStorageService.deleteFile(
-                  storagePath: storagePath.isNotEmpty ? storagePath : null,
-                  downloadUrl: downloadUrl.isNotEmpty ? downloadUrl : null,
-                );
-              }
+              final previousLinked = linkedFile != null
+                  ? Map<String, dynamic>.from(linkedFile!)
+                  : null;
+              final previousRaw = project['timelineSpreadsheet'] is Map
+                  ? Map<String, dynamic>.from(
+                      project['timelineSpreadsheet'] as Map,
+                    )
+                  : project['timelineSpreadsheet'];
+              final removedStoragePath = storagePath;
+              final removedDownloadUrl = downloadUrl;
+              final removedName = fileName;
+
               setDialogState(() {
                 linkedFile = null;
               });
               project['timelineSpreadsheet'] = {'removed': true};
               onSheetRemoved?.call();
+
+              AppNotification.showUndo(
+                modalCtx,
+                message: 'Removed "$removedName".',
+                onUndo: () async {
+                  project['timelineSpreadsheet'] = previousRaw;
+                  final allProjects = StorageService.getProjects();
+                  final pIdx = allProjects.indexWhere(
+                    (proj) =>
+                        (project['id'] != null &&
+                            proj['id'] == project['id']) ||
+                        proj['name'] == project['name'],
+                  );
+                  if (pIdx != -1) {
+                    allProjects[pIdx]['timelineSpreadsheet'] = previousRaw;
+                    await StorageService.saveProjects(allProjects);
+                  }
+                  if (modalCtx.mounted) {
+                    setDialogState(() {
+                      linkedFile = previousLinked;
+                    });
+                  }
+                },
+                onCommit: () {
+                  if (removedStoragePath.isNotEmpty ||
+                      removedDownloadUrl.isNotEmpty) {
+                    CloudStorageService.deleteFile(
+                      storagePath: removedStoragePath.isNotEmpty
+                          ? removedStoragePath
+                          : null,
+                      downloadUrl: removedDownloadUrl.isNotEmpty
+                          ? removedDownloadUrl
+                          : null,
+                    );
+                  }
+                },
+              );
             }
 
             return Dialog(
-              backgroundColor:
-                  isDark ? AppColors.darkCard : AppColors.lightCard,
+              backgroundColor: isDark
+                  ? AppColors.darkCard
+                  : AppColors.lightCard,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8.0),
                 side: BorderSide(
@@ -252,8 +312,9 @@ class ProjectTimelineSheetDialog {
                                           fontSize: 10,
                                           letterSpacing: 1.0,
                                           fontWeight: FontWeight.w800,
-                                          color: Colors.white
-                                              .withValues(alpha: 0.9),
+                                          color: Colors.white.withValues(
+                                            alpha: 0.9,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -264,10 +325,12 @@ class ProjectTimelineSheetDialog {
                                         vertical: 1,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: Colors.white
-                                            .withValues(alpha: 0.22),
-                                        borderRadius:
-                                            BorderRadius.circular(3.0),
+                                        color: Colors.white.withValues(
+                                          alpha: 0.22,
+                                        ),
+                                        borderRadius: BorderRadius.circular(
+                                          3.0,
+                                        ),
                                       ),
                                       child: const Text(
                                         'EXCEL .XLSX',
@@ -334,8 +397,9 @@ class ProjectTimelineSheetDialog {
                                           color: excelGreen.withValues(
                                             alpha: 0.14,
                                           ),
-                                          borderRadius:
-                                              BorderRadius.circular(6.0),
+                                          borderRadius: BorderRadius.circular(
+                                            6.0,
+                                          ),
                                         ),
                                         child: const Icon(
                                           Icons.description_rounded,
@@ -391,8 +455,9 @@ class ProjectTimelineSheetDialog {
                                       backgroundColor: excelGreen,
                                       foregroundColor: Colors.white,
                                       shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                            BorderRadius.circular(5.0),
+                                        borderRadius: BorderRadius.circular(
+                                          5.0,
+                                        ),
                                       ),
                                     ),
                                     onPressed: openExternally,
@@ -414,8 +479,9 @@ class ProjectTimelineSheetDialog {
                                   children: [
                                     Expanded(
                                       child: OutlinedButton.icon(
-                                        onPressed:
-                                            isUploading ? null : uploadExcelFile,
+                                        onPressed: isUploading
+                                            ? null
+                                            : uploadExcelFile,
                                         icon: const Icon(
                                           Icons.file_upload_outlined,
                                           size: 16,
@@ -437,8 +503,9 @@ class ProjectTimelineSheetDialog {
                                         style: OutlinedButton.styleFrom(
                                           foregroundColor: AppColors.error,
                                           side: BorderSide(
-                                            color: AppColors.error
-                                                .withValues(alpha: 0.5),
+                                            color: AppColors.error.withValues(
+                                              alpha: 0.5,
+                                            ),
                                           ),
                                         ),
                                         onPressed: removeExcelFile,
@@ -487,8 +554,9 @@ class ProjectTimelineSheetDialog {
                                       Icon(
                                         Icons.table_view_rounded,
                                         size: 36,
-                                        color:
-                                            excelGreen.withValues(alpha: 0.85),
+                                        color: excelGreen.withValues(
+                                          alpha: 0.85,
+                                        ),
                                       ),
                                       const SizedBox(height: 10),
                                       Text(
@@ -524,12 +592,14 @@ class ProjectTimelineSheetDialog {
                                       backgroundColor: excelGreen,
                                       foregroundColor: Colors.white,
                                       shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                            BorderRadius.circular(5.0),
+                                        borderRadius: BorderRadius.circular(
+                                          5.0,
+                                        ),
                                       ),
                                     ),
-                                    onPressed:
-                                        isUploading ? null : uploadExcelFile,
+                                    onPressed: isUploading
+                                        ? null
+                                        : uploadExcelFile,
                                     icon: isUploading
                                         ? const SizedBox(
                                             width: 14,
