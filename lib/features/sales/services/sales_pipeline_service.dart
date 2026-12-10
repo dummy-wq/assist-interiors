@@ -193,40 +193,6 @@ class SalesPipelineService {
     await BackendManager.instance.createProject(ProjectModel.fromMap(project));
 
     // -------------------------------------------------------------------------
-    // 2. DESIGN TAB: Auto-seed Concept Layout & BOQ Specification Deliverable
-    // -------------------------------------------------------------------------
-    final designItems = StorageService.getDesignItems();
-    final deliverableTitle = '$projName - Concept Layout & Mood Board';
-    String? createdDesignId;
-    if (!designItems.any(
-      (d) => d['project'] == projName && d['title'] == deliverableTitle,
-    )) {
-      final dsgId = 'DSG-${DateTime.now().millisecondsSinceEpoch % 100000}';
-      createdDesignId = dsgId;
-      final initialDeliverable = {
-        'id': dsgId,
-        'title': deliverableTitle,
-        'project': projName,
-        'projectId': project['id'],
-        'type': 'CAD Plan',
-        'category': 'CAD Plan',
-        'version': 'v1.0',
-        'status': 'Approved',
-        'designer': 'Lead Architect',
-        'format': 'DWG / PDF / 3D Render',
-        'fileSize': '24.5 MB',
-        'notes': 'Approved architectural layout & BOQ specification handed over from sales approval.',
-        'date': DateFormat('dd MMM yyyy').format(DateTime.now()),
-        'color': AppColors.info,
-        'statusColor': AppColors.success,
-        'createdAt': DateTime.now().toIso8601String(),
-      };
-      designItems.insert(0, initialDeliverable);
-      await StorageService.saveDesignItems(designItems);
-      MobileActionSheets.renderCreatedNotifier.value = initialDeliverable;
-    }
-
-    // -------------------------------------------------------------------------
     // 3. MATERIALS TAB: Auto-seed Phase 1 Core Procurement Requisition
     // -------------------------------------------------------------------------
     final materialRequests = StorageService.getMaterialRequests();
@@ -312,7 +278,7 @@ class SalesPipelineService {
       'project': project,
       'lead': updatedLead,
       'createdProjectId': createdProjectId,
-      'createdDesignId': createdDesignId,
+      'createdDesignId': null,
       'createdMaterialRequestId': createdMaterialRequestId,
       'createdInvoiceId': null,
     };

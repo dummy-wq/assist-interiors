@@ -90,6 +90,22 @@ class AuthProvider extends ChangeNotifier {
       isAuthenticated &&
       AppPermissions.hasPermission(currentRole, key, user: _currentUser);
 
+  /// Strictly true ONLY for Master Proprietor, Accounts team, or custom roles
+  /// explicitly granted Accounts/Financial permissions by Master Proprietor.
+  bool get canViewFinancials =>
+      isAuthenticated &&
+      AppPermissions.canViewFinancials(currentRole, user: _currentUser);
+
+  /// Checks whether [tabIndex] is allowed to be shown for the active user.
+  bool canViewScreen(int tabIndex) =>
+      isAuthenticated &&
+      AppPermissions.canViewScreen(tabIndex, currentRole, user: _currentUser);
+
+  /// Ordered list of allowed active screen indices for the signed-in user.
+  List<int> get allowedTabIndices => isAuthenticated
+      ? AppPermissions.allowedTabIndices(currentRole, user: _currentUser)
+      : const [0];
+
   int get unseenPendingCount =>
       _pendingUsers.where((u) => !u.seenByProprietor).length;
 
@@ -176,27 +192,132 @@ class AuthProvider extends ChangeNotifier {
     return phoneA.length >= 10 && phoneA == phoneB;
   }
 
+  static int _statusPrecedence(UserAccountStatus status) {
+    switch (status) {
+      case UserAccountStatus.removed:
+      case UserAccountStatus.rejected:
+        return 4;
+      case UserAccountStatus.suspended:
+        return 3;
+      case UserAccountStatus.approved:
+        return 2;
+      case UserAccountStatus.pendingApproval:
+        return 1;
+    }
+  }
+
+  static bool _isNewerRemoteRecord(AppUser candidate, AppUser current) {
+    final candTime = candidate.updatedAt ?? candidate.createdAt;
+    final currTime = current.updatedAt ?? current.createdAt;
+    final cmp = candTime.compareTo(currTime);
+    if (cmp != 0) return cmp > 0;
+    return _statusPrecedence(candidate.status) >=
+        _statusPrecedence(current.status);
+  }
+
+  /// Propagates a Master Proprietor user state change (suspend, reactivate,
+  /// remove, role/permission update, password reset, approval) to `user.id` AND
+  /// every duplicate `/users/{uid}` document in Firestore sharing the same
+  /// normalized phone or email so no stale `uid` record can override it.
+  Future<void> _propagateUserToCloud(AppUser user) async {
+    if (!BackendManager.instance.isAuthenticatedCloud) return;
+    final stamped = user.copyWith(updatedAt: user.updatedAt ?? DateTime.now());
+    final payload = {
+      ...stamped.toMap(),
+      'updatedAt': stamped.updatedAt!.toIso8601String(),
+    };
+    if (stamped.id.isNotEmpty) {
+      await BackendManager.instance.upsertCollectionRecord(
+        'users',
+        stamped.id,
+        payload,
+      );
+    }
+    if (Firebase.apps.isEmpty) return;
+    try {
+      final snap = await FirebaseFirestore.instance.collection('users').get();
+      for (final doc in snap.docs) {
+        if (doc.id == stamped.id) continue;
+        final other = AppUser.fromMap({...doc.data(), 'id': doc.id});
+        if (_isSameUserRecord(stamped, other)) {
+          await doc.reference.set({
+            ...payload,
+            'id': doc.id,
+          }, SetOptions(merge: true));
+        }
+      }
+    } catch (e) {
+      debugPrint('Propagate user state note: $e');
+    }
+  }
+
   void applyRemoteUsers(List<Map<String, dynamic>> remoteDocs) {
     if (remoteDocs.isEmpty) return;
     bool changed = false;
     bool currentSessionRevoked = false;
+    String? revocationReason;
     AppUser? newlyArrivedPending;
 
+    // Deduplicate remote docs by user identity so the newest command from
+    // Master Proprietor always wins even if an old invite ID and Firebase UID coexist.
+    final dedupedRemote = <AppUser>[];
     for (final raw in remoteDocs) {
-      final remoteUser = AppUser.fromMap(raw);
-      if (remoteUser.email.isEmpty && remoteUser.phone.isEmpty) continue;
+      final parsed = AppUser.fromMap(raw);
+      if (parsed.email.isEmpty && parsed.phone.isEmpty) continue;
+      final existingIdx = dedupedRemote.indexWhere(
+        (u) => _isSameUserRecord(u, parsed),
+      );
+      if (existingIdx == -1) {
+        dedupedRemote.add(parsed);
+      } else if (_isNewerRemoteRecord(parsed, dedupedRemote[existingIdx])) {
+        final prev = dedupedRemote[existingIdx];
+        dedupedRemote[existingIdx] = parsed.copyWith(
+          passwordHash: parsed.passwordHash ?? prev.passwordHash,
+          passwordSalt: parsed.passwordSalt ?? prev.passwordSalt,
+        );
+      }
+    }
 
-      if (remoteUser.status == UserAccountStatus.rejected) {
+    for (final remoteUser in dedupedRemote) {
+      if (remoteUser.isRemovedOrRejected) {
         final beforeApproved = _approvedUsers.length;
         final beforePending = _pendingUsers.length;
         if (_currentUser != null &&
             _isSameUserRecord(_currentUser!, remoteUser)) {
           currentSessionRevoked = true;
+          revocationReason =
+              'Your account access has been removed by the Proprietor.';
         }
         _approvedUsers.removeWhere((u) => _isSameUserRecord(u, remoteUser));
         _pendingUsers.removeWhere((u) => _isSameUserRecord(u, remoteUser));
         if (_approvedUsers.length != beforeApproved ||
             _pendingUsers.length != beforePending) {
+          changed = true;
+        }
+        continue;
+      }
+
+      if (remoteUser.status == UserAccountStatus.suspended) {
+        _pendingUsers.removeWhere((u) => _isSameUserRecord(u, remoteUser));
+        if (_currentUser != null &&
+            _isSameUserRecord(_currentUser!, remoteUser)) {
+          currentSessionRevoked = true;
+          revocationReason =
+              'Your account has been suspended by the Proprietor.';
+        }
+        final idx = _approvedUsers.indexWhere(
+          (u) => _isSameUserRecord(u, remoteUser),
+        );
+        if (idx == -1) {
+          _approvedUsers.add(remoteUser);
+          changed = true;
+        } else {
+          final existing = _approvedUsers[idx];
+          _approvedUsers[idx] = remoteUser.copyWith(
+            id: existing.id,
+            passwordHash: remoteUser.passwordHash ?? existing.passwordHash,
+            passwordSalt: remoteUser.passwordSalt ?? existing.passwordSalt,
+          );
           changed = true;
         }
         continue;
@@ -217,7 +338,8 @@ class AuthProvider extends ChangeNotifier {
             passwordHash: remoteUser.passwordHash ?? existing.passwordHash,
             passwordSalt: remoteUser.passwordSalt ?? existing.passwordSalt,
           );
-          if (_currentUser?.id == existing.id) {
+          if (_currentUser != null &&
+              _isSameUserRecord(_currentUser!, existing)) {
             _currentUser = _approvedUsers[idx];
           }
           changed = true;
@@ -238,7 +360,15 @@ class AuthProvider extends ChangeNotifier {
     }
 
     if (currentSessionRevoked) {
+      StorageService.saveApprovedUsers(
+        _approvedUsers.map((u) => u.toMap()).toList(),
+      );
+      StorageService.savePendingUsers(
+        _pendingUsers.map((u) => u.toMap()).toList(),
+      );
       logout();
+      _lastAuthError = revocationReason;
+      notifyListeners();
       return;
     }
 
@@ -533,8 +663,13 @@ class AuthProvider extends ChangeNotifier {
 
     if (approvedMatch.isNotEmpty) {
       final user = approvedMatch.first;
+      if (user.status == UserAccountStatus.suspended) {
+        _lastAuthError =
+            'Your account is currently suspended. Contact the Proprietor to restore access.';
+        return false;
+      }
       if (user.status != UserAccountStatus.approved) {
-        _lastAuthError = 'Account access is suspended or not yet approved.';
+        _lastAuthError = 'Your account access has been revoked or is not yet approved.';
         return false;
       }
 
@@ -576,6 +711,19 @@ class AuthProvider extends ChangeNotifier {
     return false;
   }
 
+  static bool _isBuiltInProprietorCredentials(
+    String identifier,
+    String password,
+  ) {
+    final lower = identifier.trim().toLowerCase();
+    final isPropId =
+        normalizePhone(identifier) == '9900002257' ||
+        lower == 'proprietor@assistinteriors.local' ||
+        lower == '9900002257@phone.assistinteriors.in';
+    return isPropId &&
+        (password == 'password123' || password == 'password 123');
+  }
+
   /// Signs in across both local cache and live Firebase Auth / Firestore `/users`
   /// so accounts created or approved on another device can sign in seamlessly.
   Future<bool> loginAsync(String identifier, String password) async {
@@ -610,20 +758,27 @@ class AuthProvider extends ChangeNotifier {
         localCandidates.first.passwordHash != null &&
         localCandidates.first.passwordSalt != null) {
       final ok = login(cleanId, password, syncFirebase: false);
-      if (!ok || _currentUser == null) return false;
-      if (Firebase.apps.isNotEmpty) {
-        await _signInFirebaseSession(
-          _currentUser!.email,
-          password,
-          _currentUser!,
-        );
+      if (ok && _currentUser != null) {
+        if (Firebase.apps.isNotEmpty) {
+          await _signInFirebaseSession(
+            _currentUser!.email,
+            password,
+            _currentUser!,
+          );
+        }
+        return true;
       }
-      return true;
+      if (!_isBuiltInProprietorCredentials(cleanId, password)) {
+        return false;
+      }
     }
 
-    // 2. Built-in Proprietor login (9900002257 / password 123)
-    if (normalizePhone(cleanId) == '9900002257' &&
-        password == 'password 123') {
+    // 2. Built-in Proprietor login (9900002257 / password123)
+    if (_isBuiltInProprietorCredentials(cleanId, password)) {
+      _clearLockoutState();
+      _lastAuthError = null;
+      _approvedUsers.removeWhere((u) => normalizePhone(u.phone) == '9900002257');
+      _pendingUsers.removeWhere((u) => normalizePhone(u.phone) == '9900002257');
       final salt = SecurityHash.generateSalt();
       final hash = SecurityHash.hashPassword(password, salt);
       final proprietor = AppUser(
@@ -680,7 +835,20 @@ class AuthProvider extends ChangeNotifier {
               .where((u) => u.id == uid || _matchesIdentifier(u, cleanId))
               .toList();
           if (refreshedMatches.isNotEmpty) {
-            resolvedUser = refreshedMatches.first;
+            final match = refreshedMatches.first;
+            if (match.status == UserAccountStatus.suspended) {
+              await FirebaseAuth.instance.signOut();
+              _lastAuthError =
+                  'Your account is currently suspended. Contact the Proprietor to restore access.';
+              return false;
+            }
+            if (match.status != UserAccountStatus.approved) {
+              await FirebaseAuth.instance.signOut();
+              _lastAuthError =
+                  'Your account access has been revoked by the Proprietor.';
+              return false;
+            }
+            resolvedUser = match;
           } else {
             final doc = await FirebaseFirestore.instance
                 .collection('users')
@@ -690,6 +858,16 @@ class AuthProvider extends ChangeNotifier {
               final remoteUser = AppUser.fromMap(doc.data()!);
               if (remoteUser.status == UserAccountStatus.approved) {
                 resolvedUser = remoteUser;
+              } else if (remoteUser.status == UserAccountStatus.suspended) {
+                await FirebaseAuth.instance.signOut();
+                _lastAuthError =
+                    'Your account is currently suspended. Contact the Proprietor to restore access.';
+                return false;
+              } else if (remoteUser.isRemovedOrRejected) {
+                await FirebaseAuth.instance.signOut();
+                _lastAuthError =
+                    'Your account access has been revoked by the Proprietor.';
+                return false;
               } else if (remoteUser.status ==
                   UserAccountStatus.pendingApproval) {
                 await FirebaseAuth.instance.signOut();
@@ -843,11 +1021,28 @@ class AuthProvider extends ChangeNotifier {
       } on FirebaseAuthException catch (e) {
         if (e.code == 'user-not-found' ||
             e.code == 'invalid-credential' ||
-            e.code == 'invalid-login-credentials') {
-          cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-            email: email,
-            password: password,
-          );
+            e.code == 'invalid-login-credentials' ||
+            e.code == 'wrong-password') {
+          try {
+            cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+              email: email,
+              password: password,
+            );
+          } on FirebaseAuthException catch (createErr) {
+            if (createErr.code == 'email-already-in-use' &&
+                email == 'proprietor@assistinteriors.local' &&
+                (password == 'password123' || password == 'password 123')) {
+              final altPassword =
+                  password == 'password123' ? 'password 123' : 'password123';
+              cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
+                email: email,
+                password: altPassword,
+              );
+              await cred.user?.updatePassword(password);
+            } else {
+              rethrow;
+            }
+          }
         } else {
           rethrow;
         }
@@ -1283,10 +1478,12 @@ class AuthProvider extends ChangeNotifier {
       customPermissions: applyCustom ? (resolvedPerms ?? const {}) : null,
       clearCustomRole: !applyCustom,
       seenByProprietor: true,
+      updatedAt: DateTime.now(),
     );
 
     _approvedUsers.add(approved);
     _saveUsersToStorage();
+    unawaited(_propagateUserToCloud(approved));
     notifyListeners();
     return true;
   }
@@ -1389,29 +1586,94 @@ class AuthProvider extends ChangeNotifier {
               : target.role)
         : presetRole;
 
+    final now = DateTime.now();
     final updated = applyCustom
         ? target.copyWith(
             role: UserRole.supervisor,
             customRoleId: resolvedCustomId,
             customRoleName: resolvedCustomName,
             customPermissions: resolvedPerms ?? const {},
+            updatedAt: now,
           )
-        : target.copyWith(role: safePreset, clearCustomRole: true);
+        : target.copyWith(
+            role: safePreset,
+            clearCustomRole: true,
+            updatedAt: now,
+          );
 
     _approvedUsers[idx] = updated;
     if (_currentUser?.id == userId) {
       _currentUser = updated;
     }
     _saveUsersToStorage();
+    unawaited(_propagateUserToCloud(updated));
+    notifyListeners();
+    return true;
+  }
+
+  /// Places an approved team member on temporary suspension so they cannot
+  /// sign in or use the app until reactivated by the Master Proprietor.
+  bool suspendStaff(String userId) {
+    _lastAuthError = null;
+    if (!canManageTeam) {
+      _lastAuthError =
+          'Security restriction: Only the Proprietor can suspend staff.';
+      return false;
+    }
+    final idx = _approvedUsers.indexWhere((u) => u.id == userId);
+    if (idx == -1) return false;
+    final target = _approvedUsers[idx];
+    if (target.role == UserRole.proprietor && !target.hasCustomAccess) {
+      return false;
+    }
+    final suspended = target.copyWith(
+      status: UserAccountStatus.suspended,
+      updatedAt: DateTime.now(),
+    );
+    _approvedUsers[idx] = suspended;
+    _saveUsersToStorage();
+    unawaited(_propagateUserToCloud(suspended));
+    notifyListeners();
+    return true;
+  }
+
+  /// Reactivates a suspended team member so they can sign in and access their
+  /// assigned modules again.
+  bool reactivateStaff(String userId) {
+    _lastAuthError = null;
+    if (!canManageTeam) {
+      _lastAuthError =
+          'Security restriction: Only the Proprietor can reactivate staff.';
+      return false;
+    }
+    final idx = _approvedUsers.indexWhere((u) => u.id == userId);
+    if (idx == -1) return false;
+    final target = _approvedUsers[idx];
+    final reactivated = target.copyWith(
+      status: UserAccountStatus.approved,
+      updatedAt: DateTime.now(),
+    );
+    _approvedUsers[idx] = reactivated;
+    _saveUsersToStorage();
+    unawaited(_propagateUserToCloud(reactivated));
     notifyListeners();
     return true;
   }
 
   void rejectUser(String userId, {bool deleteFromCloud = true}) {
     if (!canManageTeam) return;
+    final idx = _pendingUsers.indexWhere((u) => u.id == userId);
+    final rejectedUser = idx != -1
+        ? _pendingUsers[idx].copyWith(
+            status: UserAccountStatus.rejected,
+            updatedAt: DateTime.now(),
+          )
+        : null;
     _pendingUsers.removeWhere((u) => u.id == userId);
     _saveUsersToStorage();
-    if (deleteFromCloud) {
+    if (rejectedUser != null) {
+      unawaited(_propagateUserToCloud(rejectedUser));
+    } else if (deleteFromCloud) {
       BackendManager.instance.deleteDocument('users', userId);
     }
     notifyListeners();
@@ -1421,12 +1683,17 @@ class AuthProvider extends ChangeNotifier {
   void restorePendingUser(AppUser user, {int? index}) {
     if (!canManageTeam) return;
     if (_pendingUsers.any((u) => u.id == user.id)) return;
+    final restored = user.copyWith(
+      status: UserAccountStatus.pendingApproval,
+      updatedAt: DateTime.now(),
+    );
     final insertIdx = (index ?? _pendingUsers.length).clamp(
       0,
       _pendingUsers.length,
     );
-    _pendingUsers.insert(insertIdx, user);
+    _pendingUsers.insert(insertIdx, restored);
     _saveUsersToStorage();
+    unawaited(_propagateUserToCloud(restored));
     notifyListeners();
   }
 
@@ -1437,11 +1704,15 @@ class AuthProvider extends ChangeNotifier {
       final user = _approvedUsers[index];
       if (user.role == UserRole.proprietor && !user.hasCustomAccess) return;
 
+      final removedTombstone = user.copyWith(
+        status: UserAccountStatus.removed,
+        updatedAt: DateTime.now(),
+      );
       _approvedUsers.removeAt(index);
       _saveUsersToStorage();
-      if (deleteFromCloud) {
-        BackendManager.instance.deleteDocument('users', userId);
-      }
+      // Immediately write the 'removed' tombstone across all matching cloud
+      // user docs so every other device removes them and kicks out active sessions.
+      unawaited(_propagateUserToCloud(removedTombstone));
 
       if (_currentUser?.id == userId) {
         _currentUser = null;
@@ -1455,20 +1726,25 @@ class AuthProvider extends ChangeNotifier {
   void restoreApprovedStaff(AppUser user, {int? index}) {
     if (!canManageTeam) return;
     if (_approvedUsers.any((u) => u.id == user.id)) return;
+    final restored = user.copyWith(
+      status: UserAccountStatus.approved,
+      updatedAt: DateTime.now(),
+    );
     final insertIdx = (index ?? _approvedUsers.length).clamp(
       0,
       _approvedUsers.length,
     );
-    _approvedUsers.insert(insertIdx, user);
+    _approvedUsers.insert(insertIdx, restored);
     _saveUsersToStorage();
+    unawaited(_propagateUserToCloud(restored));
     notifyListeners();
   }
 
-  /// Permanently removes a user document from Firestore once an Undo window
-  /// expires without restoration.
+  /// Keeps the cloud 'removed' tombstone in place after an Undo window expires
+  /// so offline devices also prune and revoke the removed user upon reconnecting.
   void commitUserCloudDeletion(String userId) {
-    if (userId.isEmpty) return;
-    BackendManager.instance.deleteDocument('users', userId);
+    // Tombstone already propagated in dismissStaff; intentionally retained so
+    // real-time & delayed listeners across all devices observe status='removed'.
   }
 
   /// Allows any signed-in user to securely change their own password after
@@ -1560,12 +1836,14 @@ class AuthProvider extends ChangeNotifier {
     final updated = _approvedUsers[idx].copyWith(
       passwordHash: hash,
       passwordSalt: salt,
+      updatedAt: DateTime.now(),
     );
     _approvedUsers[idx] = updated;
     if (_currentUser?.id == userId) {
       _currentUser = updated;
     }
     _saveUsersToStorage();
+    unawaited(_propagateUserToCloud(updated));
     notifyListeners();
     return true;
   }

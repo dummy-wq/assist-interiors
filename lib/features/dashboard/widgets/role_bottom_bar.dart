@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/permissions/app_permissions.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
 import 'more_modules_sheet.dart';
@@ -27,6 +28,7 @@ class RoleBottomBar extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onTabSelected;
   final int pendingStaffCount;
+  final List<int>? allowedTabIndices;
 
   const RoleBottomBar({
     super.key,
@@ -34,6 +36,7 @@ class RoleBottomBar extends StatelessWidget {
     required this.selectedIndex,
     required this.onTabSelected,
     this.pendingStaffCount = 0,
+    this.allowedTabIndices,
   });
 
   static _NavTabSpec _tabSpec(int tabIndex, {bool isFieldStaff = false}) {
@@ -113,50 +116,78 @@ class RoleBottomBar extends StatelessWidget {
     }
   }
 
-  List<_NavTabSpec> get _primaryTabs {
-    final isFieldStaff =
-        role == UserRole.supervisor || role == UserRole.siteEngineer;
-    final List<int> indices;
+  List<int> get _effectiveAllowedIndices =>
+      allowedTabIndices ?? AppPermissions.allowedTabIndices(role);
+
+  List<int> get _preferredRoleOrder {
     switch (role) {
       case UserRole.proprietor:
-        indices = const [0, 1, 2, 6];
+        return const [0, 1, 2, 6, 3, 4, 7, 9];
       case UserRole.sales:
-        indices = const [0, 1, 2, 5];
+        return const [0, 1, 2, 3, 4, 9, 7];
       case UserRole.projectManager:
-        indices = const [0, 2, 4, 5];
+        return const [0, 2, 3, 4, 9, 1, 7];
       case UserRole.designer:
-        indices = const [0, 3, 2, 5];
+        return const [0, 3, 2, 9, 4, 1, 7];
       case UserRole.accounts:
-        indices = const [0, 6, 2, 4];
+        return const [0, 6, 2, 4, 1, 3, 9, 7];
       case UserRole.supervisor:
       case UserRole.siteEngineer:
-        indices = const [0, 2, 4, 5];
+        return const [0, 2, 4, 3, 9, 1, 7];
     }
-    return [
-      for (final idx in indices) _tabSpec(idx, isFieldStaff: isFieldStaff),
-    ];
   }
 
-  int _bottomNavIndex(List<_NavTabSpec> primaryTabs) {
+  ({List<_NavTabSpec> primaryTabs, bool hasMore}) get _resolvedBarTabs {
+    final isFieldStaff =
+        role == UserRole.supervisor || role == UserRole.siteEngineer;
+    final allowed = _effectiveAllowedIndices;
+    final ordered = <int>[
+      for (final idx in _preferredRoleOrder)
+        if (allowed.contains(idx)) idx,
+      for (final idx in allowed)
+        if (!_preferredRoleOrder.contains(idx)) idx,
+    ];
+    if (ordered.length <= 5) {
+      return (
+        primaryTabs: [
+          for (final idx in ordered) _tabSpec(idx, isFieldStaff: isFieldStaff),
+        ],
+        hasMore: false,
+      );
+    }
+    return (
+      primaryTabs: [
+        for (final idx in ordered.take(4))
+          _tabSpec(idx, isFieldStaff: isFieldStaff),
+      ],
+      hasMore: true,
+    );
+  }
+
+  int _bottomNavIndex(List<_NavTabSpec> primaryTabs, bool hasMore) {
     final match = primaryTabs.indexWhere((t) => t.tabIndex == selectedIndex);
-    return match >= 0 ? match : 4;
+    if (match >= 0) return match;
+    return hasMore ? primaryTabs.length : 0;
   }
 
   void _onItemTapped(
     BuildContext context,
     int bottomIndex,
     List<_NavTabSpec> primaryTabs,
+    bool hasMore,
   ) {
     if (bottomIndex >= 0 && bottomIndex < primaryTabs.length) {
       onTabSelected(primaryTabs[bottomIndex].tabIndex);
       return;
     }
+    if (!hasMore) return;
     MoreModulesSheet.show(
       context,
       currentScreenIndex: selectedIndex,
       pendingStaffCount: pendingStaffCount,
       onSelectTab: onTabSelected,
       primaryTabIndices: [for (final t in primaryTabs) t.tabIndex],
+      allowedTabIndices: _effectiveAllowedIndices,
     );
   }
 
@@ -208,7 +239,10 @@ class RoleBottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primaryTabs = _primaryTabs;
+    final (:primaryTabs, :hasMore) = _resolvedBarTabs;
+    if (!hasMore && primaryTabs.length < 2) {
+      return const SizedBox.shrink();
+    }
     return Container(
       decoration: BoxDecoration(
         color: isDark ? AppColors.darkCard : AppColors.lightCard,
@@ -234,8 +268,8 @@ class RoleBottomBar extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.only(top: 2.0, bottom: 2.0),
           child: BottomNavigationBar(
-            currentIndex: _bottomNavIndex(primaryTabs),
-            onTap: (idx) => _onItemTapped(context, idx, primaryTabs),
+            currentIndex: _bottomNavIndex(primaryTabs, hasMore),
+            onTap: (idx) => _onItemTapped(context, idx, primaryTabs, hasMore),
             backgroundColor: Colors.transparent,
             elevation: 0,
             type: BottomNavigationBarType.fixed,
@@ -254,7 +288,7 @@ class RoleBottomBar extends StatelessWidget {
                   activeIcon: Icon(spec.activeIcon, size: 21),
                   label: spec.label,
                 ),
-              _buildMoreItem(primaryTabs),
+              if (hasMore) _buildMoreItem(primaryTabs),
             ],
           ),
         ),

@@ -26,6 +26,7 @@ class MoreModulesSheet extends StatelessWidget {
   final int pendingStaffCount;
   final ValueChanged<int> onSelectTab;
   final List<int> primaryTabIndices;
+  final List<int>? allowedTabIndices;
 
   const MoreModulesSheet({
     super.key,
@@ -33,6 +34,7 @@ class MoreModulesSheet extends StatelessWidget {
     required this.pendingStaffCount,
     required this.onSelectTab,
     this.primaryTabIndices = const [0, 1, 2, 6],
+    this.allowedTabIndices,
   });
 
   static const List<_MoreModuleSpec> _allModuleSpecs = [
@@ -93,6 +95,7 @@ class MoreModulesSheet extends StatelessWidget {
     required int pendingStaffCount,
     required ValueChanged<int> onSelectTab,
     List<int> primaryTabIndices = const [0, 1, 2, 6],
+    List<int>? allowedTabIndices,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -107,6 +110,7 @@ class MoreModulesSheet extends StatelessWidget {
         pendingStaffCount: pendingStaffCount,
         onSelectTab: onSelectTab,
         primaryTabIndices: primaryTabIndices,
+        allowedTabIndices: allowedTabIndices,
       ),
     );
   }
@@ -115,7 +119,12 @@ class MoreModulesSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final secondarySpecs = _allModuleSpecs
-        .where((spec) => !primaryTabIndices.contains(spec.screenIndex))
+        .where(
+          (spec) =>
+              !primaryTabIndices.contains(spec.screenIndex) &&
+              (allowedTabIndices == null ||
+                  allowedTabIndices!.contains(spec.screenIndex)),
+        )
         .toList();
 
     final rows = <Widget>[];

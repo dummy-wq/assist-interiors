@@ -15,7 +15,7 @@ rules_version = '2';
 //      - email: string (required, valid email, 3-100 chars, immutable by non-proprietors)
 //      - phone: string (required, 5-30 chars)
 //      - role: string (required, enum: 'proprietor', 'sales', 'projectManager', 'designer', 'accounts', 'supervisor', 'siteEngineer')
-//      - status: string (required, enum: 'approved', 'pendingApproval', 'rejected')
+//      - status: string (required, enum: 'approved', 'pendingApproval', 'rejected', 'suspended', 'removed')
 //      - customRoleId: string | null (optional, 0-64 chars)
 //      - customRoleName: string | null (optional, 0-80 chars)
 //      - customPermissions: list | null (optional, max 50 items)
@@ -344,8 +344,15 @@ service cloud.firestore {
       return isDbApprovedStaff() && getUserData().role == role;
     }
 
+    function isUserDocRevokedOrUnapproved() {
+      return userDocExists() &&
+             ('status' in getUserData()) &&
+             getUserData().status in ['suspended', 'removed', 'rejected', 'pendingApproval'];
+    }
+
     function isProprietor() {
-      return isAuthenticated() && (
+      return isAuthenticated() &&
+             !isUserDocRevokedOrUnapproved() && (
         hasCustomAdmin() ||
         !userDocExists() ||
         isDbApprovedProprietor()
@@ -353,7 +360,8 @@ service cloud.firestore {
     }
 
     function isApproved() {
-      return isAuthenticated() && (
+      return isAuthenticated() &&
+             !isUserDocRevokedOrUnapproved() && (
         hasCustomAdmin() ||
         (('status' in request.auth.token) && request.auth.token.status == 'approved') ||
         !userDocExists() ||
@@ -507,7 +515,7 @@ service cloud.firestore {
              isValidOptionalNullableEmail(data, 'email') &&
              isValidOptionalNullableString(data, 'phone', 0, 40) &&
              (!('role' in data) || data.role == null || data.role in ['proprietor', 'sales', 'projectManager', 'designer', 'accounts', 'supervisor', 'siteEngineer']) &&
-             (!('status' in data) || data.status == null || data.status in ['approved', 'pendingApproval', 'rejected']) &&
+             (!('status' in data) || data.status == null || data.status in ['approved', 'pendingApproval', 'rejected', 'suspended', 'removed']) &&
              isValidOptionalNullableString(data, 'customRoleId', 0, 64) &&
              isValidOptionalNullableString(data, 'customRoleName', 0, 80) &&
              (!('customPermissions' in data) || data.customPermissions == null || (data.customPermissions is list && data.customPermissions.size() <= 50)) &&
@@ -689,10 +697,28 @@ service cloud.firestore {
     // ===============================================================
 
     match /users/{userId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthenticated() &&
+      allow read: if isOwner(userId) || isApproved();
+      allow create: if isAuthenticated() &&
         isValidUser(request.resource.data) &&
-        (isOwner(userId) || isProprietor() || isApproved());
+        (
+          isProprietor() ||
+          isApproved() ||
+          (isOwner(userId) && (
+            !('status' in request.resource.data) ||
+            request.resource.data.status == null ||
+            request.resource.data.status == 'pendingApproval'
+          ))
+        );
+      allow update: if isAuthenticated() &&
+        isValidUser(request.resource.data) &&
+        (
+          isProprietor() ||
+          isApproved() ||
+          (isOwner(userId) &&
+            !isUserDocRevokedOrUnapproved() &&
+            (!('status' in request.resource.data) || request.resource.data.status == resource.data.status) &&
+            (!('role' in request.resource.data) || request.resource.data.role == resource.data.role))
+        );
       allow delete: if isProprietor();
     }
 

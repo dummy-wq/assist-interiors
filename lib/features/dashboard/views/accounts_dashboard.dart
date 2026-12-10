@@ -1,6 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_constants.dart';
@@ -18,6 +19,7 @@ import '../../../core/utils/app_notification.dart';
 import '../../../core/widgets/expanded_detail_dialog.dart';
 import '../../../core/widgets/full_screen_media_viewer.dart';
 import '../../../core/widgets/screen_layout.dart';
+import '../../../core/widgets/studio_dialog.dart';
 import '../../../core/services/pdf_service.dart';
 import '../../../core/permissions/app_permissions.dart';
 import '../../../core/utils/currency_utils.dart';
@@ -554,6 +556,108 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
     );
   }
 
+  Widget _buildDeleteMenuButton({
+    required bool isDark,
+    required String itemType,
+    required String itemName,
+    required String storageType,
+    required Map<String, dynamic> itemData,
+    required Future<void> Function() onDelete,
+    required Future<void> Function() onRemoveLocal,
+  }) {
+    return PopupMenuButton<String>(
+      tooltip: '$itemType Options',
+      padding: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      color: isDark ? AppColors.darkCardElevated : AppColors.lightCard,
+      onSelected: (val) async {
+        if (val == 'archive') {
+          await onRemoveLocal();
+          await StorageService.archiveItem(
+            type: storageType,
+            title: itemName,
+            data: itemData,
+          );
+          if (!mounted) return;
+          AppNotification.show(context, message: 'Archived "$itemName".');
+          return;
+        }
+        if (val != 'delete') return;
+        final confirmed = await showDeleteConfirmationDialog(
+          context,
+          itemType: itemType,
+          itemName: itemName,
+        );
+        if (!confirmed || !mounted) return;
+        await onDelete();
+        await StorageService.trashItem(
+          type: storageType,
+          title: itemName,
+          data: itemData,
+        );
+      },
+      itemBuilder: (context) => [
+        PopupMenuItem<String>(
+          value: 'archive',
+          height: 40,
+          child: Row(
+            children: [
+              const Icon(
+                Icons.archive_outlined,
+                size: 16,
+                color: AppColors.brandPeach,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Archive $itemType',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const PopupMenuDivider(height: 1),
+        PopupMenuItem<String>(
+          value: 'delete',
+          height: 40,
+          child: Row(
+            children: [
+              const Icon(
+                Icons.delete_outline_rounded,
+                size: 16,
+                color: AppColors.error,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Delete $itemType',
+                style: const TextStyle(
+                  color: AppColors.error,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+      child: SizedBox(
+        width: 28,
+        height: 28,
+        child: Center(
+          child: Icon(
+            Icons.more_vert_rounded,
+            size: 18,
+            color: isDark
+                ? AppColors.textLightMuted
+                : AppColors.textDarkMuted,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildIncomingSection(
     BuildContext context,
     bool isDark,
@@ -679,6 +783,39 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(width: 4),
+                  _buildDeleteMenuButton(
+                    isDark: isDark,
+                    itemType: 'Receipt',
+                    itemName: (rec['title'] as String?) ?? 'Incoming Payment',
+                    storageType: 'receipt',
+                    itemData: rec,
+                    onRemoveLocal: () async {
+                      setState(() {
+                        _receipts.removeWhere(
+                          (r) => r['id'] == rec['id'] && r == rec,
+                        );
+                      });
+                      await StorageService.saveReceipts(_receipts);
+                    },
+                    onDelete: () async {
+                      final recId = rec['id']?.toString();
+                      setState(() {
+                        _receipts.removeWhere(
+                          (r) => r['id'] == rec['id'] && r == rec,
+                        );
+                      });
+                      await StorageService.saveReceipts(_receipts);
+                      if (recId != null && recId.isNotEmpty) {
+                        unawaited(
+                          BackendManager.instance.deleteDocument(
+                            'receipts',
+                            recId,
+                          ),
+                        );
+                      }
+                    },
                   ),
                 ],
               ),
@@ -842,6 +979,35 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                     ),
                   ],
                 ),
+                const SizedBox(width: 4),
+                _buildDeleteMenuButton(
+                  isDark: isDark,
+                  itemType: 'Invoice',
+                  itemName: (inv['title'] ?? inv['client'] ?? 'Invoice')
+                      .toString(),
+                  storageType: 'invoice',
+                  itemData: inv,
+                  onRemoveLocal: () async {
+                    setState(() {
+                      _invoices.removeWhere(
+                        (i) => i['id'] == inv['id'] && i == inv,
+                      );
+                    });
+                    await StorageService.saveInvoices(_invoices);
+                  },
+                  onDelete: () async {
+                    final invId = inv['id']?.toString();
+                    setState(() {
+                      _invoices.removeWhere(
+                        (i) => i['id'] == inv['id'] && i == inv,
+                      );
+                    });
+                    await StorageService.saveInvoices(_invoices);
+                    if (invId != null && invId.isNotEmpty) {
+                      unawaited(BackendManager.instance.deleteInvoice(invId));
+                    }
+                  },
+                ),
               ],
             ),
           ),
@@ -997,6 +1163,39 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                       ],
                     ),
                   ],
+                ),
+                const SizedBox(width: 4),
+                _buildDeleteMenuButton(
+                  isDark: isDark,
+                  itemType: 'Expense',
+                  itemName: (exp['title'] as String?) ?? 'Expense Item',
+                  storageType: 'expense',
+                  itemData: exp,
+                  onRemoveLocal: () async {
+                    setState(() {
+                      _expenses.removeWhere(
+                        (e) => e['id'] == exp['id'] && e == exp,
+                      );
+                    });
+                    await StorageService.saveExpenses(_expenses);
+                  },
+                  onDelete: () async {
+                    final expId = exp['id']?.toString();
+                    setState(() {
+                      _expenses.removeWhere(
+                        (e) => e['id'] == exp['id'] && e == exp,
+                      );
+                    });
+                    await StorageService.saveExpenses(_expenses);
+                    if (expId != null && expId.isNotEmpty) {
+                      unawaited(
+                        BackendManager.instance.deleteDocument(
+                          'expenses',
+                          expId,
+                        ),
+                      );
+                    }
+                  },
                 ),
               ],
             ),

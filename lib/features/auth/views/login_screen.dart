@@ -320,7 +320,8 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 20),
 
-              if (_errorMessage != null) ...[
+              if ((_errorMessage ?? (!_isSignUp ? auth.lastAuthError : null))
+                  case final activeError?) ...[
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
@@ -340,7 +341,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          _errorMessage!,
+                          activeError,
                           style: const TextStyle(
                             color: AppColors.error,
                             fontSize: 12.5,

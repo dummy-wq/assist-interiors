@@ -20,6 +20,7 @@ import '../../../core/widgets/screen_filter_button.dart';
 import '../../../core/widgets/screen_layout.dart';
 import '../../../core/widgets/stat_card.dart';
 import '../../../core/widgets/stat_strip.dart';
+import '../../../core/widgets/studio_dialog.dart';
 import '../../auth/state/auth_provider.dart';
 import '../../dashboard/views/main_dashboard_screen.dart';
 import '../../dashboard/widgets/mobile_action_sheets.dart';
@@ -783,15 +784,19 @@ class _SalesViewState extends State<SalesView> {
       ),
       child: Row(
         children: [
-          Expanded(
-            child: _buildKpiTickerCell(
-              label: 'Pipeline',
-              value: pipelineStr,
-              color: AppColors.brandPeach,
-              isDark: isDark,
+          if (Provider.of<AuthProvider?>(context, listen: true)
+                  ?.canViewFinancials ??
+              true) ...[
+            Expanded(
+              child: _buildKpiTickerCell(
+                label: 'Pipeline',
+                value: pipelineStr,
+                color: AppColors.brandPeach,
+                isDark: isDark,
+              ),
             ),
-          ),
-          _buildKpiDivider(isDark),
+            _buildKpiDivider(isDark),
+          ],
           Expanded(
             child: _buildKpiTickerCell(
               label: 'Inquiries',
@@ -1029,12 +1034,135 @@ class _SalesViewState extends State<SalesView> {
                                     ),
                               ),
                             ),
-                            Text(
-                              estValue,
-                              style: AppTypography.titleMedium(isDark).copyWith(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.brandPeach,
+                            if (Provider.of<AuthProvider?>(
+                                  context,
+                                  listen: true,
+                                )?.canViewFinancials ??
+                                true)
+                              Text(
+                                estValue,
+                                style: AppTypography.titleMedium(isDark)
+                                    .copyWith(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.brandPeach,
+                                    ),
+                              ),
+                            const SizedBox(width: 4),
+                            PopupMenuButton<String>(
+                              tooltip: 'Lead Options',
+                              padding: EdgeInsets.zero,
+                              clipBehavior: Clip.antiAlias,
+                              color: isDark
+                                  ? AppColors.darkCardElevated
+                                  : AppColors.lightCard,
+                              onSelected: (val) async {
+                                if (val == 'archive') {
+                                  setState(() {
+                                    _leads.removeWhere(
+                                      (l) => l['id'] == lead['id'] && l == lead,
+                                    );
+                                  });
+                                  await StorageService.saveLeads(_leads);
+                                  await StorageService.archiveItem(
+                                    type: 'lead',
+                                    title: clientName,
+                                    data: lead,
+                                  );
+                                  if (!mounted) return;
+                                  AppNotification.show(
+                                    context,
+                                    message: 'Archived lead "$clientName".',
+                                  );
+                                  return;
+                                }
+                                if (val != 'delete') return;
+                                final confirmed =
+                                    await showDeleteConfirmationDialog(
+                                      context,
+                                      itemType: 'Lead',
+                                      itemName: clientName,
+                                    );
+                                if (!confirmed || !mounted) return;
+                                final leadId = lead['id']?.toString();
+                                setState(() {
+                                  _leads.removeWhere(
+                                    (l) => l['id'] == lead['id'] && l == lead,
+                                  );
+                                });
+                                await StorageService.saveLeads(_leads);
+                                await StorageService.trashItem(
+                                  type: 'lead',
+                                  title: clientName,
+                                  data: lead,
+                                );
+                                if (leadId != null && leadId.isNotEmpty) {
+                                  unawaited(
+                                    BackendManager.instance.deleteDocument(
+                                      'leads',
+                                      leadId,
+                                    ),
+                                  );
+                                }
+                              },
+                              itemBuilder: (context) => const [
+                                PopupMenuItem<String>(
+                                  value: 'archive',
+                                  height: 40,
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.archive_outlined,
+                                        size: 16,
+                                        color: AppColors.brandPeach,
+                                      ),
+                                      SizedBox(width: 8),
+                                      Text(
+                                        'Archive Lead',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                PopupMenuDivider(height: 1),
+                                PopupMenuItem<String>(
+                                  value: 'delete',
+                                  height: 40,
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 16,
+                                        color: AppColors.error,
+                                      ),
+                                      SizedBox(width: 8),
+                                      Text(
+                                        'Delete Lead',
+                                        style: TextStyle(
+                                          color: AppColors.error,
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                              child: SizedBox(
+                                width: 32,
+                                height: 32,
+                                child: Center(
+                                  child: Icon(
+                                    Icons.more_vert_rounded,
+                                    size: 18,
+                                    color: isDark
+                                        ? AppColors.textLightMuted
+                                        : AppColors.textDarkMuted,
+                                  ),
+                                ),
                               ),
                             ),
                           ],
@@ -1504,12 +1632,17 @@ class _SalesViewState extends State<SalesView> {
           DetailMetricGrid(
             isDark: isDark,
             metrics: [
-              DetailMetric(
-                label: 'Estimated Value',
-                value: estValue,
-                color: AppColors.brandPeach,
-                icon: Icons.currency_rupee_rounded,
-              ),
+              if (Provider.of<AuthProvider?>(
+                    context,
+                    listen: false,
+                  )?.canViewFinancials ??
+                  true)
+                DetailMetric(
+                  label: 'Estimated Value',
+                  value: estValue,
+                  color: AppColors.brandPeach,
+                  icon: Icons.currency_rupee_rounded,
+                ),
               DetailMetric(
                 label: 'Follow-Up Reminder',
                 value: nextCallDate.isNotEmpty
@@ -2304,14 +2437,28 @@ class _SalesViewState extends State<SalesView> {
           StatCard(
             title: 'Ongoing Projects',
             value: '$ongoingCount Active',
-            trend: _formatCurrency(ongoingValue),
+            trend:
+                (Provider.of<AuthProvider?>(
+                      context,
+                      listen: true,
+                    )?.canViewFinancials ??
+                    true)
+                ? _formatCurrency(ongoingValue)
+                : null,
             icon: Icons.construction_rounded,
             accentColor: AppColors.brandPeach,
           ),
           StatCard(
             title: 'Completed Projects',
             value: '$completedCount Delivered',
-            trend: _formatCurrency(completedValue),
+            trend:
+                (Provider.of<AuthProvider?>(
+                      context,
+                      listen: true,
+                    )?.canViewFinancials ??
+                    true)
+                ? _formatCurrency(completedValue)
+                : null,
             icon: Icons.verified_rounded,
             accentColor: AppColors.success,
           ),
@@ -2322,13 +2469,18 @@ class _SalesViewState extends State<SalesView> {
             icon: Icons.warning_amber_rounded,
             accentColor: delayedCount > 0 ? AppColors.error : AppColors.success,
           ),
-          StatCard(
-            title: 'Total Portfolio Value',
-            value: _formatCurrency(totalProjectBudget),
-            trend: '${_projects.length} Total Projects',
-            icon: Icons.account_balance_wallet_rounded,
-            accentColor: AppColors.brandPeach,
-          ),
+          if (Provider.of<AuthProvider?>(
+                context,
+                listen: true,
+              )?.canViewFinancials ??
+              true)
+            StatCard(
+              title: 'Total Portfolio Value',
+              value: _formatCurrency(totalProjectBudget),
+              trend: '${_projects.length} Total Projects',
+              icon: Icons.account_balance_wallet_rounded,
+              accentColor: AppColors.brandPeach,
+            ),
         ],
       ),
       const SizedBox(height: ScreenLayout.sectionGap),
@@ -2659,20 +2811,26 @@ class _SalesViewState extends State<SalesView> {
                   spacing: 16,
                   runSpacing: 8,
                   children: [
-                    _buildProjectMetricCell(
-                      label: 'Contract Budget',
-                      value: budget,
-                      icon: Icons.account_balance_wallet_outlined,
-                      color: AppColors.brandPeach,
-                      isDark: isDark,
-                    ),
-                    _buildProjectMetricCell(
-                      label: 'Cumulative Spent',
-                      value: spent,
-                      icon: Icons.receipt_long_outlined,
-                      color: Colors.grey,
-                      isDark: isDark,
-                    ),
+                    if (Provider.of<AuthProvider?>(
+                          context,
+                          listen: true,
+                        )?.canViewFinancials ??
+                        true) ...[
+                      _buildProjectMetricCell(
+                        label: 'Contract Budget',
+                        value: budget,
+                        icon: Icons.account_balance_wallet_outlined,
+                        color: AppColors.brandPeach,
+                        isDark: isDark,
+                      ),
+                      _buildProjectMetricCell(
+                        label: 'Cumulative Spent',
+                        value: spent,
+                        icon: Icons.receipt_long_outlined,
+                        color: Colors.grey,
+                        isDark: isDark,
+                      ),
+                    ],
                     _buildProjectMetricCell(
                       key: Key(
                         'sales_handover_calendar_${project['id'] ?? projName}',
@@ -2909,17 +3067,23 @@ class _SalesViewState extends State<SalesView> {
           DetailMetricGrid(
             isDark: isDark,
             metrics: [
-              DetailMetric(
-                label: 'Project Budget',
-                value: budget,
-                color: AppColors.brandPeach,
-                icon: Icons.account_balance_wallet_rounded,
-              ),
-              DetailMetric(
-                label: 'Amount Spent',
-                value: spent,
-                icon: Icons.payments_outlined,
-              ),
+              if (Provider.of<AuthProvider?>(
+                    context,
+                    listen: false,
+                  )?.canViewFinancials ??
+                  true) ...[
+                DetailMetric(
+                  label: 'Project Budget',
+                  value: budget,
+                  color: AppColors.brandPeach,
+                  icon: Icons.account_balance_wallet_rounded,
+                ),
+                DetailMetric(
+                  label: 'Amount Spent',
+                  value: spent,
+                  icon: Icons.payments_outlined,
+                ),
+              ],
               DetailMetric(
                 label: 'Completion',
                 value: '${(progressPercent * 100).round()}%',

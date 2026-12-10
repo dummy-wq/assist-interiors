@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/permissions/app_permissions.dart';
+import '../../auth/state/auth_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/theme/app_sizes.dart';
@@ -21,6 +24,13 @@ class EditProjectSheet {
     onProjectUpdated,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final auth = Provider.of<AuthProvider?>(context, listen: false);
+    final canViewFinancials = auth == null
+        ? true
+        : AppPermissions.canViewFinancials(
+            auth.currentRole,
+            user: auth.currentUser,
+          );
 
     final nameController = TextEditingController(
       text: project['name'] as String? ?? '',
@@ -166,19 +176,21 @@ class EditProjectSheet {
                         prefixIcon: const Icon(Icons.architecture_rounded),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: budgetController,
-                      keyboardType: TextInputType.text,
-                      decoration: InputDecoration(
-                        label: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(AppStrings.tr('Contract Budget (₹)')),
+                    if (canViewFinancials) ...[
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: budgetController,
+                        keyboardType: TextInputType.text,
+                        decoration: InputDecoration(
+                          label: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(AppStrings.tr('Contract Budget (₹)')),
+                          ),
+                          prefixIcon: const Icon(Icons.currency_rupee_rounded),
                         ),
-                        prefixIcon: const Icon(Icons.currency_rupee_rounded),
                       ),
-                    ),
+                    ],
                     const SizedBox(height: 12),
 
                     // Status Dropdown

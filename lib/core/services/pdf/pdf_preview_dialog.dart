@@ -456,12 +456,16 @@ class _PdfPreviewDialogState extends State<PdfPreviewDialog> {
                       : AppColors.lightDivider,
                 ),
                 Expanded(
-                  child: PdfPreview(
-                    build: (_) => _ensureBytes(),
-                    canChangeOrientation: false,
-                    canChangePageFormat: false,
-                    canDebug: false,
-                    pdfFileName: cleanFileName,
+                  child: InteractiveViewer(
+                    minScale: 0.8,
+                    maxScale: 4.0,
+                    boundaryMargin: const EdgeInsets.all(24),
+                    child: PdfPreview(
+                      build: (_) => _ensureBytes(),
+                      canChangeOrientation: false,
+                      canChangePageFormat: false,
+                      canDebug: false,
+                      pdfFileName: cleanFileName,
                     actionBarTheme: PdfActionBarTheme(
                       backgroundColor: isDark
                           ? AppColors.darkBackground
@@ -556,6 +560,7 @@ class _PdfPreviewDialogState extends State<PdfPreviewDialog> {
                         ),
                       );
                     },
+                  ),
                   ),
                 ),
               ],

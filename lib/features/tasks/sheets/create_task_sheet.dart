@@ -26,8 +26,6 @@ class CreateTaskSheet {
     'General Management',
   ];
 
-  static const List<String> priorities = ['Low', 'Medium', 'High', 'Urgent'];
-
   static void show(
     BuildContext context, {
     void Function(Map<String, dynamic> newTask)? onTaskCreated,
@@ -55,15 +53,7 @@ class CreateTaskSheet {
     }
 
     // Dynamically retrieve available staff for Assignee dropdown
-    final List<String> staffList = [
-      'Unassigned',
-      'Rajesh Sharma (Proprietor)',
-      'Ananya Sen (Project Manager)',
-      'Vikram Malhotra (Designer)',
-      'Suresh Kumar (Site Supervisor)',
-      'Pooja Iyer (Accounts)',
-      'Kavita Reddy (Sales)',
-    ];
+    final List<String> staffList = ['Unassigned'];
     final approvedUsers = StorageService.getApprovedUsers();
     for (final u in approvedUsers) {
       final name = u['fullName']?.toString();
@@ -80,7 +70,6 @@ class CreateTaskSheet {
     String selectedProject = projectList.first;
     String selectedAssignee = staffList.first;
     String selectedDepartment = departments[1]; // 'Site & Execution' default
-    String selectedPriority = 'Medium';
     DateTime selectedDueDate = DateTime.now().add(const Duration(days: 2));
     String? attachedPhotoName;
     String? attachedPhotoUrl;
@@ -93,8 +82,6 @@ class CreateTaskSheet {
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setModalState) {
-            final isUrgent = selectedPriority == 'Urgent';
-
             return AnimatedPadding(
               duration: const Duration(milliseconds: 180),
               curve: Curves.easeOutCubic,
@@ -119,20 +106,14 @@ class CreateTaskSheet {
                               Container(
                                 padding: const EdgeInsets.all(8),
                                 decoration: BoxDecoration(
-                                  color: isUrgent
-                                      ? AppColors.error.withValues(alpha: 0.15)
-                                      : AppColors.brandPeach.withValues(
-                                          alpha: 0.15,
-                                        ),
+                                  color: AppColors.brandPeach.withValues(
+                                    alpha: 0.15,
+                                  ),
                                   borderRadius: BorderRadius.circular(4.0),
                                 ),
-                                child: Icon(
-                                  isUrgent
-                                      ? Icons.warning_rounded
-                                      : Icons.task_alt_rounded,
-                                  color: isUrgent
-                                      ? AppColors.error
-                                      : AppColors.brandPeach,
+                                child: const Icon(
+                                  Icons.task_alt_rounded,
+                                  color: AppColors.brandPeach,
                                   size: 20,
                                 ),
                               ),
@@ -253,115 +234,7 @@ class CreateTaskSheet {
                     ),
                     const SizedBox(height: 12),
 
-                    // 5. Priority Dropdown (Low, Medium, High, Urgent)
-                    CustomEntryDropdown(
-                      value: selectedPriority,
-                      options: priorities,
-                      borderRadius: AppSizes.menuBorderRadius,
-                      customFieldLabel: 'Custom Priority',
-                      customFieldHint: 'Enter priority level...',
-                      decoration: InputDecoration(
-                        labelText: 'Priority Level',
-                        prefixIcon: Icon(
-                          isUrgent
-                              ? Icons.warning_rounded
-                              : Icons.flag_outlined,
-                          color: isUrgent ? AppColors.error : null,
-                        ),
-                        enabledBorder: isUrgent
-                            ? const OutlineInputBorder(
-                                borderSide: BorderSide(
-                                  color: AppColors.error,
-                                  width: 1.5,
-                                ),
-                                borderRadius: AppSizes.borderRadiusMd,
-                              )
-                            : null,
-                      ),
-                      itemLabelBuilder: (p) {
-                        Color? itemColor;
-                        if (p == 'Urgent') itemColor = AppColors.error;
-                        if (p == 'High') itemColor = AppColors.warning;
-                        if (p == 'Medium') itemColor = AppColors.info;
-                        if (p == 'Low') itemColor = AppColors.success;
-
-                        return Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 8,
-                              height: 8,
-                              margin: const EdgeInsets.only(right: 8),
-                              decoration: BoxDecoration(
-                                color: itemColor,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            Expanded(
-                              child: Text(
-                                p == 'Urgent'
-                                    ? 'Urgent (Critical / Blocker)'
-                                    : p,
-                                style: TextStyle(
-                                  fontWeight: p == 'Urgent'
-                                      ? FontWeight.w700
-                                      : FontWeight.w600,
-                                  color: p == 'Urgent' ? AppColors.error : null,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                      onChanged: (val) {
-                        setModalState(() {
-                          selectedPriority = val;
-                        });
-                      },
-                    ),
-
-                    // Urgent Red Alert Banner
-                    if (isUrgent) ...[
-                      const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.error.withValues(alpha: 0.12),
-                          border: Border.all(
-                            color: AppColors.error.withValues(alpha: 0.4),
-                            width: 1,
-                          ),
-                          borderRadius: BorderRadius.circular(4.0),
-                        ),
-                        child: const Row(
-                          children: [
-                            Icon(
-                              Icons.error_outline_rounded,
-                              color: AppColors.error,
-                              size: 18,
-                            ),
-                            SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'URGENT: This task will be flagged with high-visibility red alert and prioritized across site teams.',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.error,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-
-                    // 6. Assignee Dropdown
+                    // 5. Assignee Dropdown
                     QuickFadeDropdown<String>(
                       isExpanded: true,
                       initialValue: selectedAssignee,
@@ -588,12 +461,8 @@ class CreateTaskSheet {
                     InstantPressFeedback(
                       child: ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: isUrgent
-                              ? AppColors.error
-                              : AppColors.brandPeach,
-                          foregroundColor: isUrgent
-                              ? Colors.white
-                              : Colors.black,
+                          backgroundColor: AppColors.brandPeach,
+                          foregroundColor: Colors.black,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(6.0),
                           ),
@@ -623,17 +492,11 @@ class CreateTaskSheet {
                             'deadline': formattedDueDate,
                             'dueDate': formattedDueDate,
                             'status': 'In Progress',
-                            'priority': selectedPriority,
+                            'priority': 'Normal',
                             'completed': false,
                             'photoUrl': attachedPhotoUrl,
                             'photoLabel': attachedPhotoName,
-                            'color': selectedPriority == 'Urgent'
-                                ? AppColors.error
-                                : (selectedPriority == 'High'
-                                      ? AppColors.warning
-                                      : (selectedPriority == 'Low'
-                                            ? AppColors.success
-                                            : AppColors.brandPeach)),
+                            'color': AppColors.brandPeach,
                           };
 
                           onTaskCreated?.call(newTask);
@@ -644,9 +507,7 @@ class CreateTaskSheet {
                           AppNotification.show(
                             context,
                             message: 'Task added to $selectedProject!',
-                            backgroundColor: selectedPriority == 'Urgent'
-                                ? AppColors.error
-                                : AppColors.success,
+                            backgroundColor: AppColors.success,
                           );
                         },
                         icon: const Icon(Icons.add_task_rounded),

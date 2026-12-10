@@ -9,7 +9,6 @@ import '../../../core/theme/app_sizes.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/widgets/instant_press_feedback.dart';
 import '../../../core/widgets/app_modal_sheet.dart';
-import '../../../core/widgets/role_onboarding_guide.dart';
 import '../../../core/widgets/screen_layout.dart';
 import '../../../core/widgets/sync_status_badge.dart';
 import '../../../core/utils/app_notification.dart';
@@ -126,13 +125,6 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
     _auth?.newSignupNotificationNotifier.addListener(_onNewSignupNotification);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _maybeShowInitialProprietorAlert();
-      final auth = _auth;
-      if (mounted && auth != null && auth.shouldShowOnboardingTips) {
-        RoleOnboardingGuide.maybeShowOnFirstVisit(
-          context,
-          role: auth.currentRole,
-        );
-      }
     });
   }
 
@@ -361,64 +353,58 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
                                 Icons.hub_rounded,
                                 isDark,
                               ),
-                              _buildWideNavTab(
-                                1,
-                                AppStrings.tabSales,
-                                Icons.campaign_rounded,
-                                isDark,
-                              ),
-                              _buildWideNavTab(
-                                2,
-                                AppStrings.tabProjects,
-                                Icons.apartment_rounded,
-                                isDark,
-                              ),
-                              _buildWideNavTab(
-                                3,
-                                AppStrings.tabDesign,
-                                Icons.draw_rounded,
-                                isDark,
-                              ),
-                              _buildWideNavTab(
-                                4,
-                                AppStrings.tabMaterials,
-                                Icons.inventory_2_rounded,
-                                isDark,
-                              ),
-                              _buildWideNavTab(
-                                5,
-                                AppStrings.tabAmendments,
-                                Icons.published_with_changes_rounded,
-                                isDark,
-                              ),
-                              _buildWideNavTab(
-                                6,
-                                AppStrings.tabAccounts,
-                                Icons.account_balance_wallet_rounded,
-                                isDark,
-                              ),
-                              _buildWideNavTab(
-                                7,
-                                AppStrings.tabTeam,
-                                Icons.badge_rounded,
-                                isDark,
-                                badgeCount:
-                                    auth.currentRole == UserRole.proprietor
-                                    ? auth.pendingUsers.length
-                                    : 0,
-                              ),
-                              _buildWideNavTab(
-                                8,
-                                AppStrings.tr('Vendors'),
-                                Icons.storefront_rounded,
-                                isDark,
-                              ),
-                              _buildWideNavTab(
-                                9,
-                                AppStrings.tr('Tasks'),
-                                Icons.task_alt_rounded,
-                                isDark,
-                              ),
+                              if (auth.canViewScreen(1))
+                                _buildWideNavTab(
+                                  1,
+                                  AppStrings.tabSales,
+                                  Icons.campaign_rounded,
+                                  isDark,
+                                ),
+                              if (auth.canViewScreen(2))
+                                _buildWideNavTab(
+                                  2,
+                                  AppStrings.tabProjects,
+                                  Icons.apartment_rounded,
+                                  isDark,
+                                ),
+                              if (auth.canViewScreen(3))
+                                _buildWideNavTab(
+                                  3,
+                                  AppStrings.tabDesign,
+                                  Icons.draw_rounded,
+                                  isDark,
+                                ),
+                              if (auth.canViewScreen(4))
+                                _buildWideNavTab(
+                                  4,
+                                  AppStrings.tabMaterials,
+                                  Icons.inventory_2_rounded,
+                                  isDark,
+                                ),
+                              if (auth.canViewFinancials)
+                                _buildWideNavTab(
+                                  6,
+                                  AppStrings.tabAccounts,
+                                  Icons.account_balance_wallet_rounded,
+                                  isDark,
+                                ),
+                              if (auth.canViewScreen(7))
+                                _buildWideNavTab(
+                                  7,
+                                  AppStrings.tabTeam,
+                                  Icons.badge_rounded,
+                                  isDark,
+                                  badgeCount: auth.canManageTeam
+                                      ? auth.pendingUsers.length
+                                      : 0,
+                                ),
+                              if (auth.canViewScreen(9))
+                                _buildWideNavTab(
+                                  9,
+                                  AppStrings.tr('Tasks'),
+                                  Icons.task_alt_rounded,
+                                  isDark,
+                                ),
                             ],
                           ),
                         ),
@@ -430,22 +416,42 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
         ),
         body: Column(
           children: [
-            if (_selectedTabIndex != 0 || isWide)
+            if ((auth.canViewScreen(_selectedTabIndex)
+                        ? _selectedTabIndex
+                        : 0) !=
+                    0 ||
+                isWide)
               _buildScreenActionSection(context, auth, isDark, isWide),
             Expanded(
               child: _AnimatedIndexedStack(
-                index: _selectedTabIndex,
+                index: auth.canViewScreen(_selectedTabIndex)
+                    ? _selectedTabIndex
+                    : 0,
                 children: [
                   const ProprietorDashboard(),
-                  const SalesView(),
-                  const ProjectsView(),
-                  const DesignView(),
-                  const MaterialRequestsView(),
+                  auth.canViewScreen(1)
+                      ? const SalesView()
+                      : const SizedBox.shrink(),
+                  auth.canViewScreen(2)
+                      ? const ProjectsView()
+                      : const SizedBox.shrink(),
+                  auth.canViewScreen(3)
+                      ? const DesignView()
+                      : const SizedBox.shrink(),
+                  auth.canViewScreen(4)
+                      ? const MaterialRequestsView()
+                      : const SizedBox.shrink(),
                   const SizedBox.shrink(),
-                  const AccountsDashboard(),
-                  const TeamView(),
+                  auth.canViewFinancials
+                      ? const AccountsDashboard()
+                      : const SizedBox.shrink(),
+                  auth.canViewScreen(7)
+                      ? const TeamView()
+                      : const SizedBox.shrink(),
                   const SizedBox.shrink(),
-                  const TasksView(),
+                  auth.canViewScreen(9)
+                      ? const TasksView()
+                      : const SizedBox.shrink(),
                 ],
               ),
             ),
@@ -454,11 +460,15 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
         bottomNavigationBar: !isWide
             ? RoleBottomBar(
                 role: auth.currentRole,
-                selectedIndex: _selectedTabIndex,
-                pendingStaffCount: auth.currentRole == UserRole.proprietor
+                selectedIndex: auth.canViewScreen(_selectedTabIndex)
+                    ? _selectedTabIndex
+                    : 0,
+                allowedTabIndices: auth.allowedTabIndices,
+                pendingStaffCount: auth.canManageTeam
                     ? auth.pendingUsers.length
                     : 0,
                 onTabSelected: (idx) {
+                  if (!auth.canViewScreen(idx)) return;
                   HapticFeedback.selectionClick();
                   MainDashboardScreen.navigateToTab(idx);
                 },
@@ -827,7 +837,10 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
   ) {
     final role = auth.currentRole;
     final user = auth.currentUser;
-    switch (_selectedTabIndex) {
+    final activeTab = auth.canViewScreen(_selectedTabIndex)
+        ? _selectedTabIndex
+        : 0;
+    switch (activeTab) {
       case 1:
         // SALES & PIPELINE
         final canManageSales = AppPermissions.canManageSales(role, user: user);
@@ -851,6 +864,10 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
           role,
           user: user,
         );
+        final canLogMuster = AppPermissions.canLogMusterRoll(
+          role,
+          user: user,
+        );
         return [
           if ((role == UserRole.supervisor || role == UserRole.siteEngineer) &&
               canTakePhotos)
@@ -867,6 +884,22 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
               label: 'Add Project',
               onPressed: () =>
                   MobileActionSheets.showCreateProjectSheet(context),
+            ),
+          _buildSecondaryActionButton(
+            key: const Key('action_bar_projects_view_muster_roll'),
+            icon: Icons.calendar_month_rounded,
+            label: 'Muster Roll',
+            isDark: isDark,
+            onPressed: () => MobileActionSheets.showLabourRollViewer(context),
+          ),
+          if (canLogMuster)
+            _buildSecondaryActionButton(
+              key: const Key('action_bar_projects_log_muster_roll'),
+              icon: Icons.groups_rounded,
+              label: 'Log Attendance',
+              isDark: isDark,
+              onPressed: () =>
+                  MobileActionSheets.showLabourAttendanceSheet(context),
             ),
         ];
 
@@ -898,15 +931,20 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
 
       case 4:
         // MATERIAL REQUESTS & PROCUREMENT
+        final canManageMaterials = AppPermissions.canManageMaterials(
+          role,
+          user: user,
+        );
         return [
-          _buildPrimaryActionButton(
-            key: const Key('action_bar_add_material_request'),
-            icon: Icons.add_shopping_cart_rounded,
-            label: 'New Request',
-            onPressed: () {
-              MaterialRequestsView.openCreateModalTrigger.value++;
-            },
-          ),
+          if (canManageMaterials)
+            _buildPrimaryActionButton(
+              key: const Key('action_bar_add_material_request'),
+              icon: Icons.add_shopping_cart_rounded,
+              label: 'New Request',
+              onPressed: () {
+                MaterialRequestsView.openCreateModalTrigger.value++;
+              },
+            ),
         ];
 
       case 5:

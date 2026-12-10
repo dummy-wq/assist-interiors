@@ -4,8 +4,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/services/cloud_storage_service.dart';
+import '../../auth/state/auth_provider.dart';
 import '../../../core/services/permission_service.dart';
 import '../../../core/services/storage_service.dart';
 import '../../../core/theme/app_colors.dart';
@@ -395,6 +397,12 @@ class _UploadRenderSheetState extends State<UploadRenderSheet> {
     }
 
     final createdAssets = <Map<String, dynamic>>[];
+    final uploaderName =
+        Provider.of<AuthProvider?>(
+          context,
+          listen: false,
+        )?.currentUser?.fullName.trim() ??
+        '';
 
     if (_pickedFiles.isEmpty) {
       final newAsset = <String, dynamic>{
@@ -408,7 +416,7 @@ class _UploadRenderSheetState extends State<UploadRenderSheet> {
         'fileSize': '15.0 MB',
         'status': defaultStatus,
         'date': formattedDate,
-        'designer': 'Priya Sharma',
+        'designer': uploaderName,
         'fileName': null,
         'filePath': null,
         'isUploaded': false,
@@ -433,7 +441,7 @@ class _UploadRenderSheetState extends State<UploadRenderSheet> {
           'fileSize': _formatFileSize(file.size),
           'status': defaultStatus,
           'date': formattedDate,
-          'designer': 'Priya Sharma',
+          'designer': uploaderName,
           'fileName': file.name,
           'filePath': file.path,
           'isUploaded': true,

@@ -83,7 +83,8 @@ void main() {
       expect(AppPermissions.canUpdateTaskStatus(role), isTrue);
       expect(AppPermissions.canDeleteTask(role), isTrue);
       expect(AppPermissions.canManageVendors(role), isTrue);
-      expect(AppPermissions.canExportFinancials(role), isTrue);
+      expect(AppPermissions.canExportFinancials(role), isFalse);
+      expect(AppPermissions.canViewFinancials(role), isFalse);
       expect(AppPermissions.canManageAccounts(role), isFalse);
       expect(AppPermissions.canManageSales(role), isFalse);
       expect(AppPermissions.canManageTeam(role), isFalse);
@@ -103,14 +104,20 @@ void main() {
     });
 
     test(
-      'Site Supervisor can update execution stages and mark tasks complete',
+      'Site Supervisor has strictly view-only access to Projects, Material Requests & Muster Roll',
       () {
         const role = UserRole.supervisor;
+        expect(AppPermissions.canViewScreen(2, role), isTrue);
+        expect(AppPermissions.canViewScreen(4, role), isTrue);
+        expect(AppPermissions.canViewScreen(6, role), isFalse);
+        expect(AppPermissions.canViewFinancials(role), isFalse);
         expect(AppPermissions.canCreateProject(role), isFalse);
         expect(AppPermissions.canEditProjectDetails(role), isFalse);
         expect(AppPermissions.canModifyProjectStatus(role), isFalse);
-        expect(AppPermissions.canToggleOrReorderStages(role), isTrue);
-        expect(AppPermissions.canUpdateTaskStatus(role), isTrue);
+        expect(AppPermissions.canToggleOrReorderStages(role), isFalse);
+        expect(AppPermissions.canManageMaterials(role), isFalse);
+        expect(AppPermissions.canLogMusterRoll(role), isFalse);
+        expect(AppPermissions.canUpdateTaskStatus(role), isFalse);
         expect(AppPermissions.canCreateTask(role), isFalse);
         expect(AppPermissions.canDeleteTask(role), isFalse);
         expect(AppPermissions.canManageAccounts(role), isFalse);
@@ -150,10 +157,16 @@ void main() {
       expect(AppPermissions.canManageSales(auth.currentRole), isTrue);
       expect(AppPermissions.canManageAccounts(auth.currentRole), isFalse);
 
-      // Establish Site Supervisor session
+      // Establish Site Supervisor session (strictly view-only)
       auth.establishTestSession(role: UserRole.supervisor);
       expect(auth.currentRole, equals(UserRole.supervisor));
-      expect(AppPermissions.canToggleOrReorderStages(auth.currentRole), isTrue);
+      expect(AppPermissions.canViewScreen(2, auth.currentRole), isTrue);
+      expect(AppPermissions.canViewScreen(4, auth.currentRole), isTrue);
+      expect(AppPermissions.canViewFinancials(auth.currentRole), isFalse);
+      expect(
+        AppPermissions.canToggleOrReorderStages(auth.currentRole),
+        isFalse,
+      );
       expect(AppPermissions.canCreateProject(auth.currentRole), isFalse);
     });
   });

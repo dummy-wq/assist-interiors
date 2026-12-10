@@ -12,8 +12,14 @@ import '../../../../core/widgets/instant_press_feedback.dart';
 class SalesSnapshotCard extends StatelessWidget {
   final List<Map<String, dynamic>> leads;
   final VoidCallback? onTap;
+  final bool showFinancials;
 
-  const SalesSnapshotCard({super.key, required this.leads, this.onTap});
+  const SalesSnapshotCard({
+    super.key,
+    required this.leads,
+    this.onTap,
+    this.showFinancials = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +30,7 @@ class SalesSnapshotCard extends StatelessWidget {
     final now = DateTime.now();
 
     for (final l in leads) {
-      totalPipelineValue += CurrencyUtils.parseAmount(l['estValue']);
+      totalPipelineValue += CurrencyUtils.parseBudget(l['estValue']);
 
       final nextCall = l['nextCallDate'] as String?;
       if (nextCall != null && nextCall.isNotEmpty) {
@@ -156,22 +162,24 @@ class SalesSnapshotCard extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Expanded(
-                      child: _buildMetricTile(
-                        label: 'Total Pipeline',
-                        value: pipelineStr,
-                        isDark: isDark,
+                    if (showFinancials) ...[
+                      Expanded(
+                        child: _buildMetricTile(
+                          label: 'Total Pipeline',
+                          value: pipelineStr,
+                          isDark: isDark,
+                        ),
                       ),
-                    ),
-                    Container(
-                      width: 1,
-                      height: 32,
-                      color:
-                          (isDark
-                                  ? AppColors.darkBorder
-                                  : AppColors.lightBorder)
-                              .withValues(alpha: 0.5),
-                    ),
+                      Container(
+                        width: 1,
+                        height: 32,
+                        color:
+                            (isDark
+                                    ? AppColors.darkBorder
+                                    : AppColors.lightBorder)
+                                .withValues(alpha: 0.5),
+                      ),
+                    ],
                     Expanded(
                       child: _buildMetricTile(
                         label: 'Active Inquiries',
@@ -213,7 +221,9 @@ class SalesSnapshotCard extends StatelessWidget {
                       final type =
                           l['projectType'] as String? ?? 'Interior Design';
                       final stage = l['stage'] as String? ?? 'New Inquiry';
-                      final est = l['estValue'] as String? ?? '';
+                      final est = showFinancials
+                          ? (l['estValue'] as String? ?? '')
+                          : '';
 
                       return Container(
                         margin: const EdgeInsets.only(bottom: 6),

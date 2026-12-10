@@ -31,13 +31,11 @@ class CurrencyUtils {
     if (str.isEmpty) return 0;
     final lower = str.toLowerCase();
     final numVal = parseDouble(str);
-    if (lower.contains('cr')) {
+    if (RegExp(r'(?<=[\d\s])cr(ores?)?\b').hasMatch(lower)) {
       return (numVal * 10000000).round();
-    } else if (lower.contains('l') ||
-        lower.contains('lac') ||
-        lower.contains('lakh')) {
+    } else if (RegExp(r'(?<=[\d\s])(l|lacs?|lakhs?)\b').hasMatch(lower)) {
       return (numVal * 100000).round();
-    } else if (lower.contains('k')) {
+    } else if (RegExp(r'(?<=[\d\s])k\b').hasMatch(lower)) {
       return (numVal * 1000).round();
     }
     return numVal.round();

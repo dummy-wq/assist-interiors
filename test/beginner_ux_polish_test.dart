@@ -13,7 +13,6 @@ import 'package:assist_interiors_dashboard/core/widgets/app_modal_sheet.dart';
 import 'package:assist_interiors_dashboard/core/widgets/expanded_detail_dialog.dart';
 import 'package:assist_interiors_dashboard/core/widgets/full_screen_media_viewer.dart';
 import 'package:assist_interiors_dashboard/core/widgets/pill_box.dart';
-import 'package:assist_interiors_dashboard/core/widgets/role_onboarding_guide.dart';
 import 'package:assist_interiors_dashboard/core/widgets/sync_status_badge.dart';
 import 'package:assist_interiors_dashboard/features/auth/state/auth_provider.dart';
 import 'package:assist_interiors_dashboard/features/material_requests/views/material_requests_view.dart';
@@ -85,49 +84,6 @@ void main() {
       expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
       final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
       expect(tooltip.message, equals('Offline – will sync later'));
-    },
-  );
-
-  testWidgets(
-    'RoleOnboardingGuide displays tailored quick tips and navigates steps',
-    (tester) async {
-      tester.view.physicalSize = const Size(500, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: Center(
-                child: ElevatedButton(
-                  onPressed: () => RoleOnboardingGuide.show(
-                    context,
-                    role: UserRole.supervisor,
-                    force: true,
-                  ),
-                  child: const Text('Open Guide'),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-
-      await tester.tap(find.text('Open Guide'));
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining('1/4'), findsOneWidget);
-
-      await tester.tap(find.text('Next'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('2/4'), findsOneWidget);
-      expect(find.text('Simple Bottom Tabs'), findsOneWidget);
-
-      await tester.tap(find.text('Next'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('3/4'), findsOneWidget);
-      expect(find.textContaining('Take Site Photo'), findsWidgets);
     },
   );
 

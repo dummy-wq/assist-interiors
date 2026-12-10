@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -7,6 +9,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/permissions/app_permissions.dart';
 import '../../../core/services/cloud_storage_service.dart';
 import '../../../core/services/storage_service.dart';
+import '../../../core/services/backend_manager.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_sizes.dart';
 import '../../../core/theme/app_typography.dart';
@@ -17,6 +20,7 @@ import '../../../core/widgets/screen_filter_button.dart';
 import '../../../core/widgets/screen_layout.dart';
 import '../../../core/widgets/stat_card.dart';
 import '../../../core/widgets/stat_strip.dart';
+import '../../../core/widgets/studio_dialog.dart';
 import '../../auth/state/auth_provider.dart';
 import '../../dashboard/widgets/mobile_action_sheets.dart';
 
@@ -75,8 +79,29 @@ class _DesignViewState extends State<DesignView> {
     _openDesignFilterSheet();
   }
 
+  static bool _isPlaceholderDesignerName(String raw) {
+    final lower = raw.trim().toLowerCase();
+    return lower == 'priya sharma' ||
+        lower == 'ar. priya sharma' ||
+        lower == 'lead architect' ||
+        lower == 'ar. lead architect';
+  }
+
+  static String _cleanDesignerName(dynamic raw) {
+    final str = (raw ?? '').toString().trim();
+    if (str.isEmpty || _isPlaceholderDesignerName(str)) return '';
+    return str;
+  }
+
   void _openDesignFilterSheet() {
-    final projectsList = ['All', ...AppConstants.preExistingProjects];
+    final activeProjectNames = <String>[];
+    for (final p in StorageService.getProjects()) {
+      final name = (p['name'] ?? '').toString().trim();
+      if (name.isNotEmpty && !activeProjectNames.contains(name)) {
+        activeProjectNames.add(name);
+      }
+    }
+    final projectsList = ['All', ...activeProjectNames];
     showScreenFilterSheet(
       context: context,
       title: 'Filter Drawings',
@@ -127,6 +152,37 @@ class _DesignViewState extends State<DesignView> {
 
   void _loadDesignItems() {
     final items = StorageService.getDesignItems();
+    bool cleanedAny = false;
+    for (final item in items) {
+      final rawDesigner = (item['designer'] ?? '').toString();
+      if (_isPlaceholderDesignerName(rawDesigner)) {
+        item['designer'] = '';
+        cleanedAny = true;
+      }
+    }
+    if (cleanedAny) {
+      StorageService.saveDesignItems(items);
+    }
+
+    // Also scrub placeholder designer names from nested project designAssets
+    final projects = StorageService.getProjects();
+    bool cleanedProjects = false;
+    for (final p in projects) {
+      final assets = p['designAssets'];
+      if (assets is List) {
+        for (final a in assets) {
+          if (a is Map &&
+              _isPlaceholderDesignerName((a['designer'] ?? '').toString())) {
+            a['designer'] = '';
+            cleanedProjects = true;
+          }
+        }
+      }
+    }
+    if (cleanedProjects) {
+      StorageService.saveProjects(projects);
+    }
+
     setState(() {
       _designItems.clear();
       _designItems.addAll(items);
@@ -146,59 +202,8 @@ class _DesignViewState extends State<DesignView> {
   }
 
   void _onProjectCreated() {
-    final newProj = MobileActionSheets.projectCreatedNotifier.value;
-    if (newProj != null && mounted) {
-      final projName = newProj['name'] as String? ?? 'New Site';
-      if (!AppConstants.preExistingProjects.contains(projName)) {
-        AppConstants.preExistingProjects.add(projName);
-      }
-      final originLeadId = newProj['originLeadId'];
-      if (originLeadId == null || originLeadId.toString().isEmpty) {
-        setState(() {});
-        return;
-      }
-      final deliverableId =
-          'DSG-${DateTime.now().millisecondsSinceEpoch % 100000}';
-      final projId = newProj['id']?.toString();
-      final initialDeliverable = {
-        'id': deliverableId,
-        'title': '$projName - Concept Layout & Mood Board',
-        'project': projName,
-        'projectId': projId,
-        'type': 'CAD Plan',
-        'category': 'CAD Plan',
-        'version': 'v1.0',
-        'status': 'Approved',
-        'designer': 'Lead Architect',
-        'format': 'DWG / PDF / 3D Render',
-        'fileSize': '24.5 MB',
-        'notes':
-            'Initial layout & moodboard generated from sales handover brief.',
-        'date': 'Today',
-        'color': AppColors.info,
-        'statusColor': AppColors.success,
-        'createdAt': DateTime.now().toIso8601String(),
-      };
-
-      setState(() {
-        if (!_designItems.any(
-          (item) =>
-              (projId != null &&
-                  projId.isNotEmpty &&
-                  item['projectId'] == projId &&
-                  (item['title'] ?? '').toString().contains(
-                    'Concept Layout & Mood Board',
-                  )) ||
-              (item['project'] == projName &&
-                  item['title'] == initialDeliverable['title']),
-        )) {
-          _designItems.insert(0, initialDeliverable);
-        }
-        if (!AppConstants.preExistingProjects.contains(projName)) {
-          AppConstants.preExistingProjects.add(projName);
-        }
-      });
-      StorageService.saveDesignItems(_designItems);
+    if (mounted) {
+      setState(() {});
     }
   }
 
@@ -451,7 +456,7 @@ class _DesignViewState extends State<DesignView> {
     final version = (item['version'] ?? 'v1.0').toString();
     final fileSize = (item['fileSize'] ?? '12.0 MB').toString();
     final status = (item['status'] ?? 'Under Client Review').toString();
-    final designer = (item['designer'] ?? 'Priya Sharma').toString();
+    final designer = _cleanDesignerName(item['designer']);
     final notes = (item['notes'] ?? '').toString();
 
     final statusColor = _getStatusColor(status);
@@ -516,7 +521,55 @@ class _DesignViewState extends State<DesignView> {
                       color: isDark
                           ? AppColors.darkCardElevated
                           : AppColors.lightCard,
-                      onSelected: (val) {
+                      onSelected: (val) async {
+                        if (val == 'archive') {
+                          setState(() {
+                            _designItems.removeWhere(
+                              (e) => e['id'] == item['id'] && e == item,
+                            );
+                          });
+                          _saveItems();
+                          await StorageService.archiveItem(
+                            type: 'drawing',
+                            title: title,
+                            data: item,
+                          );
+                          if (!mounted) return;
+                          AppNotification.show(
+                            context,
+                            message: 'Archived "$title".',
+                          );
+                          return;
+                        }
+                        if (val == 'delete') {
+                          final confirmed = await showDeleteConfirmationDialog(
+                            context,
+                            itemType: 'Drawing',
+                            itemName: title,
+                          );
+                          if (!confirmed || !mounted) return;
+                          final itemId = item['id']?.toString();
+                          setState(() {
+                            _designItems.removeWhere(
+                              (e) => e['id'] == item['id'] && e == item,
+                            );
+                          });
+                          _saveItems();
+                          await StorageService.trashItem(
+                            type: 'drawing',
+                            title: title,
+                            data: item,
+                          );
+                          if (itemId != null && itemId.isNotEmpty) {
+                            unawaited(
+                              BackendManager.instance.deleteDocument(
+                                'design_items',
+                                itemId,
+                              ),
+                            );
+                          }
+                          return;
+                        }
                         final prevStatus = item['status'];
                         String? newStatus;
                         String? msg;
@@ -565,6 +618,41 @@ class _DesignViewState extends State<DesignView> {
                         const PopupMenuItem(
                           value: 'review',
                           child: Text('Step Back to Client Review'),
+                        ),
+                        const PopupMenuDivider(height: 1),
+                        const PopupMenuItem(
+                          value: 'archive',
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.archive_outlined,
+                                size: 16,
+                                color: AppColors.brandPeach,
+                              ),
+                              SizedBox(width: 8),
+                              Text('Archive Drawing'),
+                            ],
+                          ),
+                        ),
+                        const PopupMenuItem(
+                          value: 'delete',
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.delete_outline_rounded,
+                                size: 16,
+                                color: AppColors.error,
+                              ),
+                              SizedBox(width: 8),
+                              Text(
+                                'Delete Drawing',
+                                style: TextStyle(
+                                  color: AppColors.error,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                       child: SizedBox(
@@ -659,10 +747,11 @@ class _DesignViewState extends State<DesignView> {
                 runSpacing: 4,
                 children: [
                   StatusTagPill(label: fileSize),
-                  StatusTagPill(
-                    label: 'Ar. $designer',
-                    accentColor: AppColors.brandPeach,
-                  ),
+                  if (designer.isNotEmpty)
+                    StatusTagPill(
+                      label: designer,
+                      accentColor: AppColors.brandPeach,
+                    ),
                 ],
               ),
 
@@ -795,7 +884,7 @@ class _DesignViewState extends State<DesignView> {
     final format = (item['format'] ?? '.PDF').toString();
     final version = (item['version'] ?? 'v1.0').toString();
     final fileSize = (item['fileSize'] ?? '12.0 MB').toString();
-    final designer = (item['designer'] ?? 'Priya Sharma').toString();
+    final designer = _cleanDesignerName(item['designer']);
     final notes = (item['notes'] ?? '').toString();
     final status = (item['status'] ?? 'Under Client Review').toString();
     final statusColor = _getStatusColor(status);
@@ -920,12 +1009,13 @@ class _DesignViewState extends State<DesignView> {
             value: category,
             isDark: isDark,
           ),
-          DetailInfoRow(
-            icon: Icons.person_outline_rounded,
-            label: 'Architect / Lead',
-            value: designer,
-            isDark: isDark,
-          ),
+          if (designer.isNotEmpty)
+            DetailInfoRow(
+              icon: Icons.person_outline_rounded,
+              label: 'Uploaded By',
+              value: designer,
+              isDark: isDark,
+            ),
           if (notes.isNotEmpty) ...[
             const SizedBox(height: 12),
             DetailNoteBox(

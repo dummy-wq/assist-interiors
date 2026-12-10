@@ -41,6 +41,10 @@ class CreateProjectSheet {
     }
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final canViewFinancials = AppPermissions.canViewFinancials(
+      auth.currentRole,
+      user: auth.currentUser,
+    );
     final leads = StorageService.getLeads();
 
     // Check if an initial lead was passed or matches
@@ -77,7 +81,7 @@ class CreateProjectSheet {
           clientController.text = cName;
         }
         if (budgetController.text.isEmpty) {
-          final parsed = CurrencyUtils.parseAmount(leadMatch['estValue']);
+          final parsed = CurrencyUtils.parseBudget(leadMatch['estValue']);
           if (parsed > 0) {
             budgetController.text = '$parsed';
           }
@@ -211,7 +215,7 @@ class CreateProjectSheet {
                                   .toString();
                               nameController.text = c;
                               clientController.text = c;
-                              final parsed = CurrencyUtils.parseAmount(
+                              final parsed = CurrencyUtils.parseBudget(
                                 match['estValue'],
                               );
                               if (parsed > 0) {
@@ -254,22 +258,24 @@ class CreateProjectSheet {
                         prefixIcon: Icon(Icons.person_outline),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: budgetController,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'[0-9,]')),
-                      ],
-                      decoration: const InputDecoration(
-                        label: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text('Budget (₹)'),
+                    if (canViewFinancials) ...[
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: budgetController,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[0-9,]')),
+                        ],
+                        decoration: const InputDecoration(
+                          label: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text('Budget (₹)'),
+                          ),
+                          prefixIcon: Icon(Icons.currency_rupee_rounded),
                         ),
-                        prefixIcon: Icon(Icons.currency_rupee_rounded),
                       ),
-                    ),
+                    ],
                     const SizedBox(height: 16),
 
                     // Architectural Material Swatch Selector

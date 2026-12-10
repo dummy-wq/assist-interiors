@@ -19,12 +19,6 @@ class PnlPdfBuilder {
     final pdf = pw.Document();
 
     // Calculate Financial Figures
-    double totalContractRevenue = 0.0;
-    for (final p in projects) {
-      totalContractRevenue += PdfFileUtils.parseAmount(p['budget']?.toString());
-    }
-    if (totalContractRevenue == 0.0) totalContractRevenue = 4850000.0;
-
     double totalInvoiced = 0.0;
     double totalOverdue = 0.0;
 
@@ -36,32 +30,39 @@ class PnlPdfBuilder {
         totalOverdue += amt;
       }
     }
-    if (invoices.isEmpty && totalInvoiced == 0.0) {
-      totalInvoiced = 3450000.0;
-      totalOverdue = 800000.0;
-    }
 
     double totalDirectExpenses = 0.0;
-    final Map<String, double> categoryBreakdown = {};
+    final Map<String, ({String vendor, String category, double amount})>
+    expenseBreakdown = {};
 
     for (final exp in expenses) {
       final amt = PdfFileUtils.parseAmount(exp['amount']?.toString());
       totalDirectExpenses += amt;
-      final cat = exp['category']?.toString() ?? 'Materials & Labor';
-      categoryBreakdown[cat] = (categoryBreakdown[cat] ?? 0.0) + amt;
-    }
-    if (totalDirectExpenses == 0.0) {
-      totalDirectExpenses = 2150000.0;
-      categoryBreakdown['Modular Woodwork & Veneers'] = 980000.0;
-      categoryBreakdown['Civil, Tiles & Masonry'] = 520000.0;
-      categoryBreakdown['Electrical & Profile Lighting'] = 390000.0;
-      categoryBreakdown['Site Labor & Vouchers'] = 260000.0;
+      final rawVendor =
+          (exp['vendor'] ??
+                  exp['vendorName'] ??
+                  exp['assignedSupplier'] ??
+                  '')
+              .toString()
+              .trim();
+      final vendor = rawVendor.isNotEmpty ? rawVendor : 'General Vendor';
+      final cat =
+          (exp['category']?.toString().trim().isNotEmpty == true)
+              ? exp['category'].toString().trim()
+              : 'Materials & Labor';
+      final key = '$vendor||$cat';
+      final existing = expenseBreakdown[key];
+      expenseBreakdown[key] = (
+        vendor: vendor,
+        category: cat,
+        amount: (existing?.amount ?? 0.0) + amt,
+      );
     }
 
     final double grossProfit = totalInvoiced - totalDirectExpenses;
     final double profitMargin = totalInvoiced > 0
         ? (grossProfit / totalInvoiced) * 100
-        : 28.5;
+        : 0.0;
 
     final reportDate = DateFormat('dd MMM yyyy').format(DateTime.now());
 
@@ -245,29 +246,7 @@ class PnlPdfBuilder {
                   ),
                 ],
               ),
-              ...(projects.isEmpty
-                      ? [
-                          {
-                            'name': 'Prestige Golfshire Villa 12',
-                            'client': 'Vikramaditya Roy',
-                            'budget': 'INR 1,25,00,000',
-                            'progress': '65%',
-                          },
-                          {
-                            'name': 'Sobha City Luxury Penthouse',
-                            'client': 'Meenakshi & Siddharth',
-                            'budget': 'INR 68,00,000',
-                            'progress': '40%',
-                          },
-                          {
-                            'name': 'Indiranagar Boutique Studio',
-                            'client': 'Rohit Malhotra',
-                            'budget': 'INR 34,50,000',
-                            'progress': '85%',
-                          },
-                        ]
-                      : projects.take(5).toList())
-                  .map((p) {
+              ...projects.take(5).map((p) {
                     final stages = p['stages'];
                     String progressVal;
                     if (stages is List && stages.isNotEmpty) {
@@ -321,9 +300,10 @@ class PnlPdfBuilder {
           pw.Table(
             border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
             columnWidths: {
-              0: const pw.FlexColumnWidth(4.0),
-              1: const pw.FlexColumnWidth(2.0),
-              2: const pw.FlexColumnWidth(2.0),
+              0: const pw.FlexColumnWidth(2.6),
+              1: const pw.FlexColumnWidth(2.4),
+              2: const pw.FlexColumnWidth(1.8),
+              3: const pw.FlexColumnWidth(1.4),
             },
             children: [
               pw.TableRow(
@@ -331,6 +311,7 @@ class PnlPdfBuilder {
                   color: PdfColors.blueGrey800,
                 ),
                 children: [
+                  PdfWidgets.tableHeaderCell('Vendor'),
                   PdfWidgets.tableHeaderCell('Disbursement Category'),
                   PdfWidgets.tableHeaderCell(
                     'Disbursed Amount',
@@ -342,15 +323,16 @@ class PnlPdfBuilder {
                   ),
                 ],
               ),
-              ...categoryBreakdown.entries.map((entry) {
+              ...expenseBreakdown.values.map((entry) {
                 final share = totalDirectExpenses > 0
-                    ? (entry.value / totalDirectExpenses * 100)
+                    ? (entry.amount / totalDirectExpenses * 100)
                     : 0.0;
                 return pw.TableRow(
                   children: [
-                    PdfWidgets.tableCell(entry.key),
+                    PdfWidgets.tableCell(entry.vendor),
+                    PdfWidgets.tableCell(entry.category),
                     PdfWidgets.tableCell(
-                      PdfFileUtils.formatInr(entry.value),
+                      PdfFileUtils.formatInr(entry.amount),
                       align: pw.TextAlign.right,
                     ),
                     PdfWidgets.tableCell(

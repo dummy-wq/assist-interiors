@@ -14,7 +14,6 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/app_notification.dart';
 import '../../../core/widgets/pill_box.dart';
-import '../../../core/widgets/role_onboarding_guide.dart';
 import '../../../core/widgets/sync_status_badge.dart';
 import '../../auth/dialogs/change_own_password_dialog.dart';
 import '../../auth/state/auth_provider.dart';
@@ -345,26 +344,6 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                             ],
                           ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-
-                    // 3. First-Time Quick Guide Button
-                    SizedBox(
-                      width: double.infinity,
-                      height: 40,
-                      child: OutlinedButton.icon(
-                        key: const Key('side_pane_quick_guide_btn'),
-                        onPressed: () {
-                          Navigator.of(context).pop();
-                          RoleOnboardingGuide.show(
-                            context,
-                            role: auth.currentRole,
-                            force: true,
-                          );
-                        },
-                        icon: const Icon(Icons.help_outline_rounded, size: 17),
-                        label: Text(AppStrings.tr('Show Quick Guide')),
                       ),
                     ),
                     const SizedBox(height: 16),

@@ -491,7 +491,7 @@ class AddLeadSheet {
                         final name = nameController.text.trim();
                         if (name.isEmpty) return;
 
-                        const String budgetStr = '₹ 25L';
+                        const String budgetStr = '₹ 0';
 
                         final leadId =
                             'lead_${DateTime.now().millisecondsSinceEpoch}';

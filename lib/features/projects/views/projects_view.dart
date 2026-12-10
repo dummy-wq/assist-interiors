@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -17,6 +18,7 @@ import '../../../core/widgets/expanded_detail_dialog.dart';
 import '../../../core/widgets/stat_card.dart';
 import '../../../core/widgets/stat_strip.dart';
 import '../../../core/widgets/screen_layout.dart';
+import '../../../core/widgets/studio_dialog.dart';
 import '../../../core/widgets/instant_press_feedback.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/services/cloud_storage_service.dart';
@@ -63,6 +65,7 @@ class _ProjectsViewState extends State<ProjectsView> {
       case UserRole.sales:
         tabs = ['progress', 'files', 'photos'];
       case UserRole.projectManager:
+        tabs = ['progress', 'photos', 'files'];
       case UserRole.proprietor:
         tabs = ['progress', 'photos', 'files', 'billing'];
     }
@@ -71,9 +74,11 @@ class _ProjectsViewState extends State<ProjectsView> {
       tabs.add('photos');
     }
     if (!tabs.contains('billing') &&
-        (AppPermissions.canManageAccounts(role, user: user) ||
-            AppPermissions.canExportFinancials(role, user: user))) {
+        AppPermissions.canViewFinancials(role, user: user)) {
       tabs.add('billing');
+    }
+    if (!AppPermissions.canViewFinancials(role, user: user)) {
+      tabs.remove('billing');
     }
     return tabs;
   }
@@ -1131,6 +1136,10 @@ class _ProjectsViewState extends State<ProjectsView> {
       currentRole,
       user: currentUser,
     );
+    final canViewFinancials = AppPermissions.canViewFinancials(
+      currentRole,
+      user: currentUser,
+    );
 
     final filteredProjects = _projects.where((p) {
       if (_selectedStatus != 'All') {
@@ -1196,12 +1205,13 @@ class _ProjectsViewState extends State<ProjectsView> {
               icon: Icons.apartment_rounded,
               accentColor: AppColors.brandPeach,
             ),
-            StatCard(
-              title: AppStrings.contractValue,
-              value: contractValueStr,
-              icon: Icons.account_balance_wallet_outlined,
-              accentColor: AppColors.success,
-            ),
+            if (canViewFinancials)
+              StatCard(
+                title: AppStrings.contractValue,
+                value: contractValueStr,
+                icon: Icons.account_balance_wallet_outlined,
+                accentColor: AppColors.success,
+              ),
             StatCard(
               title: AppStrings.averageProgress,
               value: '$avgProgressPct%',
@@ -1616,7 +1626,7 @@ class _ProjectsViewState extends State<ProjectsView> {
                                                   padding: EdgeInsets.zero,
                                                   clipBehavior: Clip.antiAlias,
                                                   elevation: 8,
-                                                  onSelected: (val) {
+                                                  onSelected: (val) async {
                                                     if (val == 'edit') {
                                                       final previousName =
                                                           (p['name'] ?? '')
@@ -1687,6 +1697,70 @@ class _ProjectsViewState extends State<ProjectsView> {
                                                     } else if (val == 'delay') {
                                                       _toggleProjectDelayed(
                                                         rawIndex,
+                                                      );
+                                                    } else if (val == 'archive') {
+                                                      final projName =
+                                                          (p['name'] ??
+                                                                  'Project')
+                                                              .toString();
+                                                      await StorageService.archiveProjectCascade(
+                                                        p,
+                                                      );
+                                                      if (!mounted) return;
+                                                      setState(() {
+                                                        _projects
+                                                          ..clear()
+                                                          ..addAll(
+                                                            StorageService.getProjects(),
+                                                          );
+                                                      });
+                                                      AppNotification.show(
+                                                        context,
+                                                        message:
+                                                            'Archived "$projName" and linked items.',
+                                                      );
+                                                    } else if (val == 'delete') {
+                                                      final projName =
+                                                          (p['name'] ??
+                                                                  'Project')
+                                                              .toString();
+                                                      final confirmed =
+                                                          await showDeleteConfirmationDialog(
+                                                            context,
+                                                            itemType: 'Project',
+                                                            itemName: projName,
+                                                          );
+                                                      if (!confirmed ||
+                                                          !mounted) {
+                                                        return;
+                                                      }
+                                                      final projId = p['id']
+                                                          ?.toString();
+                                                      await StorageService.trashProjectCascade(
+                                                        p,
+                                                      );
+                                                      if (!mounted) return;
+                                                      setState(() {
+                                                        _projects
+                                                          ..clear()
+                                                          ..addAll(
+                                                            StorageService.getProjects(),
+                                                          );
+                                                      });
+                                                      if (projId != null &&
+                                                          projId.isNotEmpty) {
+                                                        unawaited(
+                                                          BackendManager
+                                                              .instance
+                                                              .deleteProject(
+                                                                projId,
+                                                              ),
+                                                        );
+                                                      }
+                                                      AppNotification.show(
+                                                        context,
+                                                        message:
+                                                            '"$projName" moved to Trash (30-day recovery).',
                                                       );
                                                     }
                                                   },
@@ -1773,6 +1847,87 @@ class _ProjectsViewState extends State<ProjectsView> {
                                                                           .success
                                                                     : AppColors
                                                                           .error,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                    const PopupMenuDivider(
+                                                      height: 1,
+                                                    ),
+                                                    PopupMenuItem<String>(
+                                                      value: 'archive',
+                                                      height: 40,
+                                                      child: Row(
+                                                        children: [
+                                                          const Icon(
+                                                            Icons
+                                                                .archive_outlined,
+                                                            size: 16,
+                                                            color: AppColors
+                                                                .brandPeach,
+                                                          ),
+                                                          const SizedBox(
+                                                            width: 10,
+                                                          ),
+                                                          Flexible(
+                                                            child: Text(
+                                                              AppStrings.tr(
+                                                                'Archive Project',
+                                                              ),
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style: TextStyle(
+                                                                fontSize: 13,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w600,
+                                                                color: isDark
+                                                                    ? AppColors
+                                                                          .textLightPrimary
+                                                                    : AppColors
+                                                                          .textDarkPrimary,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                    const PopupMenuDivider(
+                                                      height: 1,
+                                                    ),
+                                                    PopupMenuItem<String>(
+                                                      value: 'delete',
+                                                      height: 40,
+                                                      child: Row(
+                                                        children: [
+                                                          const Icon(
+                                                            Icons
+                                                                .delete_outline_rounded,
+                                                            size: 16,
+                                                            color:
+                                                                AppColors.error,
+                                                          ),
+                                                          const SizedBox(
+                                                            width: 10,
+                                                          ),
+                                                          Flexible(
+                                                            child: Text(
+                                                              AppStrings.tr(
+                                                                'Delete Project',
+                                                              ),
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style: const TextStyle(
+                                                                fontSize: 13,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w600,
+                                                                color: AppColors
+                                                                    .error,
                                                               ),
                                                             ),
                                                           ),
@@ -2497,61 +2652,63 @@ class _ProjectsViewState extends State<ProjectsView> {
                                                     ),
                                                     child: Row(
                                                       children: [
-                                                        Expanded(
-                                                          child: Column(
-                                                            crossAxisAlignment:
-                                                                CrossAxisAlignment
-                                                                    .start,
-                                                            children: [
-                                                              Text(
-                                                                AppStrings
-                                                                    .financialCommitment,
-                                                                style: TextStyle(
-                                                                  fontSize: 9.5,
-                                                                  letterSpacing:
-                                                                      0.8,
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .w700,
-                                                                  color: isDark
-                                                                      ? AppColors
-                                                                            .textLightMuted
-                                                                      : AppColors
-                                                                            .textDarkMuted,
+                                                        if (canViewFinancials) ...[
+                                                          Expanded(
+                                                            child: Column(
+                                                              crossAxisAlignment:
+                                                                  CrossAxisAlignment
+                                                                      .start,
+                                                              children: [
+                                                                Text(
+                                                                  AppStrings
+                                                                      .financialCommitment,
+                                                                  style: TextStyle(
+                                                                    fontSize: 9.5,
+                                                                    letterSpacing:
+                                                                        0.8,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w700,
+                                                                    color: isDark
+                                                                        ? AppColors
+                                                                              .textLightMuted
+                                                                        : AppColors
+                                                                              .textDarkMuted,
+                                                                  ),
                                                                 ),
-                                                              ),
-                                                              const SizedBox(
-                                                                height: 3,
-                                                              ),
-                                                              Text(
-                                                                '${p['spent']} / ${p['budget']}',
-                                                                style: TextStyle(
-                                                                  fontSize: 13,
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .w700,
-                                                                  color: isDark
-                                                                      ? AppColors
-                                                                            .textLightPrimary
-                                                                      : AppColors
-                                                                            .textDarkPrimary,
+                                                                const SizedBox(
+                                                                  height: 3,
                                                                 ),
-                                                              ),
-                                                            ],
+                                                                Text(
+                                                                  '${p['spent']} / ${p['budget']}',
+                                                                  style: TextStyle(
+                                                                    fontSize: 13,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w700,
+                                                                    color: isDark
+                                                                        ? AppColors
+                                                                              .textLightPrimary
+                                                                        : AppColors
+                                                                              .textDarkPrimary,
+                                                                  ),
+                                                                ),
+                                                              ],
+                                                            ),
                                                           ),
-                                                        ),
-                                                        Container(
-                                                          height: 28,
-                                                          width: 0.8,
-                                                          color: isDark
-                                                              ? AppColors
-                                                                    .darkBorder
-                                                              : AppColors
-                                                                    .lightBorder,
-                                                        ),
-                                                        const SizedBox(
-                                                          width: 14,
-                                                        ),
+                                                          Container(
+                                                            height: 28,
+                                                            width: 0.8,
+                                                            color: isDark
+                                                                ? AppColors
+                                                                      .darkBorder
+                                                                : AppColors
+                                                                      .lightBorder,
+                                                          ),
+                                                          const SizedBox(
+                                                            width: 14,
+                                                          ),
+                                                        ],
                                                         Expanded(
                                                           child: Column(
                                                             crossAxisAlignment:
@@ -4494,6 +4651,13 @@ class _ProjectsViewState extends State<ProjectsView> {
     final handover = p['handover'] as String? ?? 'TBD';
     final stages = (p['stages'] as List<dynamic>?) ?? [];
     final doneCount = stages.where((s) => s['isDone'] == true).length;
+    final auth = Provider.of<AuthProvider?>(context, listen: false);
+    final canViewFinancials = auth == null
+        ? true
+        : AppPermissions.canViewFinancials(
+            auth.currentRole,
+            user: auth.currentUser,
+          );
     final progress = stages.isEmpty ? 0.0 : doneCount / stages.length;
 
     final projectInvoices = StorageService.getInvoices().where((inv) {
@@ -4516,17 +4680,19 @@ class _ProjectsViewState extends State<ProjectsView> {
           DetailMetricGrid(
             isDark: isDark,
             metrics: [
-              DetailMetric(
-                label: 'Project Budget',
-                value: budget,
-                color: projectAccent,
-                icon: Icons.account_balance_wallet_rounded,
-              ),
-              DetailMetric(
-                label: 'Amount Spent',
-                value: spent,
-                icon: Icons.payments_outlined,
-              ),
+              if (canViewFinancials) ...[
+                DetailMetric(
+                  label: 'Project Budget',
+                  value: budget,
+                  color: projectAccent,
+                  icon: Icons.account_balance_wallet_rounded,
+                ),
+                DetailMetric(
+                  label: 'Amount Spent',
+                  value: spent,
+                  icon: Icons.payments_outlined,
+                ),
+              ],
               DetailMetric(
                 label: 'Completion',
                 value:

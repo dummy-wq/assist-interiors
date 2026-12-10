@@ -8,6 +8,13 @@ import '../../features/auth/models/user_model.dart';
 /// Note: Staff/Role Governance (`canManageTeam`) is intentionally excluded and
 /// reserved strictly for the Master Proprietor account to prevent privilege escalation.
 enum AppPermissionKey {
+  viewSalesScreen,
+  viewProjectsScreen,
+  viewDesignScreen,
+  viewMaterialsScreen,
+  viewAccountsScreen,
+  viewTeamScreen,
+  viewTasksScreen,
   manageSales,
   createProject,
   editProjectDetails,
@@ -15,6 +22,7 @@ enum AppPermissionKey {
   toggleOrReorderStages,
   addProjectPhotos,
   manageDesignAssets,
+  manageMaterials,
   createTask,
   updateTaskStatus,
   deleteTask,
@@ -24,22 +32,53 @@ enum AppPermissionKey {
 }
 
 extension AppPermissionKeyMeta on AppPermissionKey {
+  bool get isScreenVisibilityKey {
+    switch (this) {
+      case AppPermissionKey.viewSalesScreen:
+      case AppPermissionKey.viewProjectsScreen:
+      case AppPermissionKey.viewDesignScreen:
+      case AppPermissionKey.viewMaterialsScreen:
+      case AppPermissionKey.viewAccountsScreen:
+      case AppPermissionKey.viewTeamScreen:
+      case AppPermissionKey.viewTasksScreen:
+        return true;
+      default:
+        return false;
+    }
+  }
+
   String get label {
     switch (this) {
+      case AppPermissionKey.viewSalesScreen:
+        return 'Show Sales Screen & Hub Category';
+      case AppPermissionKey.viewProjectsScreen:
+        return 'Show Projects & Muster Roll Screen';
+      case AppPermissionKey.viewDesignScreen:
+        return 'Show Drawings Screen';
+      case AppPermissionKey.viewMaterialsScreen:
+        return 'Show Material Requests Screen';
+      case AppPermissionKey.viewAccountsScreen:
+        return 'Show Accounts & Financial Details';
+      case AppPermissionKey.viewTeamScreen:
+        return 'Show Team Directory Screen';
+      case AppPermissionKey.viewTasksScreen:
+        return 'Show Tasks Screen';
       case AppPermissionKey.manageSales:
         return 'Manage Sales Leads & Pipeline';
       case AppPermissionKey.createProject:
         return 'Create & Launch Projects';
       case AppPermissionKey.editProjectDetails:
-        return 'Edit Project Budgets & Details';
+        return 'Edit Project Details';
       case AppPermissionKey.modifyProjectStatus:
         return 'Modify Project Status / Delays';
       case AppPermissionKey.toggleOrReorderStages:
-        return 'Update & Reorder Site Stages';
+        return 'Update Stages & Muster Roll Attendance';
       case AppPermissionKey.addProjectPhotos:
         return 'Capture & Attach Site Photos';
       case AppPermissionKey.manageDesignAssets:
         return 'Upload & Manage Design Deliverables';
+      case AppPermissionKey.manageMaterials:
+        return 'Create & Update Material Requests';
       case AppPermissionKey.createTask:
         return 'Create & Assign Tasks / Milestones';
       case AppPermissionKey.updateTaskStatus:
@@ -57,6 +96,14 @@ extension AppPermissionKeyMeta on AppPermissionKey {
 
   String get category {
     switch (this) {
+      case AppPermissionKey.viewSalesScreen:
+      case AppPermissionKey.viewProjectsScreen:
+      case AppPermissionKey.viewDesignScreen:
+      case AppPermissionKey.viewMaterialsScreen:
+      case AppPermissionKey.viewAccountsScreen:
+      case AppPermissionKey.viewTeamScreen:
+      case AppPermissionKey.viewTasksScreen:
+        return 'Visible Screens & Hub Categories';
       case AppPermissionKey.manageSales:
         return 'Sales & Client Pipeline';
       case AppPermissionKey.createProject:
@@ -64,7 +111,8 @@ extension AppPermissionKeyMeta on AppPermissionKey {
       case AppPermissionKey.modifyProjectStatus:
       case AppPermissionKey.toggleOrReorderStages:
       case AppPermissionKey.addProjectPhotos:
-        return 'Projects & Site Execution';
+      case AppPermissionKey.manageMaterials:
+        return 'Projects, Materials & Site Execution';
       case AppPermissionKey.manageDesignAssets:
         return 'Design Studio';
       case AppPermissionKey.createTask:
@@ -74,12 +122,26 @@ extension AppPermissionKeyMeta on AppPermissionKey {
       case AppPermissionKey.manageVendors:
       case AppPermissionKey.manageAccounts:
       case AppPermissionKey.exportFinancials:
-        return 'Accounts & Vendors';
+        return 'Accounts & Finance (Restricted)';
     }
   }
 
   IconData get icon {
     switch (this) {
+      case AppPermissionKey.viewSalesScreen:
+        return Icons.campaign_outlined;
+      case AppPermissionKey.viewProjectsScreen:
+        return Icons.apartment_outlined;
+      case AppPermissionKey.viewDesignScreen:
+        return Icons.draw_outlined;
+      case AppPermissionKey.viewMaterialsScreen:
+        return Icons.inventory_2_outlined;
+      case AppPermissionKey.viewAccountsScreen:
+        return Icons.account_balance_wallet_outlined;
+      case AppPermissionKey.viewTeamScreen:
+        return Icons.badge_outlined;
+      case AppPermissionKey.viewTasksScreen:
+        return Icons.task_alt_outlined;
       case AppPermissionKey.manageSales:
         return Icons.campaign_rounded;
       case AppPermissionKey.createProject:
@@ -94,6 +156,8 @@ extension AppPermissionKeyMeta on AppPermissionKey {
         return Icons.add_a_photo_outlined;
       case AppPermissionKey.manageDesignAssets:
         return Icons.draw_rounded;
+      case AppPermissionKey.manageMaterials:
+        return Icons.inventory_2_rounded;
       case AppPermissionKey.createTask:
         return Icons.add_task_rounded;
       case AppPermissionKey.updateTaskStatus:
@@ -122,23 +186,34 @@ class AppPermissions {
       case UserRole.proprietor:
         return Set<AppPermissionKey>.from(AppPermissionKey.values);
       case UserRole.sales:
-        return const {AppPermissionKey.manageSales};
+        return const {
+          AppPermissionKey.viewSalesScreen,
+          AppPermissionKey.viewProjectsScreen,
+          AppPermissionKey.manageSales,
+        };
       case UserRole.projectManager:
         return const {
+          AppPermissionKey.viewProjectsScreen,
+          AppPermissionKey.viewDesignScreen,
+          AppPermissionKey.viewMaterialsScreen,
+          AppPermissionKey.viewTasksScreen,
           AppPermissionKey.createProject,
           AppPermissionKey.editProjectDetails,
           AppPermissionKey.modifyProjectStatus,
           AppPermissionKey.toggleOrReorderStages,
           AppPermissionKey.addProjectPhotos,
           AppPermissionKey.manageDesignAssets,
+          AppPermissionKey.manageMaterials,
           AppPermissionKey.createTask,
           AppPermissionKey.updateTaskStatus,
           AppPermissionKey.deleteTask,
           AppPermissionKey.manageVendors,
-          AppPermissionKey.exportFinancials,
         };
       case UserRole.designer:
         return const {
+          AppPermissionKey.viewDesignScreen,
+          AppPermissionKey.viewProjectsScreen,
+          AppPermissionKey.viewTasksScreen,
           AppPermissionKey.toggleOrReorderStages,
           AppPermissionKey.addProjectPhotos,
           AppPermissionKey.manageDesignAssets,
@@ -146,22 +221,31 @@ class AppPermissions {
         };
       case UserRole.accounts:
         return const {
+          AppPermissionKey.viewAccountsScreen,
+          AppPermissionKey.viewProjectsScreen,
+          AppPermissionKey.viewMaterialsScreen,
+          AppPermissionKey.manageMaterials,
           AppPermissionKey.manageVendors,
           AppPermissionKey.manageAccounts,
           AppPermissionKey.exportFinancials,
         };
       case UserRole.supervisor:
+        // Strictly view-only on Projects, Material Requests & Muster Roll.
         return const {
-          AppPermissionKey.toggleOrReorderStages,
-          AppPermissionKey.addProjectPhotos,
-          AppPermissionKey.updateTaskStatus,
+          AppPermissionKey.viewProjectsScreen,
+          AppPermissionKey.viewMaterialsScreen,
         };
       case UserRole.siteEngineer:
         return const {
+          AppPermissionKey.viewProjectsScreen,
+          AppPermissionKey.viewDesignScreen,
+          AppPermissionKey.viewMaterialsScreen,
+          AppPermissionKey.viewTasksScreen,
           AppPermissionKey.editProjectDetails,
           AppPermissionKey.modifyProjectStatus,
           AppPermissionKey.toggleOrReorderStages,
           AppPermissionKey.addProjectPhotos,
+          AppPermissionKey.manageMaterials,
           AppPermissionKey.createTask,
           AppPermissionKey.updateTaskStatus,
         };
@@ -227,6 +311,16 @@ class AppPermissions {
   static bool canManageDesignAssets(UserRole role, {AppUser? user}) =>
       hasPermission(role, AppPermissionKey.manageDesignAssets, user: user);
 
+  /// Whether this role/user can create, update, archive, or delete material requests.
+  static bool canManageMaterials(UserRole role, {AppUser? user}) =>
+      hasPermission(role, AppPermissionKey.manageMaterials, user: user);
+
+  /// Whether this role/user can log or edit Muster Roll / Labour Attendance entries.
+  static bool canLogMusterRoll(UserRole role, {AppUser? user}) =>
+      canToggleOrReorderStages(role, user: user) ||
+      canEditProjectDetails(role, user: user) ||
+      canCreateProject(role, user: user);
+
   // ===============================================================
   // 2. Tasks & Site Deliverables
   // ===============================================================
@@ -262,6 +356,72 @@ class AppPermissions {
   /// Whether this role/user can export P&L reports and view financial movement details.
   static bool canExportFinancials(UserRole role, {AppUser? user}) =>
       hasPermission(role, AppPermissionKey.exportFinancials, user: user);
+
+  /// Strictly gates ALL financial figures, budgets, contract values, receivables,
+  /// cash flow, spent amounts, costs, and Accounts access to Master Admin & Accounts
+  /// (or a custom role explicitly granted Accounts/Financial permissions by Master Admin).
+  static bool canViewFinancials(UserRole role, {AppUser? user}) {
+    if (user != null && user.status != UserAccountStatus.approved) {
+      return false;
+    }
+    if (canManageTeam(role, user: user)) return true;
+    final perms = resolvePermissions(role, user: user);
+    return perms.contains(AppPermissionKey.viewAccountsScreen) ||
+        perms.contains(AppPermissionKey.manageAccounts) ||
+        perms.contains(AppPermissionKey.exportFinancials);
+  }
+
+  /// Determines whether [tabIndex] is visible/accessible to [role] / [user].
+  /// Indices: 0=Hub, 1=Sales, 2=Projects, 3=Drawings, 4=Materials, 6=Accounts, 7=Team, 9=Tasks.
+  /// (Indices 5 and 8 are retired modules and always return false.)
+  static bool canViewScreen(int tabIndex, UserRole role, {AppUser? user}) {
+    if (tabIndex == 5 || tabIndex == 8) return false;
+    if (user != null && user.status != UserAccountStatus.approved) {
+      return false;
+    }
+    if (tabIndex == 0) return true;
+    if (canManageTeam(role, user: user)) return true;
+
+    final perms = resolvePermissions(role, user: user);
+    switch (tabIndex) {
+      case 1:
+        return perms.contains(AppPermissionKey.viewSalesScreen) ||
+            perms.contains(AppPermissionKey.manageSales);
+      case 2:
+        return perms.contains(AppPermissionKey.viewProjectsScreen) ||
+            perms.contains(AppPermissionKey.createProject) ||
+            perms.contains(AppPermissionKey.editProjectDetails) ||
+            perms.contains(AppPermissionKey.modifyProjectStatus) ||
+            perms.contains(AppPermissionKey.toggleOrReorderStages) ||
+            perms.contains(AppPermissionKey.addProjectPhotos);
+      case 3:
+        return perms.contains(AppPermissionKey.viewDesignScreen) ||
+            perms.contains(AppPermissionKey.manageDesignAssets);
+      case 4:
+        return perms.contains(AppPermissionKey.viewMaterialsScreen) ||
+            perms.contains(AppPermissionKey.manageMaterials);
+      case 6:
+        return canViewFinancials(role, user: user);
+      case 7:
+        return perms.contains(AppPermissionKey.viewTeamScreen);
+      case 9:
+        return perms.contains(AppPermissionKey.viewTasksScreen) ||
+            perms.contains(AppPermissionKey.createTask) ||
+            perms.contains(AppPermissionKey.updateTaskStatus) ||
+            perms.contains(AppPermissionKey.deleteTask);
+      default:
+        return false;
+    }
+  }
+
+  /// Ordered list of active tab indices allowed for [role] / [user] (always includes Hub `0`).
+  static List<int> allowedTabIndices(UserRole role, {AppUser? user}) {
+    const candidates = <int>[0, 1, 2, 3, 4, 6, 7, 9];
+    return [
+      for (final idx in candidates)
+        if (canViewScreen(idx, role, user: user)) idx,
+    ];
+  }
 
   // ===============================================================
   // 5. Sales & Lead Acquisition

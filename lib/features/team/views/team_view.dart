@@ -7,6 +7,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_sizes.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/app_notification.dart';
 import '../../../core/widgets/expanded_detail_dialog.dart';
 import '../../../core/widgets/screen_filter_button.dart';
 import '../../../core/widgets/stat_card.dart';
@@ -580,13 +581,15 @@ class _TeamViewState extends State<TeamView> {
                       ),
                     ),
                     child: Text(
-                      m.effectiveRoleTitle,
+                      m.isSuspended
+                          ? 'SUSPENDED • ${m.effectiveRoleTitle}'
+                          : m.effectiveRoleTitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: m.role.color,
+                        color: m.isSuspended ? AppColors.error : m.role.color,
                       ),
                     ),
                   ),
@@ -734,6 +737,49 @@ class _TeamViewState extends State<TeamView> {
             onPressed: () {
               Navigator.of(dialogCtx).pop();
               ResetStaffPasswordDialog.show(context, targetUser: m);
+            },
+          ),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: m.isSuspended
+                  ? AppColors.success
+                  : AppColors.warning,
+              side: BorderSide(
+                color: (m.isSuspended ? AppColors.success : AppColors.warning)
+                    .withValues(alpha: 0.75),
+              ),
+            ),
+            icon: Icon(
+              m.isSuspended
+                  ? Icons.play_circle_outline_rounded
+                  : Icons.pause_circle_outline_rounded,
+              size: 15,
+            ),
+            label: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                m.isSuspended ? 'Reactivate' : 'Suspend',
+                maxLines: 1,
+              ),
+            ),
+            onPressed: () {
+              final auth = context.read<AuthProvider>();
+              Navigator.of(dialogCtx).pop();
+              if (m.isSuspended) {
+                auth.reactivateStaff(m.id);
+                AppNotification.show(
+                  context,
+                  message: '${m.fullName} reactivated. Sign-in enabled.',
+                  backgroundColor: AppColors.success,
+                );
+              } else {
+                auth.suspendStaff(m.id);
+                AppNotification.show(
+                  context,
+                  message: '${m.fullName} suspended. App sign-in blocked.',
+                  backgroundColor: AppColors.warning,
+                );
+              }
             },
           ),
         ],

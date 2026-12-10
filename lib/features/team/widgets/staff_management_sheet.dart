@@ -130,7 +130,7 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
               final oldIndex = auth.approvedUsers.indexWhere(
                 (u) => u.id == user.id,
               );
-              auth.dismissStaff(user.id, deleteFromCloud: false);
+              auth.dismissStaff(user.id);
               Navigator.pop(dialogCtx);
               AppNotification.showUndo(
                 context,
@@ -140,7 +140,6 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                   user,
                   index: oldIndex >= 0 ? oldIndex : null,
                 ),
-                onCommit: () => auth.commitUserCloudDeletion(user.id),
               );
             },
             child: const Text('Confirm Dismissal'),
@@ -469,8 +468,13 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${u.email}  ·  ${AppPermissions.getRoleAccessSummary(u.role, user: u)}',
-                          style: AppTypography.bodySmall(isDark),
+                          u.isSuspended
+                              ? '${u.email}  ·  SUSPENDED (Sign-in blocked)'
+                              : '${u.email}  ·  ${AppPermissions.getRoleAccessSummary(u.role, user: u)}',
+                          style: AppTypography.bodySmall(isDark).copyWith(
+                            color: u.isSuspended ? AppColors.error : null,
+                            fontWeight: u.isSuspended ? FontWeight.w700 : null,
+                          ),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ],
@@ -572,6 +576,63 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                                 'Reset Password',
                                 maxLines: 1,
                                 style: TextStyle(
+                                  fontSize: AppSizes.compactButtonFontSize,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                        key: Key('staff_suspend_toggle_${u.id}'),
+                        style: AppSizes.compactOutlinedStyle(
+                          foregroundColor: u.isSuspended
+                              ? AppColors.success
+                              : AppColors.warning,
+                          borderColor: u.isSuspended
+                              ? AppColors.success
+                              : AppColors.warning,
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                        ),
+                        onPressed: () {
+                          if (u.isSuspended) {
+                            auth.reactivateStaff(u.id);
+                            AppNotification.show(
+                              context,
+                              message:
+                                  '${u.fullName} reactivated. Sign-in enabled.',
+                              backgroundColor: AppColors.success,
+                            );
+                          } else {
+                            auth.suspendStaff(u.id);
+                            AppNotification.show(
+                              context,
+                              message:
+                                  '${u.fullName} suspended. App sign-in blocked.',
+                              backgroundColor: AppColors.warning,
+                            );
+                          }
+                        },
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                u.isSuspended
+                                    ? Icons.play_circle_outline_rounded
+                                    : Icons.pause_circle_outline_rounded,
+                                size: 14,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                u.isSuspended ? 'Reactivate' : 'Suspend',
+                                maxLines: 1,
+                                style: const TextStyle(
                                   fontSize: AppSizes.compactButtonFontSize,
                                   fontWeight: FontWeight.w600,
                                 ),

@@ -208,12 +208,226 @@ class _StudioSettingsArchiveScreenState
           ),
           const SizedBox(height: ScreenLayout.sectionGap),
 
-          // 3. Workspace Appearance, Role Swap & Notifications Card
+          // 3. Archived Items & 30-Day Recoverable Trash
+          _buildArchiveAndTrashCard(context: context, isDark: isDark),
+          const SizedBox(height: ScreenLayout.sectionGap),
+
+          // 4. Workspace Appearance, Role Swap & Notifications Card
           _buildWorkspaceControlsCard(
             context: context,
             auth: auth,
             isDark: isDark,
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildArchiveAndTrashCard({
+    required BuildContext context,
+    required bool isDark,
+  }) {
+    final archivedItems = StorageService.getArchivedItems();
+    final trashItems = StorageService.getTrashItems();
+
+    String formatType(String raw) {
+      switch (raw) {
+        case 'project':
+          return 'Project';
+        case 'drawing':
+          return 'Drawing';
+        case 'lead':
+          return 'Lead';
+        case 'material_request':
+          return 'Material Request';
+        case 'task':
+          return 'Task';
+        case 'invoice':
+          return 'Invoice';
+        case 'receipt':
+          return 'Receipt';
+        case 'expense':
+          return 'Expense';
+        default:
+          return raw;
+      }
+    }
+
+    int daysLeft(Map<String, dynamic> entry) {
+      final expStr = entry['expiresAt']?.toString();
+      final exp = expStr != null ? DateTime.tryParse(expStr) : null;
+      if (exp == null) return StorageService.trashRetentionDays;
+      final diff = exp.difference(DateTime.now()).inDays;
+      return diff < 0 ? 0 : diff;
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: AppSizes.cardDecoration(isDark),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.archive_outlined,
+                size: 18,
+                color: AppColors.brandPeach,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Archived Items (${archivedItems.length})',
+                  style: AppTypography.titleMedium(isDark),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (archivedItems.isEmpty)
+            Text(
+              'No archived projects or items.',
+              style: AppTypography.bodySmall(isDark),
+            )
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: archivedItems.length,
+              separatorBuilder: (_, _) => const Divider(height: 12),
+              itemBuilder: (context, index) {
+                final entry = archivedItems[index];
+                final id = (entry['archiveId'] ?? '').toString();
+                final typeLabel = formatType((entry['type'] ?? '').toString());
+                final title = (entry['title'] ?? typeLabel).toString();
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: AppTypography.titleMedium(isDark).copyWith(
+                              fontSize: 13,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            typeLabel,
+                            style: AppTypography.bodySmall(isDark),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton.icon(
+                      onPressed: () async {
+                        await StorageService.restoreArchivedItem(id);
+                        if (!mounted) return;
+                        setState(() {});
+                        AppNotification.show(
+                          context,
+                          message: 'Restored "$title".',
+                          backgroundColor: AppColors.success,
+                        );
+                      },
+                      icon: const Icon(Icons.restore_rounded, size: 16),
+                      label: const Text('Restore'),
+                    ),
+                  ],
+                );
+              },
+            ),
+          const Divider(height: 24),
+          Row(
+            children: [
+              const Icon(
+                Icons.delete_outline_rounded,
+                size: 18,
+                color: AppColors.error,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Trash (${trashItems.length}) • Auto-deletes in 30 days',
+                  style: AppTypography.titleMedium(isDark),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (trashItems.isEmpty)
+            Text(
+              'Trash is empty.',
+              style: AppTypography.bodySmall(isDark),
+            )
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: trashItems.length,
+              separatorBuilder: (_, _) => const Divider(height: 12),
+              itemBuilder: (context, index) {
+                final entry = trashItems[index];
+                final id = (entry['trashId'] ?? '').toString();
+                final typeLabel = formatType((entry['type'] ?? '').toString());
+                final title = (entry['title'] ?? typeLabel).toString();
+                final remaining = daysLeft(entry);
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: AppTypography.titleMedium(isDark).copyWith(
+                              fontSize: 13,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            '$typeLabel • $remaining days left',
+                            style: AppTypography.bodySmall(isDark),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton.icon(
+                      onPressed: () async {
+                        await StorageService.restoreTrashItem(id);
+                        if (!mounted) return;
+                        setState(() {});
+                        AppNotification.show(
+                          context,
+                          message: 'Recovered "$title" from Trash.',
+                          backgroundColor: AppColors.success,
+                        );
+                      },
+                      icon: const Icon(Icons.restore_from_trash_rounded, size: 16),
+                      label: const Text('Recover'),
+                    ),
+                    IconButton(
+                      tooltip: 'Delete Forever',
+                      onPressed: () async {
+                        await StorageService.permanentlyDeleteTrashItem(id);
+                        if (!mounted) return;
+                        setState(() {});
+                      },
+                      icon: const Icon(
+                        Icons.delete_forever_rounded,
+                        size: 18,
+                        color: AppColors.error,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
         ],
       ),
     );

@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 
+import '../../../core/permissions/app_permissions.dart';
 import '../../../core/services/storage_service.dart';
+import '../../auth/state/auth_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_sizes.dart';
 import '../../../core/theme/app_typography.dart';
@@ -401,18 +404,31 @@ class _LabourRollViewerSheetState extends State<LabourRollViewerSheet> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  ElevatedButton.icon(
-                    key: const Key('labour_roll_log_attendance_btn'),
-                    style: AppSizes.compactElevatedStyle(
-                      backgroundColor: AppColors.brandPeach,
-                      foregroundColor: Colors.black,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                  if ((() {
+                    final auth = Provider.of<AuthProvider?>(
+                      context,
+                      listen: true,
+                    );
+                    return auth == null
+                        ? true
+                        : AppPermissions.canLogMusterRoll(
+                            auth.currentRole,
+                            user: auth.currentUser,
+                          );
+                  })()) ...[
+                    ElevatedButton.icon(
+                      key: const Key('labour_roll_log_attendance_btn'),
+                      style: AppSizes.compactElevatedStyle(
+                        backgroundColor: AppColors.brandPeach,
+                        foregroundColor: Colors.black,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                      ),
+                      onPressed: _openAttendanceForSelectedDay,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Log'),
                     ),
-                    onPressed: _openAttendanceForSelectedDay,
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Log'),
-                  ),
-                  const SizedBox(width: 6),
+                    const SizedBox(width: 6),
+                  ],
                   IconButton(
                     key: const Key('labour_roll_viewer_close_btn'),
                     icon: const Icon(Icons.close_rounded, size: 22),
@@ -1073,21 +1089,31 @@ class _LabourRollViewerSheetState extends State<LabourRollViewerSheet> {
               ),
             ),
           ),
-          const SizedBox(width: 4),
-          SizedBox(
-            width: 38,
-            height: 38,
-            child: IconButton(
-              padding: EdgeInsets.zero,
-              icon: const Icon(
-                Icons.close_rounded,
-                size: 18,
-                color: AppColors.error,
+          if ((() {
+            final auth = Provider.of<AuthProvider?>(context, listen: false);
+            return auth == null
+                ? true
+                : AppPermissions.canLogMusterRoll(
+                    auth.currentRole,
+                    user: auth.currentUser,
+                  );
+          })()) ...[
+            const SizedBox(width: 4),
+            SizedBox(
+              width: 38,
+              height: 38,
+              child: IconButton(
+                padding: EdgeInsets.zero,
+                icon: const Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: AppColors.error,
+                ),
+                tooltip: 'Remove',
+                onPressed: () => _deleteEntry(item),
               ),
-              tooltip: 'Remove',
-              onPressed: () => _deleteEntry(item),
             ),
-          ),
+          ],
         ],
       ),
     );

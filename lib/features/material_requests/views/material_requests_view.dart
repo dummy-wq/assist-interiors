@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
@@ -6,8 +7,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/permissions/app_permissions.dart';
+import '../../auth/state/auth_provider.dart';
+import '../../../core/services/backend_manager.dart';
 import '../../../core/services/cloud_storage_service.dart';
 import '../../../core/services/permission_service.dart';
 import '../../../core/services/storage_service.dart';
@@ -23,6 +28,7 @@ import '../../../core/widgets/full_screen_media_viewer.dart';
 import '../../../core/widgets/pill_box.dart';
 import '../../../core/widgets/quick_fade_dropdown.dart';
 import '../../../core/widgets/screen_filter_button.dart';
+import '../../../core/widgets/studio_dialog.dart';
 import '../../../core/widgets/screen_layout.dart';
 import '../../dashboard/widgets/mobile_action_sheets.dart';
 
@@ -507,6 +513,19 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
     Map<String, dynamic> req,
     bool isDark,
   ) {
+    final auth = Provider.of<AuthProvider?>(context, listen: true);
+    final canManage = auth == null
+        ? true
+        : AppPermissions.canManageMaterials(
+            auth.currentRole,
+            user: auth.currentUser,
+          );
+    final canViewFinance = auth == null
+        ? true
+        : AppPermissions.canViewFinancials(
+            auth.currentRole,
+            user: auth.currentUser,
+          );
     final itemName = (req['itemName'] ?? req['title'] ?? 'Material List')
         .toString();
     final project = (req['project'] ?? 'Project Site').toString();
@@ -616,6 +635,126 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                       ),
                     ),
                   ),
+                  if (canManage) ...[
+                    const SizedBox(width: 4),
+                    PopupMenuButton<String>(
+                    tooltip: 'Request Options',
+                    padding: EdgeInsets.zero,
+                    clipBehavior: Clip.antiAlias,
+                    color: isDark
+                        ? AppColors.darkCardElevated
+                        : AppColors.lightCard,
+                    onSelected: (val) async {
+                      final itemLabel = (req['itemName'] ?? req['title'] ?? project)
+                          .toString();
+                      if (val == 'archive') {
+                        setState(() {
+                          _requests.removeWhere(
+                            (r) => r['id'] == req['id'] && r == req,
+                          );
+                        });
+                        await StorageService.saveMaterialRequests(_requests);
+                        await StorageService.archiveItem(
+                          type: 'material_request',
+                          title: itemLabel,
+                          data: req,
+                        );
+                        if (!mounted) return;
+                        AppNotification.show(
+                          context,
+                          message: 'Archived "$itemLabel".',
+                        );
+                        return;
+                      }
+                      if (val != 'delete') return;
+                      final confirmed = await showDeleteConfirmationDialog(
+                        context,
+                        itemType: 'Material Request',
+                        itemName: itemLabel,
+                      );
+                      if (!confirmed || !mounted) return;
+                      final reqId = req['id']?.toString();
+                      setState(() {
+                        _requests.removeWhere(
+                          (r) => r['id'] == req['id'] && r == req,
+                        );
+                      });
+                      await StorageService.saveMaterialRequests(_requests);
+                      await StorageService.trashItem(
+                        type: 'material_request',
+                        title: itemLabel,
+                        data: req,
+                      );
+                      if (reqId != null && reqId.isNotEmpty) {
+                        unawaited(
+                          BackendManager.instance.deleteDocument(
+                            'material_requests',
+                            reqId,
+                          ),
+                        );
+                      }
+                    },
+                    itemBuilder: (context) => const [
+                      PopupMenuItem<String>(
+                        value: 'archive',
+                        height: 40,
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.archive_outlined,
+                              size: 16,
+                              color: AppColors.brandPeach,
+                            ),
+                            SizedBox(width: 8),
+                            Text(
+                              'Archive Request',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      PopupMenuDivider(height: 1),
+                      PopupMenuItem<String>(
+                        value: 'delete',
+                        height: 40,
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.delete_outline_rounded,
+                              size: 16,
+                              color: AppColors.error,
+                            ),
+                            SizedBox(width: 8),
+                            Text(
+                              'Delete Request',
+                              style: TextStyle(
+                                color: AppColors.error,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    child: SizedBox(
+                      width: 30,
+                      height: 30,
+                      child: Center(
+                        child: Icon(
+                          Icons.more_vert_rounded,
+                          size: 18,
+                          color: isDark
+                              ? AppColors.textLightMuted
+                              : AppColors.textDarkMuted,
+                        ),
+                      ),
+                    ),
+                  ),
+                  ],
                 ],
               ),
               const SizedBox(height: 8),
@@ -650,15 +789,17 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    cost,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.brandPeach,
+                  if (canViewFinance) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      cost,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.brandPeach,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
               const SizedBox(height: 8),
@@ -677,7 +818,7 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                 ),
               ),
 
-              if (hasListPhoto || hasScannerPhoto) ...[
+              if (hasListPhoto || (hasScannerPhoto && canViewFinance)) ...[
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
@@ -728,7 +869,7 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                           ),
                         ),
                       ),
-                    if (hasScannerPhoto)
+                    if (hasScannerPhoto && canViewFinance)
                       InkWell(
                         onTap: () => _showFullImageDialog(
                           context,
@@ -779,10 +920,10 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                 ),
               ],
 
-              const SizedBox(height: 12),
-
               // Payment / Approval Action Row
-              if (isRejected)
+              if (canManage) ...[
+                const SizedBox(height: 12),
+                if (isRejected)
                 Row(
                   children: [
                     Expanded(
@@ -887,64 +1028,67 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: isPaid
-                          ? OutlinedButton.icon(
-                              style: AppSizes.compactOutlinedStyle(
-                                foregroundColor: AppColors.success,
-                                borderColor: AppColors.success.withValues(
-                                  alpha: 0.65,
+                    if (canViewFinance) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: isPaid
+                            ? OutlinedButton.icon(
+                                style: AppSizes.compactOutlinedStyle(
+                                  foregroundColor: AppColors.success,
+                                  borderColor: AppColors.success.withValues(
+                                    alpha: 0.65,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
                                 ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
+                                onPressed: () => _togglePaidStatus(req),
+                                icon: const Icon(
+                                  Icons.check_circle_rounded,
+                                  size: 16,
                                 ),
-                              ),
-                              onPressed: () => _togglePaidStatus(req),
-                              icon: const Icon(
-                                Icons.check_circle_rounded,
-                                size: 16,
-                              ),
-                              label: const FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  'Paid · In Accounts (Tap to Undo)',
-                                  maxLines: 1,
-                                  style: TextStyle(
-                                    fontSize: AppSizes.compactButtonFontSize,
-                                    fontWeight: FontWeight.w700,
+                                label: const FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    'Paid · In Accounts (Tap to Undo)',
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      fontSize: AppSizes.compactButtonFontSize,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : ElevatedButton.icon(
+                                style: AppSizes.compactElevatedStyle(
+                                  backgroundColor: AppColors.success,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                ),
+                                onPressed: () => _togglePaidStatus(req),
+                                icon: const Icon(
+                                  Icons.check_circle_outline_rounded,
+                                  size: 16,
+                                ),
+                                label: const FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    'Mark as Paid (Send to Accounts)',
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      fontSize: AppSizes.compactButtonFontSize,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
                               ),
-                            )
-                          : ElevatedButton.icon(
-                              style: AppSizes.compactElevatedStyle(
-                                backgroundColor: AppColors.success,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                ),
-                              ),
-                              onPressed: () => _togglePaidStatus(req),
-                              icon: const Icon(
-                                Icons.check_circle_outline_rounded,
-                                size: 16,
-                              ),
-                              label: const FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  'Mark as Paid (Send to Accounts)',
-                                  maxLines: 1,
-                                  style: TextStyle(
-                                    fontSize: AppSizes.compactButtonFontSize,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ),
-                    ),
+                      ),
+                    ],
                   ],
                 ),
+              ],
             ],
           ),
         ),
@@ -957,6 +1101,19 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
     Map<String, dynamic> req,
     bool isDark,
   ) {
+    final auth = Provider.of<AuthProvider?>(context, listen: false);
+    final canManage = auth == null
+        ? true
+        : AppPermissions.canManageMaterials(
+            auth.currentRole,
+            user: auth.currentUser,
+          );
+    final canViewFinance = auth == null
+        ? true
+        : AppPermissions.canViewFinancials(
+            auth.currentRole,
+            user: auth.currentUser,
+          );
     final itemName = (req['itemName'] ?? req['title'] ?? 'Material List')
         .toString();
     final project = (req['project'] ?? 'Project Site').toString();
@@ -1019,12 +1176,13 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
           DetailMetricGrid(
             isDark: isDark,
             metrics: [
-              DetailMetric(
-                label: 'Total Amount',
-                value: cost,
-                color: AppColors.brandPeach,
-                icon: Icons.currency_rupee_rounded,
-              ),
+              if (canViewFinance)
+                DetailMetric(
+                  label: 'Total Amount',
+                  value: cost,
+                  color: AppColors.brandPeach,
+                  icon: Icons.currency_rupee_rounded,
+                ),
               DetailMetric(
                 label: 'Status',
                 value: isPaid ? 'Paid · In Accounts' : statusLabel,
@@ -1071,7 +1229,7 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
               child: listImg,
             ),
           ],
-          if (scannerImg != null) ...[
+          if (scannerImg != null && canViewFinance) ...[
             const SizedBox(height: 12),
             DetailSectionTitle(
               label: 'Vendor Payment Scanner (QR)',
@@ -1093,7 +1251,15 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
         ],
       ),
       actionsBuilder: (dialogCtx) => [
-        if (isRejected) ...[
+        if (!canManage)
+          OutlinedButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('Close', maxLines: 1),
+            ),
+          )
+        else if (isRejected) ...[
           OutlinedButton(
             onPressed: () => Navigator.of(dialogCtx).pop(),
             child: const FittedBox(
@@ -1159,24 +1325,29 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
               child: Text('Back to Pending', maxLines: 1),
             ),
           ),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: isPaid ? AppColors.warning : AppColors.success,
-              foregroundColor: isPaid ? Colors.black : Colors.white,
+          if (canViewFinance)
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor:
+                    isPaid ? AppColors.warning : AppColors.success,
+                foregroundColor: isPaid ? Colors.black : Colors.white,
+              ),
+              onPressed: () {
+                Navigator.of(dialogCtx).pop();
+                _togglePaidStatus(req);
+              },
+              icon: Icon(
+                isPaid ? Icons.undo_rounded : Icons.check_circle_rounded,
+                size: 16,
+              ),
+              label: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  isPaid ? 'Mark Unpaid' : 'Mark as Paid',
+                  maxLines: 1,
+                ),
+              ),
             ),
-            onPressed: () {
-              Navigator.of(dialogCtx).pop();
-              _togglePaidStatus(req);
-            },
-            icon: Icon(
-              isPaid ? Icons.undo_rounded : Icons.check_circle_rounded,
-              size: 16,
-            ),
-            label: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(isPaid ? 'Mark Unpaid' : 'Mark as Paid', maxLines: 1),
-            ),
-          ),
         ],
       ],
     );

@@ -44,6 +44,8 @@ class StorageService {
       'assist_photo_retention_months_v1';
   static const String _keyCadRetentionMonths = 'assist_cad_retention_months_v1';
   static const String _keyCleanDeliveryWipe = 'assist_clean_delivery_wiped_v1';
+  static const String _keyArchivedItems = 'assist_archived_items_v1';
+  static const String _keyTrashItems = 'assist_trash_items_v1';
 
   /// Default backend reservation period for uploaded site photos (6 months).
   static const int defaultPhotoRetentionMonths = 6;
@@ -1047,5 +1049,358 @@ class StorageService {
     if (anyChanged) {
       cloudSyncNotifier.value = cloudSyncNotifier.value + 1;
     }
+  }
+
+  // =========================================================================
+  // ARCHIVE & 30-DAY RECOVERABLE TRASH
+  // =========================================================================
+
+  static const int trashRetentionDays = 30;
+
+  static List<Map<String, dynamic>> getArchivedItems() =>
+      _readMapList(_keyArchivedItems);
+
+  static Future<void> saveArchivedItems(
+    List<Map<String, dynamic>> items,
+  ) async {
+    await _writeMapList(_keyArchivedItems, items, label: 'archived_items');
+  }
+
+  /// Returns recoverable trash entries and automatically purges any entry
+  /// whose 30-day retention window (`expiresAt`) has elapsed.
+  static List<Map<String, dynamic>> getTrashItems() {
+    final raw = _readMapList(_keyTrashItems);
+    final now = DateTime.now();
+    final valid = <Map<String, dynamic>>[];
+    bool purgedAny = false;
+    for (final entry in raw) {
+      final expStr = entry['expiresAt']?.toString();
+      final exp = expStr != null ? DateTime.tryParse(expStr) : null;
+      if (exp != null && now.isAfter(exp)) {
+        purgedAny = true;
+        continue;
+      }
+      valid.add(entry);
+    }
+    if (purgedAny) {
+      _writeMapList(_keyTrashItems, valid, label: 'trash_items');
+    }
+    return valid;
+  }
+
+  static Future<void> saveTrashItems(List<Map<String, dynamic>> items) async {
+    await _writeMapList(_keyTrashItems, items, label: 'trash_items');
+  }
+
+  static Future<void> archiveItem({
+    required String type,
+    required String title,
+    required Map<String, dynamic> data,
+    String? projectId,
+    String? projectName,
+  }) async {
+    final archived = getArchivedItems();
+    final nowIso = DateTime.now().toIso8601String();
+    archived.insert(0, {
+      'archiveId':
+          'arc_${DateTime.now().microsecondsSinceEpoch}_${archived.length}',
+      'type': type,
+      'title': title.trim().isEmpty ? type : title.trim(),
+      'projectId': projectId ?? data['projectId']?.toString(),
+      'projectName': projectName ?? data['project']?.toString(),
+      'archivedAt': nowIso,
+      'data': Map<String, dynamic>.from(data),
+    });
+    await saveArchivedItems(archived);
+    cloudSyncNotifier.value = cloudSyncNotifier.value + 1;
+  }
+
+  static Future<void> trashItem({
+    required String type,
+    required String title,
+    required Map<String, dynamic> data,
+    String? projectId,
+    String? projectName,
+  }) async {
+    final trash = getTrashItems();
+    final now = DateTime.now();
+    trash.insert(0, {
+      'trashId': 'tr_${now.microsecondsSinceEpoch}_${trash.length}',
+      'type': type,
+      'title': title.trim().isEmpty ? type : title.trim(),
+      'projectId': projectId ?? data['projectId']?.toString(),
+      'projectName': projectName ?? data['project']?.toString(),
+      'deletedAt': now.toIso8601String(),
+      'expiresAt': now
+          .add(const Duration(days: trashRetentionDays))
+          .toIso8601String(),
+      'data': Map<String, dynamic>.from(data),
+    });
+    await saveTrashItems(trash);
+    cloudSyncNotifier.value = cloudSyncNotifier.value + 1;
+  }
+
+  static bool _matchesProjectRecord(
+    Map<String, dynamic> record,
+    String projId,
+    String projNameLower,
+  ) {
+    final rProjId = (record['projectId'] ?? '').toString().trim();
+    if (projId.isNotEmpty && rProjId == projId) return true;
+    final rProj = (record['project'] ?? '').toString().trim().toLowerCase();
+    return projNameLower.isNotEmpty && rProj == projNameLower;
+  }
+
+  static Future<void> _moveProjectAndChildren(
+    Map<String, dynamic> project, {
+    required bool toTrash,
+  }) async {
+    final projId = (project['id'] ?? '').toString().trim();
+    final projName = (project['name'] ?? 'Project').toString().trim();
+    final projNameLower = projName.toLowerCase();
+
+    final now = DateTime.now();
+    final nowIso = now.toIso8601String();
+    final expiresIso = now
+        .add(const Duration(days: trashRetentionDays))
+        .toIso8601String();
+
+    final targetList = toTrash ? getTrashItems() : getArchivedItems();
+    int seq = 0;
+
+    void pushEntry(String type, String title, Map<String, dynamic> data) {
+      seq++;
+      final idKey = toTrash ? 'trashId' : 'archiveId';
+      final prefix = toTrash ? 'tr' : 'arc';
+      targetList.insert(0, {
+        idKey: '${prefix}_${now.microsecondsSinceEpoch}_$seq',
+        'type': type,
+        'title': title.trim().isEmpty ? type : title.trim(),
+        'projectId': projId,
+        'projectName': projName,
+        if (toTrash) 'deletedAt': nowIso else 'archivedAt': nowIso,
+        if (toTrash) 'expiresAt': expiresIso,
+        'data': Map<String, dynamic>.from(data),
+      });
+    }
+
+    // 1. Remove project from active projects
+    final projects = getProjects();
+    projects.removeWhere(
+      (p) =>
+          (projId.isNotEmpty && (p['id'] ?? '').toString().trim() == projId) ||
+          (projNameLower.isNotEmpty &&
+              (p['name'] ?? '').toString().trim().toLowerCase() ==
+                  projNameLower),
+    );
+    await saveProjects(projects);
+    AppConstants.preExistingProjects.removeWhere(
+      (n) => n.trim().toLowerCase() == projNameLower,
+    );
+    pushEntry('project', projName, project);
+
+    // 2. Cascade across subsequent collections
+    Future<void> cascadeCollection({
+      required String type,
+      required List<Map<String, dynamic>> current,
+      required Future<void> Function(List<Map<String, dynamic>>) save,
+      required String Function(Map<String, dynamic>) titleOf,
+    }) async {
+      final kept = <Map<String, dynamic>>[];
+      bool changed = false;
+      for (final item in current) {
+        if (_matchesProjectRecord(item, projId, projNameLower)) {
+          pushEntry(type, titleOf(item), item);
+          changed = true;
+        } else {
+          kept.add(item);
+        }
+      }
+      if (changed) {
+        await save(kept);
+      }
+    }
+
+    await cascadeCollection(
+      type: 'drawing',
+      current: getDesignItems(),
+      save: saveDesignItems,
+      titleOf: (d) => (d['title'] ?? 'Drawing').toString(),
+    );
+    await cascadeCollection(
+      type: 'material_request',
+      current: getMaterialRequests(),
+      save: saveMaterialRequests,
+      titleOf: (m) => (m['itemName'] ?? m['title'] ?? 'Material Request').toString(),
+    );
+    await cascadeCollection(
+      type: 'task',
+      current: getTasks(),
+      save: saveTasks,
+      titleOf: (t) => (t['title'] ?? 'Task').toString(),
+    );
+    await cascadeCollection(
+      type: 'invoice',
+      current: getInvoices(),
+      save: saveInvoices,
+      titleOf: (i) => (i['title'] ?? i['client'] ?? 'Invoice').toString(),
+    );
+    await cascadeCollection(
+      type: 'receipt',
+      current: getReceipts(),
+      save: saveReceipts,
+      titleOf: (r) => (r['title'] ?? 'Receipt').toString(),
+    );
+    await cascadeCollection(
+      type: 'expense',
+      current: getExpenses(),
+      save: saveExpenses,
+      titleOf: (e) => (e['title'] ?? 'Expense').toString(),
+    );
+
+    if (toTrash) {
+      await saveTrashItems(targetList);
+    } else {
+      await saveArchivedItems(targetList);
+    }
+    cloudSyncNotifier.value = cloudSyncNotifier.value + 1;
+  }
+
+  /// Archives a project and immediately archives all its linked items across
+  /// Drawings, Material Requests, Tasks, Invoices, Receipts, and Expenses.
+  static Future<void> archiveProjectCascade(Map<String, dynamic> project) =>
+      _moveProjectAndChildren(project, toTrash: false);
+
+  /// Moves a project and all its linked items to 30-day recoverable Trash,
+  /// immediately removing them from all active screens.
+  static Future<void> trashProjectCascade(Map<String, dynamic> project) =>
+      _moveProjectAndChildren(project, toTrash: true);
+
+  static Future<void> _restoreEntryData(
+    String type,
+    Map<String, dynamic> data,
+  ) async {
+    switch (type) {
+      case 'project':
+        final list = getProjects();
+        list.insert(0, data);
+        await saveProjects(list);
+        final pName = (data['name'] ?? '').toString().trim();
+        if (pName.isNotEmpty && !AppConstants.preExistingProjects.contains(pName)) {
+          AppConstants.preExistingProjects.insert(0, pName);
+        }
+        break;
+      case 'drawing':
+        final list = getDesignItems();
+        list.insert(0, data);
+        await saveDesignItems(list);
+        break;
+      case 'lead':
+        final list = getLeads();
+        list.insert(0, data);
+        await saveLeads(list);
+        break;
+      case 'material_request':
+        final list = getMaterialRequests();
+        list.insert(0, data);
+        await saveMaterialRequests(list);
+        break;
+      case 'task':
+        final list = getTasks();
+        list.insert(0, data);
+        await saveTasks(list);
+        break;
+      case 'invoice':
+        final list = getInvoices();
+        list.insert(0, data);
+        await saveInvoices(list);
+        break;
+      case 'receipt':
+        final list = getReceipts();
+        list.insert(0, data);
+        await saveReceipts(list);
+        break;
+      case 'expense':
+        final list = getExpenses();
+        list.insert(0, data);
+        await saveExpenses(list);
+        break;
+    }
+  }
+
+  static Future<void> _restoreFromStore({
+    required bool fromTrash,
+    required String entryId,
+  }) async {
+    final idKey = fromTrash ? 'trashId' : 'archiveId';
+    final store = fromTrash ? getTrashItems() : getArchivedItems();
+    final idx = store.indexWhere((e) => e[idKey] == entryId);
+    if (idx == -1) return;
+
+    final target = store[idx];
+    final type = (target['type'] ?? '').toString();
+    final projId = (target['projectId'] ?? '').toString().trim();
+    final projNameLower = (target['projectName'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+
+    final toRestore = <Map<String, dynamic>>[];
+    final remaining = <Map<String, dynamic>>[];
+
+    for (final entry in store) {
+      final isSame = entry[idKey] == entryId;
+      final isLinkedChild =
+          type == 'project' &&
+          !isSame &&
+          ((projId.isNotEmpty &&
+                  (entry['projectId'] ?? '').toString().trim() == projId) ||
+              (projNameLower.isNotEmpty &&
+                  (entry['projectName'] ?? '')
+                          .toString()
+                          .trim()
+                          .toLowerCase() ==
+                      projNameLower));
+      if (isSame || isLinkedChild) {
+        toRestore.add(entry);
+      } else {
+        remaining.add(entry);
+      }
+    }
+
+    for (final entry in toRestore) {
+      final rawData = entry['data'];
+      if (rawData is Map) {
+        await _restoreEntryData(
+          (entry['type'] ?? '').toString(),
+          Map<String, dynamic>.from(rawData),
+        );
+      }
+    }
+
+    if (fromTrash) {
+      await saveTrashItems(remaining);
+    } else {
+      await saveArchivedItems(remaining);
+    }
+    cloudSyncNotifier.value = cloudSyncNotifier.value + 1;
+  }
+
+  static Future<void> restoreArchivedItem(String archiveId) =>
+      _restoreFromStore(fromTrash: false, entryId: archiveId);
+
+  static Future<void> restoreTrashItem(String trashId) =>
+      _restoreFromStore(fromTrash: true, entryId: trashId);
+
+  static Future<void> permanentlyDeleteTrashItem(String trashId) async {
+    final trash = getTrashItems();
+    trash.removeWhere((e) => e['trashId'] == trashId);
+    await saveTrashItems(trash);
+    cloudSyncNotifier.value = cloudSyncNotifier.value + 1;
+  }
+
+  static Future<void> emptyTrash() async {
+    await saveTrashItems([]);
+    cloudSyncNotifier.value = cloudSyncNotifier.value + 1;
   }
 }

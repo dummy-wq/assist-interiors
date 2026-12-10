@@ -2,7 +2,13 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/permissions/app_permissions.dart';
 import 'custom_role_model.dart';
 
-enum UserAccountStatus { pendingApproval, approved, rejected }
+enum UserAccountStatus {
+  pendingApproval,
+  approved,
+  rejected,
+  suspended,
+  removed,
+}
 
 class AppUser {
   final String id;
@@ -12,6 +18,7 @@ class AppUser {
   final UserRole role;
   final UserAccountStatus status;
   final DateTime createdAt;
+  final DateTime? updatedAt;
 
   /// Optional Proprietor-assigned custom role fields & granular permissions.
   final String? customRoleId;
@@ -33,6 +40,7 @@ class AppUser {
     required this.role,
     this.status = UserAccountStatus.approved,
     required this.createdAt,
+    this.updatedAt,
     this.customRoleId,
     this.customRoleName,
     this.customPermissions,
@@ -40,6 +48,12 @@ class AppUser {
     this.passwordSalt,
     this.seenByProprietor = false,
   });
+
+  bool get isSuspended => status == UserAccountStatus.suspended;
+
+  bool get isRemovedOrRejected =>
+      status == UserAccountStatus.removed ||
+      status == UserAccountStatus.rejected;
 
   bool get hasCustomAccess =>
       (customRoleName != null && customRoleName!.trim().isNotEmpty) ||
@@ -65,6 +79,7 @@ class AppUser {
     UserRole? role,
     UserAccountStatus? status,
     DateTime? createdAt,
+    DateTime? updatedAt,
     String? customRoleId,
     String? customRoleName,
     Set<AppPermissionKey>? customPermissions,
@@ -81,6 +96,7 @@ class AppUser {
       role: role ?? this.role,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
       customRoleId: clearCustomRole
           ? null
           : (customRoleId ?? this.customRoleId),
@@ -105,6 +121,7 @@ class AppUser {
       'role': role.name,
       'status': status.name,
       'createdAt': createdAt.toIso8601String(),
+      if (updatedAt != null) 'updatedAt': updatedAt!.toIso8601String(),
       if (customRoleId != null) 'customRoleId': customRoleId,
       if (customRoleName != null) 'customRoleName': customRoleName,
       if (customPermissions != null)
@@ -146,6 +163,9 @@ class AppUser {
       createdAt: map['createdAt'] != null
           ? DateTime.tryParse(map['createdAt'].toString()) ?? DateTime.now()
           : DateTime.now(),
+      updatedAt: map['updatedAt'] != null
+          ? DateTime.tryParse(map['updatedAt'].toString())
+          : null,
       customRoleId: map['customRoleId'] as String?,
       customRoleName: map['customRoleName'] as String?,
       customPermissions: parsedCustomPerms,

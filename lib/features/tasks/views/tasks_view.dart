@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -11,6 +13,7 @@ import '../../../core/widgets/screen_filter_button.dart';
 import '../../../core/widgets/stat_card.dart';
 import '../../../core/widgets/stat_strip.dart';
 import '../../../core/widgets/screen_layout.dart';
+import '../../../core/widgets/studio_dialog.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/services/storage_service.dart';
 import '../../../core/services/backend_manager.dart';
@@ -463,6 +466,168 @@ class _TasksViewState extends State<TasksView> {
                                                           ),
                                                         ),
                                                       ],
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  PopupMenuButton<String>(
+                                                    tooltip: 'Task Options',
+                                                    padding: EdgeInsets.zero,
+                                                    clipBehavior: Clip.antiAlias,
+                                                    color: isDark
+                                                        ? AppColors
+                                                              .darkCardElevated
+                                                        : AppColors.lightCard,
+                                                    onSelected: (val) async {
+                                                      final taskTitle =
+                                                          (t['title'] ?? 'Task')
+                                                              .toString();
+                                                      if (val == 'archive') {
+                                                        setState(() {
+                                                          _tasks.removeWhere(
+                                                            (item) =>
+                                                                item['id'] ==
+                                                                    t['id'] &&
+                                                                item == t,
+                                                          );
+                                                        });
+                                                        await StorageService.saveTasks(
+                                                          _tasks,
+                                                        );
+                                                        await StorageService.archiveItem(
+                                                          type: 'task',
+                                                          title: taskTitle,
+                                                          data: t,
+                                                        );
+                                                        if (!mounted) return;
+                                                        AppNotification.show(
+                                                          context,
+                                                          message:
+                                                              'Archived "$taskTitle".',
+                                                        );
+                                                        return;
+                                                      }
+                                                      if (val != 'delete') {
+                                                        return;
+                                                      }
+                                                      final confirmed =
+                                                          await showDeleteConfirmationDialog(
+                                                            context,
+                                                            itemType: 'Task',
+                                                            itemName: taskTitle,
+                                                          );
+                                                      if (!confirmed ||
+                                                          !mounted) {
+                                                        return;
+                                                      }
+                                                      final taskId = t['id']
+                                                          ?.toString();
+                                                      setState(() {
+                                                        _tasks.removeWhere(
+                                                          (item) =>
+                                                              item['id'] ==
+                                                                  t['id'] &&
+                                                              item == t,
+                                                        );
+                                                      });
+                                                      await StorageService.saveTasks(
+                                                        _tasks,
+                                                      );
+                                                      await StorageService.trashItem(
+                                                        type: 'task',
+                                                        title: taskTitle,
+                                                        data: t,
+                                                      );
+                                                      if (taskId != null &&
+                                                          taskId.isNotEmpty) {
+                                                        unawaited(
+                                                          BackendManager
+                                                              .instance
+                                                              .deleteTask(
+                                                                taskId,
+                                                              ),
+                                                        );
+                                                      }
+                                                    },
+                                                    itemBuilder: (context) =>
+                                                        const [
+                                                          PopupMenuItem<String>(
+                                                            value: 'archive',
+                                                            height: 40,
+                                                            child: Row(
+                                                              children: [
+                                                                Icon(
+                                                                  Icons
+                                                                      .archive_outlined,
+                                                                  size: 16,
+                                                                  color: AppColors
+                                                                      .brandPeach,
+                                                                ),
+                                                                SizedBox(
+                                                                  width: 8,
+                                                                ),
+                                                                Text(
+                                                                  'Archive Task',
+                                                                  style: TextStyle(
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w600,
+                                                                    fontSize:
+                                                                        13,
+                                                                  ),
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                          PopupMenuDivider(
+                                                            height: 1,
+                                                          ),
+                                                          PopupMenuItem<String>(
+                                                            value: 'delete',
+                                                            height: 40,
+                                                            child: Row(
+                                                              children: [
+                                                                Icon(
+                                                                  Icons
+                                                                      .delete_outline_rounded,
+                                                                  size: 16,
+                                                                  color:
+                                                                      AppColors
+                                                                          .error,
+                                                                ),
+                                                                SizedBox(
+                                                                  width: 8,
+                                                                ),
+                                                                Text(
+                                                                  'Delete Task',
+                                                                  style: TextStyle(
+                                                                    color: AppColors
+                                                                        .error,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w600,
+                                                                    fontSize:
+                                                                        13,
+                                                                  ),
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                        ],
+                                                    child: SizedBox(
+                                                      width: 30,
+                                                      height: 30,
+                                                      child: Center(
+                                                        child: Icon(
+                                                          Icons
+                                                              .more_vert_rounded,
+                                                          size: 18,
+                                                          color: isDark
+                                                              ? AppColors
+                                                                    .textLightMuted
+                                                              : AppColors
+                                                                    .textDarkMuted,
+                                                        ),
+                                                      ),
                                                     ),
                                                   ),
                                                 ],
