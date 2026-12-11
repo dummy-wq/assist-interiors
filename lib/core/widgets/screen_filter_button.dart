@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../localization/app_strings.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_sizes.dart';
 import '../theme/app_typography.dart';
@@ -84,7 +85,7 @@ class ScreenFilterButton extends StatelessWidget {
             const SizedBox(width: 8),
             Flexible(
               child: Text(
-                label,
+                AppStrings.tr(label),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -324,7 +325,7 @@ Widget _buildFilterRow({
                   color: isSelected
                       ? AppColors.brandPeach
                       : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(6.0),
                 ),
                 child: Text(
                   '${opt.count}',

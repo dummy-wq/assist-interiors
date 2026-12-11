@@ -101,7 +101,7 @@ class _SyncStatusBadgeState extends State<SyncStatusBadge>
             child: Padding(
               padding: const EdgeInsets.all(4.0),
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 160),
+                duration: const Duration(milliseconds: 180),
                 child: iconWidget,
               ),
             ),

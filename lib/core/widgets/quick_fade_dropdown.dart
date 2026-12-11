@@ -128,7 +128,7 @@ class _QuickFadeDropdownBodyState<T> extends State<_QuickFadeDropdownBody<T>> {
 
       if (keyboardOpen) {
         // Wait for keyboard dismissal animation to complete and viewport to restore regular height
-        await Future.delayed(const Duration(milliseconds: 220));
+        await Future.delayed(const Duration(milliseconds: 180));
         if (!mounted) return;
       }
     }

@@ -321,7 +321,7 @@ class SalesSnapshotCard extends StatelessWidget {
                                     child: Text(
                                       stage,
                                       style: const TextStyle(
-                                        fontSize: 10,
+                                        fontSize: 11,
                                         fontWeight: FontWeight.w600,
                                         color: AppColors.brandOrange,
                                       ),
@@ -370,7 +370,7 @@ class SalesSnapshotCard extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            fontSize: 10.5,
+            fontSize: 11,
             fontWeight: FontWeight.w600,
             color: isDark ? AppColors.textLightMuted : AppColors.textDarkMuted,
           ),

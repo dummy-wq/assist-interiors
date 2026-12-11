@@ -324,7 +324,7 @@ class TeamSnapshotCard extends StatelessWidget {
                               child: Text(
                                 u.role.shortCode,
                                 style: const TextStyle(
-                                  fontSize: 10,
+                                  fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.info,
                                 ),
@@ -368,7 +368,7 @@ class TeamSnapshotCard extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            fontSize: 10.5,
+            fontSize: 11,
             fontWeight: FontWeight.w600,
             color: isDark ? AppColors.textLightMuted : AppColors.textDarkMuted,
           ),

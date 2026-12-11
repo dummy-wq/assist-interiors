@@ -255,8 +255,8 @@ class RolePermissionConfigDialog {
   }) {
     return Navigator.of(context).push<void>(
       PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 170),
-        reverseTransitionDuration: const Duration(milliseconds: 140),
+        transitionDuration: const Duration(milliseconds: 180),
+        reverseTransitionDuration: const Duration(milliseconds: 180),
         pageBuilder: (_, _, _) => _RolePermissionConfigScreen(
           title: title,
           subtitle: subtitle,
@@ -431,7 +431,7 @@ class _RolePermissionConfigScreenState
                 child: Text(
                   widget.badgeLabel,
                   style: const TextStyle(
-                    fontSize: 10.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w700,
                     color: AppColors.brandPeach,
                   ),
@@ -882,7 +882,7 @@ class _RolePermissionConfigScreenState
         ),
       ),
       bottomNavigationBar: AnimatedPadding(
-        duration: const Duration(milliseconds: 160),
+        duration: const Duration(milliseconds: 180),
         curve: Curves.easeOutCubic,
         padding: EdgeInsets.only(
           bottom: MediaQuery.viewInsetsOf(context).bottom,

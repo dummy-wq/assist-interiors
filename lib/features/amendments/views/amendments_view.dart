@@ -571,7 +571,7 @@ class _AmendmentsViewState extends State<AmendmentsView> {
                           child: Text(
                             id,
                             style: TextStyle(
-                              fontSize: 10.5,
+                              fontSize: 11,
                               fontWeight: FontWeight.w700,
                               color: isDark
                                   ? AppColors.textLightMuted
@@ -595,7 +595,7 @@ class _AmendmentsViewState extends State<AmendmentsView> {
                           child: Text(
                             priority.toUpperCase(),
                             style: TextStyle(
-                              fontSize: 9.5,
+                              fontSize: 11,
                               fontWeight: FontWeight.w800,
                               color: isUrgent
                                   ? AppColors.error
@@ -621,7 +621,7 @@ class _AmendmentsViewState extends State<AmendmentsView> {
                       child: Text(
                         status.toUpperCase(),
                         style: TextStyle(
-                          fontSize: 9.5,
+                          fontSize: 11,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.5,
                           color: statusColor,
@@ -674,12 +674,12 @@ class _AmendmentsViewState extends State<AmendmentsView> {
                     ),
                     decoration: BoxDecoration(
                       color: AppColors.brandPeach.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(3.0),
+                      borderRadius: BorderRadius.circular(4.0),
                     ),
                     child: Text(
                       initiatedBy,
                       style: const TextStyle(
-                        fontSize: 10.5,
+                        fontSize: 11,
                         fontWeight: FontWeight.w600,
                         color: AppColors.brandPeach,
                       ),
@@ -712,7 +712,7 @@ class _AmendmentsViewState extends State<AmendmentsView> {
                           const Text(
                             'FINANCIAL IMPACT',
                             style: TextStyle(
-                              fontSize: 9,
+                              fontSize: 11,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 0.5,
                               color: AppColors.success,
@@ -752,7 +752,7 @@ class _AmendmentsViewState extends State<AmendmentsView> {
                           const Text(
                             'SCHEDULE IMPACT',
                             style: TextStyle(
-                              fontSize: 9,
+                              fontSize: 11,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 0.5,
                               color: AppColors.warning,
@@ -1181,9 +1181,9 @@ class _AmendmentsViewState extends State<AmendmentsView> {
                   : AppColors.lightBorder,
             ),
             onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: const FittedBox(
+            child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text('Close', maxLines: 1),
+              child: Text(AppStrings.tr('Close'), maxLines: 1),
             ),
           ),
         ],

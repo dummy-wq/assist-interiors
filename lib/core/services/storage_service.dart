@@ -112,6 +112,24 @@ class StorageService {
     }
   }
 
+  static dynamic _sanitizeForJson(dynamic value) {
+    if (value is Color) {
+      return value.toARGB32();
+    }
+    if (value is DateTime) {
+      return value.toIso8601String();
+    }
+    if (value is Map) {
+      return value.map(
+        (k, v) => MapEntry(k.toString(), _sanitizeForJson(v)),
+      );
+    }
+    if (value is List) {
+      return value.map(_sanitizeForJson).toList();
+    }
+    return value;
+  }
+
   static Future<void> _writeMapList(
     String key,
     List<Map<String, dynamic>> items, {
@@ -119,17 +137,9 @@ class StorageService {
     String label = 'items',
   }) async {
     try {
-      final serializable = colorFields.isEmpty
-          ? items
-          : items.map((item) {
-              final copy = Map<String, dynamic>.from(item);
-              for (final field in colorFields) {
-                if (copy[field] is Color) {
-                  copy[field] = (copy[field] as Color).toARGB32();
-                }
-              }
-              return copy;
-            }).toList();
+      final serializable = items
+          .map((item) => _sanitizeForJson(item) as Map<String, dynamic>)
+          .toList();
       await _prefs?.setString(key, jsonEncode(serializable));
     } catch (e) {
       debugPrint('Failed to save $label to storage: $e');

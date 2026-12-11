@@ -48,7 +48,7 @@ class StatCard extends StatelessWidget {
                   child: Text(
                     AppStrings.tr(title).toUpperCase(),
                     style: AppTypography.bodySmall(isDark).copyWith(
-                      fontSize: 10.0,
+                      fontSize: 11,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.5,
                       color: isDark
@@ -72,7 +72,7 @@ class StatCard extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    value,
+                    AppStrings.tr(value),
                     style: AppTypography.displayMedium(isDark).copyWith(
                       fontSize: 15.0,
                       fontWeight: FontWeight.w700,
@@ -97,7 +97,7 @@ class StatCard extends StatelessWidget {
                                         : AppColors.error)
                                   : color)
                               .withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(3.0),
+                      borderRadius: BorderRadius.circular(4.0),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -121,7 +121,7 @@ class StatCard extends StatelessWidget {
                             child: Text(
                               trend ?? subtitle!,
                               style: AppTypography.labelSmall(isDark).copyWith(
-                                fontSize: 8.5,
+                                fontSize: 11,
                                 height: 1.15,
                                 fontWeight: FontWeight.w600,
                                 color: trend != null

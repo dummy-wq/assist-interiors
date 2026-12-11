@@ -311,14 +311,14 @@ class CreateProjectSheet {
                                   selectedSwatch = swatch;
                                 });
                               },
-                              borderRadius: BorderRadius.circular(8.0),
+                              borderRadius: BorderRadius.circular(6.0),
                               child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 150),
+                                duration: const Duration(milliseconds: 180),
                                 width: 38,
                                 height: 38,
                                 decoration: BoxDecoration(
                                   color: swatchColor,
-                                  borderRadius: BorderRadius.circular(8.0),
+                                  borderRadius: BorderRadius.circular(6.0),
                                   border: Border.all(
                                     color: isSelected
                                         ? (isDark

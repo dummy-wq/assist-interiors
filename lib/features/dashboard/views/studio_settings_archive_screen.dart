@@ -19,7 +19,6 @@ import '../../../core/widgets/stat_card.dart';
 import '../../../core/widgets/stat_strip.dart';
 import '../../auth/dialogs/change_own_password_dialog.dart';
 import '../../auth/state/auth_provider.dart';
-import '../../team/widgets/staff_management_sheet.dart';
 
 /// Dedicated Studio Settings, Backend Retention Governance & Project-Segmented Photo Archive Screen.
 class StudioSettingsArchiveScreen extends StatefulWidget {
@@ -28,8 +27,8 @@ class StudioSettingsArchiveScreen extends StatefulWidget {
   static Future<void> open(BuildContext context) {
     return Navigator.of(context).push(
       PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 170),
-        reverseTransitionDuration: const Duration(milliseconds: 140),
+        transitionDuration: const Duration(milliseconds: 180),
+        reverseTransitionDuration: const Duration(milliseconds: 180),
         pageBuilder: (_, _, _) => const StudioSettingsArchiveScreen(),
         transitionsBuilder: (_, animation, _, child) {
           return FadeTransition(
@@ -493,7 +492,7 @@ class _StudioSettingsArchiveScreenState
           Text(
             'UPLOADED SITE PHOTOS RETENTION PERIOD',
             style: AppTypography.labelSmall(isDark).copyWith(
-              fontSize: 10.5,
+              fontSize: 11,
               fontWeight: FontWeight.w800,
               letterSpacing: 0.8,
             ),
@@ -559,7 +558,7 @@ class _StudioSettingsArchiveScreenState
           Text(
             'CAD DRAWINGS, GFC SETS & 3D RENDERS RETENTION PERIOD',
             style: AppTypography.labelSmall(isDark).copyWith(
-              fontSize: 10.5,
+              fontSize: 11,
               fontWeight: FontWeight.w800,
               letterSpacing: 0.8,
             ),
@@ -950,7 +949,7 @@ class _StudioSettingsArchiveScreenState
                                               '${folder.photos[pIdx].title} • By ${folder.photos[pIdx].capturedBy} • Reserved until ${folder.photos[pIdx].reservedUntil}',
                                               style: AppTypography.labelSmall(
                                                 isDark,
-                                              ).copyWith(fontSize: 10),
+                                              ).copyWith(fontSize: 11),
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                             ),

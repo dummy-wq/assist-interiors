@@ -268,10 +268,6 @@ void main() {
           'Priya Menon',
         );
         await tester.enterText(
-          find.byKey(const Key('signup_email_field')),
-          'priya@assistinteriors.in',
-        );
-        await tester.enterText(
           find.byKey(const Key('signup_phone_field')),
           '9833445566',
         );
@@ -296,7 +292,7 @@ void main() {
 
         await tester.enterText(
           find.byKey(const Key('login_identifier_field')),
-          'proprietor@assistinteriors.local',
+          '9900002257',
         );
         await tester.enterText(
           find.byKey(const Key('login_password_field')),

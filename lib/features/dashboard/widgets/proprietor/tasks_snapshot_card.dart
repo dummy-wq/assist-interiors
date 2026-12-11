@@ -302,7 +302,7 @@ class TasksSnapshotCard extends StatelessWidget {
                               child: Text(
                                 priority,
                                 style: TextStyle(
-                                  fontSize: 10,
+                                  fontSize: 11,
                                   fontWeight: FontWeight.w600,
                                   color: priority == 'High'
                                       ? AppColors.error
@@ -348,7 +348,7 @@ class TasksSnapshotCard extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            fontSize: 10.5,
+            fontSize: 11,
             fontWeight: FontWeight.w600,
             color: isDark ? AppColors.textLightMuted : AppColors.textDarkMuted,
           ),

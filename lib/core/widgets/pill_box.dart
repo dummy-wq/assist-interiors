@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../localization/app_strings.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../theme/app_sizes.dart';
@@ -49,8 +50,8 @@ class _PillBoxState extends State<PillBox> with SingleTickerProviderStateMixin {
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 140),
-      reverseDuration: const Duration(milliseconds: 200),
+      duration: const Duration(milliseconds: 180),
+      reverseDuration: const Duration(milliseconds: 180),
     );
 
     // Subtle, gentle dampened compression (0.97 scale)
@@ -104,7 +105,7 @@ class _PillBoxState extends State<PillBox> with SingleTickerProviderStateMixin {
         onTapCancel: _handleTapCancel,
         behavior: HitTestBehavior.opaque,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+          duration: const Duration(milliseconds: 180),
           curve: Curves.easeOut,
           constraints: BoxConstraints(
             minHeight: resolvedHeight,
@@ -145,7 +146,7 @@ class _PillBoxState extends State<PillBox> with SingleTickerProviderStateMixin {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    widget.label,
+                    AppStrings.tr(widget.label),
                     maxLines: 1,
                     style: AppTypography.labelLarge(isDark).copyWith(
                       color: widget.isSelected

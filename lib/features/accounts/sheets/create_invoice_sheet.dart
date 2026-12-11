@@ -372,7 +372,7 @@ class CreateInvoiceSheet {
                                 Text(
                                   attachedUpiId,
                                   style: TextStyle(
-                                    fontSize: 10.5,
+                                    fontSize: 11,
                                     color: isDark
                                         ? AppColors.textLightMuted
                                         : AppColors.textDarkMuted,

@@ -937,6 +937,7 @@ class AuthProvider extends ChangeNotifier {
     required String password,
     String? customRoleId,
     String? customRoleName,
+    bool syncCloud = true,
   }) {
     _lastAuthError = null;
     final cleanName = fullName.trim();
@@ -1001,7 +1002,9 @@ class AuthProvider extends ChangeNotifier {
     _saveUsersToStorage();
     newSignupNotificationNotifier.value = newUser;
     notifyListeners();
-    unawaited(_registerFirebaseUser(newUser, password));
+    if (syncCloud) {
+      unawaited(_registerFirebaseUser(newUser, password));
+    }
     return newUser;
   }
 
@@ -1063,10 +1066,21 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  Future<void> registerPendingUserInCloud(AppUser user, String password) =>
+      _registerFirebaseUser(user, password);
+
   Future<void> _registerFirebaseUser(AppUser user, String password) async {
     if (Firebase.apps.isEmpty) return;
     try {
-      if (BackendManager.instance.isAuthenticatedCloud) {
+      // Only reuse the current Firebase session when an approved staff member
+      // (e.g. Proprietor) is inviting a new user. For self-signup, always
+      // authenticate as the new user so Firestore's isOwner(uid) rule succeeds.
+      final isApprovedSession =
+          _currentUser != null &&
+          _currentUser!.status == UserAccountStatus.approved &&
+          BackendManager.instance.isAuthenticatedCloud;
+      if (isApprovedSession &&
+          user.status != UserAccountStatus.pendingApproval) {
         await BackendManager.instance.upsertCollectionRecord(
           'users',
           user.id,
@@ -1094,7 +1108,7 @@ class AuthProvider extends ChangeNotifier {
       }
       final uid = cred.user?.uid;
       if (uid != null) {
-        final updated = user.copyWith(id: uid);
+        final updated = user.copyWith(id: uid, updatedAt: DateTime.now());
         final idx = _pendingUsers.indexWhere((u) => u.id == user.id);
         if (idx != -1) {
           _pendingUsers[idx] = updated;
@@ -1109,9 +1123,12 @@ class AuthProvider extends ChangeNotifier {
             .doc(uid)
             .set(updated.toMap(), SetOptions(merge: true));
       }
-      await FirebaseAuth.instance.signOut();
+      // Do not leave a pending/unapproved FirebaseAuth session signed in.
+      if (_currentUser == null) {
+        await FirebaseAuth.instance.signOut().catchError((_) {});
+      }
     } catch (e) {
-      debugPrint('Firestore sign-up sync note: $e');
+      debugPrint('Failed to register pending user in Firebase: $e');
     }
   }
 

@@ -236,8 +236,7 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      'Team Onboarding Requests',
+                                    Text(AppStrings.tr('Team Onboarding Requests'),
                                       style: AppTypography.bodyMedium(isDark)
                                           .copyWith(
                                             fontWeight: FontWeight.w700,
@@ -265,14 +264,14 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                                     color: unseenCount > 0
                                         ? AppColors.error
                                         : AppColors.brandPeach,
-                                    borderRadius: BorderRadius.circular(10),
+                                    borderRadius: BorderRadius.circular(6.0),
                                   ),
                                   child: Text(
                                     '$pendingCount',
                                     style: AppTypography.labelSmall(isDark)
                                         .copyWith(
                                           color: Colors.white,
-                                          fontSize: 10,
+                                          fontSize: 11,
                                           fontWeight: FontWeight.w800,
                                         ),
                                   ),
@@ -495,7 +494,7 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                           Icons.settings_suggest_rounded,
                           size: 16,
                         ),
-                        label: const Text('Studio Settings & Photo Archive'),
+                        label: Text(AppStrings.tr('Studio Settings & Photo Archive')),
                       ),
                     ),
                   ],

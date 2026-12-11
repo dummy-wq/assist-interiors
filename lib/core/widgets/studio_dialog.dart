@@ -16,7 +16,7 @@ Future<T?> showStudioDialog<T>({
     barrierDismissible: barrierDismissible,
     barrierLabel: barrierLabel,
     barrierColor: Colors.black.withValues(alpha: 0.54),
-    transitionDuration: const Duration(milliseconds: 160),
+    transitionDuration: const Duration(milliseconds: 180),
     pageBuilder: (dialogCtx, _, _) => builder(dialogCtx),
     transitionBuilder: (dialogCtx, animation, _, child) {
       final curved = CurvedAnimation(
@@ -49,7 +49,7 @@ Future<bool> showDeleteConfirmationDialog(
       return AlertDialog(
         backgroundColor: isDark ? AppColors.darkCard : AppColors.lightCard,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8.0),
+          borderRadius: BorderRadius.circular(6.0),
         ),
         title: Row(
           children: [

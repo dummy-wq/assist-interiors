@@ -143,7 +143,7 @@ class DesignAssetViewerDialog {
                                         Text(
                                           type.toUpperCase(),
                                           style: TextStyle(
-                                            fontSize: 10,
+                                            fontSize: 11,
                                             fontWeight: FontWeight.w700,
                                             color: projectAccent,
                                             letterSpacing: 0.5,
@@ -207,7 +207,7 @@ class DesignAssetViewerDialog {
                                 color: isDark
                                     ? AppColors.darkCardElevated
                                     : AppColors.lightBackground,
-                                borderRadius: BorderRadius.circular(3.0),
+                                borderRadius: BorderRadius.circular(4.0),
                                 border: Border.all(
                                   color:
                                       (isDark
@@ -220,7 +220,7 @@ class DesignAssetViewerDialog {
                               child: Text(
                                 version,
                                 style: const TextStyle(
-                                  fontSize: 10.5,
+                                  fontSize: 11,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
@@ -319,7 +319,7 @@ class DesignAssetViewerDialog {
                                           'Full Screen',
                                           style: TextStyle(
                                             color: Colors.white,
-                                            fontSize: 10,
+                                            fontSize: 11,
                                             fontWeight: FontWeight.w700,
                                           ),
                                         ),
@@ -340,7 +340,7 @@ class DesignAssetViewerDialog {
                                       color: statusColor.withValues(
                                         alpha: 0.18,
                                       ),
-                                      borderRadius: BorderRadius.circular(3.0),
+                                      borderRadius: BorderRadius.circular(4.0),
                                       border: Border.all(
                                         color: statusColor.withValues(
                                           alpha: 0.6,
@@ -351,7 +351,7 @@ class DesignAssetViewerDialog {
                                     child: Text(
                                       status.toUpperCase(),
                                       style: TextStyle(
-                                        fontSize: 9.5,
+                                        fontSize: 11,
                                         fontWeight: FontWeight.w800,
                                         color: statusColor,
                                       ),
@@ -409,7 +409,7 @@ class DesignAssetViewerDialog {
                                         Text(
                                           filePath,
                                           style: TextStyle(
-                                            fontSize: 9.5,
+                                            fontSize: 11,
                                             fontFamily: 'monospace',
                                             color: isDark
                                                 ? AppColors.textLightMuted
@@ -430,12 +430,12 @@ class DesignAssetViewerDialog {
                                     color: AppColors.success.withValues(
                                       alpha: 0.15,
                                     ),
-                                    borderRadius: BorderRadius.circular(3.0),
+                                    borderRadius: BorderRadius.circular(4.0),
                                   ),
                                   child: const Text(
                                     'STORAGE SYNCED',
                                     style: TextStyle(
-                                      fontSize: 8.5,
+                                      fontSize: 11,
                                       fontWeight: FontWeight.w700,
                                       color: AppColors.success,
                                       letterSpacing: 0.5,
@@ -496,7 +496,7 @@ class DesignAssetViewerDialog {
                           Text(
                             'CLIENT SIGN-OFF & APPROVAL STATUS',
                             style: TextStyle(
-                              fontSize: 10,
+                              fontSize: 11,
                               letterSpacing: 0.8,
                               fontWeight: FontWeight.w700,
                               color: isDark

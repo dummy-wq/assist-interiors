@@ -236,7 +236,7 @@ class CashFlowSnapshotCard extends StatelessWidget {
                         Text(
                           'Inflow (${(inflowRatio * 100).toInt()}%)',
                           style: AppTypography.bodySmall(isDark)
-                              .copyWith(fontSize: 10.5),
+                              .copyWith(fontSize: 11),
                         ),
                       ],
                     ),
@@ -254,7 +254,7 @@ class CashFlowSnapshotCard extends StatelessWidget {
                         Text(
                           'Outflow (${(outflowRatio * 100).toInt()}%)',
                           style: AppTypography.bodySmall(isDark)
-                              .copyWith(fontSize: 10.5),
+                              .copyWith(fontSize: 11),
                         ),
                       ],
                     ),
@@ -382,7 +382,7 @@ class CashFlowSnapshotCard extends StatelessWidget {
           Text(
             subtitle,
             style: AppTypography.bodySmall(isDark).copyWith(
-              fontSize: 10,
+              fontSize: 11,
               color: isDark
                   ? AppColors.textLightMuted
                   : AppColors.textDarkMuted,
@@ -417,7 +417,7 @@ class CashFlowSnapshotCard extends StatelessWidget {
             child: Text(
               isInflow ? 'IN' : 'OUT',
               style: AppTypography.labelSmall(isDark).copyWith(
-                fontSize: 10.5,
+                fontSize: 11,
                 fontWeight: FontWeight.bold,
                 color: color,
                 height: 1.1,
@@ -437,7 +437,7 @@ class CashFlowSnapshotCard extends StatelessWidget {
                 ),
                 Text(
                   subtitle,
-                  style: AppTypography.bodySmall(isDark).copyWith(fontSize: 10),
+                  style: AppTypography.bodySmall(isDark).copyWith(fontSize: 11),
                   overflow: TextOverflow.ellipsis,
                 ),
               ],

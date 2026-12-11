@@ -102,7 +102,7 @@ class _FlickDismissibleCardState extends State<FlickDismissibleCard>
     _resetController =
         AnimationController(
           vsync: this,
-          duration: const Duration(milliseconds: 160),
+          duration: const Duration(milliseconds: 180),
         )..addListener(() {
           if (mounted && !_isDismissed) {
             setState(() {
@@ -332,7 +332,7 @@ class _ExpandedDetailBoxScaffoldState
                 height: targetHeight,
                 decoration: BoxDecoration(
                   color: isDark ? AppColors.darkCard : AppColors.lightCard,
-                  borderRadius: BorderRadius.circular(10.0),
+                  borderRadius: BorderRadius.circular(6.0),
                   border: Border.all(
                     color: widget.accentColor.withValues(alpha: 0.45),
                     width: 1.0,
@@ -384,7 +384,7 @@ class _ExpandedDetailBoxScaffoldState
                                           ? AppColors.textLightMuted
                                           : AppColors.textDarkMuted)
                                       .withValues(alpha: 0.35),
-                              borderRadius: BorderRadius.circular(2.0),
+                              borderRadius: BorderRadius.circular(4.0),
                             ),
                           ),
                           Row(
@@ -466,7 +466,7 @@ class _ExpandedDetailBoxScaffoldState
                                     widget.badgeLabel!,
                                     style: AppTypography.labelSmall(isDark)
                                         .copyWith(
-                                          fontSize: 10.5,
+                                          fontSize: 11,
                                           fontWeight: FontWeight.w800,
                                           color: effectiveBadgeColor,
                                         ),
@@ -566,7 +566,7 @@ class DetailSectionTitle extends StatelessWidget {
       child: Text(
         label.toUpperCase(),
         style: AppTypography.labelSmall(isDark).copyWith(
-          fontSize: 10.5,
+          fontSize: 11,
           fontWeight: FontWeight.w800,
           letterSpacing: 0.9,
           color: isDark ? AppColors.textLightMuted : AppColors.textDarkMuted,
@@ -656,7 +656,7 @@ class DetailMetricGrid extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.labelSmall(isDark).copyWith(
-                    fontSize: 10,
+                    fontSize: 11,
                     fontWeight: FontWeight.w600,
                     color: isDark
                         ? AppColors.textLightMuted
@@ -782,7 +782,7 @@ class DetailNoteBox extends StatelessWidget {
           Text(
             label,
             style: AppTypography.labelSmall(isDark).copyWith(
-              fontSize: 10.5,
+              fontSize: 11,
               fontWeight: FontWeight.w700,
               color: AppColors.brandPeach,
             ),

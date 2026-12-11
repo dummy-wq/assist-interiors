@@ -390,7 +390,7 @@ class CreateTaskSheet {
                                   const Text(
                                     'Visual reference attached to task',
                                     style: TextStyle(
-                                      fontSize: 10.5,
+                                      fontSize: 11,
                                       color: AppColors.brandPeach,
                                     ),
                                   ),
@@ -639,7 +639,7 @@ class CreateTaskSheet {
                   subtitle: Text(
                     ref['sub'] as String,
                     style: TextStyle(
-                      fontSize: 10.5,
+                      fontSize: 11,
                       color: isDark
                           ? AppColors.textLightMuted
                           : AppColors.textDarkMuted,

@@ -890,7 +890,7 @@ class _ProjectsViewState extends State<ProjectsView> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogCtx).pop(),
-              child: const Text('Cancel'),
+              child: Text(AppStrings.tr('Cancel')),
             ),
             ElevatedButton(
               onPressed: () =>
@@ -1141,7 +1141,30 @@ class _ProjectsViewState extends State<ProjectsView> {
       user: currentUser,
     );
 
-    final filteredProjects = _projects.where((p) {
+    final isViewingArchived = _selectedStatus == 'Archived';
+    final archivedProjectEntries = isViewingArchived
+        ? StorageService.getArchivedItems().where((entry) {
+            if (entry['type'] != 'project') return false;
+            if (_searchQuery.isEmpty) return true;
+            final data = entry['data'] is Map
+                ? Map<String, dynamic>.from(entry['data'] as Map)
+                : <String, dynamic>{};
+            final name = (data['name'] ?? entry['title'] ?? '')
+                .toString()
+                .toLowerCase();
+            final client = (data['clientName'] ?? data['client'] ?? '')
+                .toString()
+                .toLowerCase();
+            final location = (data['location'] ?? '').toString().toLowerCase();
+            return name.contains(_searchQuery) ||
+                client.contains(_searchQuery) ||
+                location.contains(_searchQuery);
+          }).toList()
+        : <Map<String, dynamic>>[];
+
+    final filteredProjects = isViewingArchived
+        ? <Map<String, dynamic>>[]
+        : _projects.where((p) {
       if (_selectedStatus != 'All') {
         final status = _getProjectStatus(p);
         if (status.toLowerCase().replaceAll('&', 'and') !=
@@ -1193,7 +1216,7 @@ class _ProjectsViewState extends State<ProjectsView> {
 
     return ScreenScrollView(
       children: [
-        const ScreenHeader(AppStrings.projectsPortfolio),
+        ScreenHeader(AppStrings.projectsPortfolio),
         const SizedBox(height: ScreenLayout.headerGap),
 
         // High-level Metrics (Compact StatStrip)
@@ -1286,6 +1309,8 @@ class _ProjectsViewState extends State<ProjectsView> {
                   child: Text(
                     _selectedStatus == 'All'
                         ? 'Filter Projects (${_projects.length})'
+                        : isViewingArchived
+                        ? 'Filter: Archived (${archivedProjectEntries.length})'
                         : 'Filter: ${_getStatusLabel(_selectedStatus)} (${filteredProjects.length})',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -1317,7 +1342,141 @@ class _ProjectsViewState extends State<ProjectsView> {
 
         // Projects List or Empty State — animated on filter change
         FilterSwitcher(
-          child: filteredProjects.isEmpty
+          child: isViewingArchived
+              ? (archivedProjectEntries.isEmpty
+                    ? EmptyStateCard(
+                        key: const ValueKey('empty_projects_Archived'),
+                        icon: Icons.archive_outlined,
+                        title: 'No Archived Projects',
+                        message: _searchQuery.isEmpty
+                            ? 'Archived projects will appear here so you can review or restore them anytime.'
+                            : 'No archived projects found matching "$_searchQuery".',
+                        action: OutlinedButton.icon(
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            setState(() {
+                              _selectedStatus = 'All';
+                              _searchQuery = '';
+                              _searchController.clear();
+                            });
+                            MobileActionSheets.projectFilterNotifier.value =
+                                'All';
+                          },
+                          icon: const Icon(Icons.refresh_rounded, size: 16),
+                          label: Text(AppStrings.tr('Show All Projects')),
+                        ),
+                      )
+                    : ListView.separated(
+                        key: const ValueKey('projects_Archived'),
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: archivedProjectEntries.length,
+                        separatorBuilder: (context, index) =>
+                            const SizedBox(height: 14.0),
+                        itemBuilder: (context, index) {
+                          final entry = archivedProjectEntries[index];
+                          final archiveId =
+                              (entry['archiveId'] ?? '').toString();
+                          final data = entry['data'] is Map
+                              ? Map<String, dynamic>.from(entry['data'] as Map)
+                              : <String, dynamic>{};
+                          final projName =
+                              (data['name'] ?? entry['title'] ?? 'Project')
+                                  .toString();
+                          final client =
+                              (data['clientName'] ?? data['client'] ?? '')
+                                  .toString();
+                          final location = (data['location'] ?? '').toString();
+                          final archivedAt = (entry['archivedAt'] ?? '')
+                              .toString()
+                              .split('T')
+                              .first;
+
+                          return Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: AppSizes.cardDecoration(isDark),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.brandPeach.withValues(
+                                      alpha: 0.14,
+                                    ),
+                                    borderRadius: BorderRadius.circular(
+                                      AppSizes.radiusSm,
+                                    ),
+                                  ),
+                                  child: const Icon(
+                                    Icons.archive_outlined,
+                                    color: AppColors.brandPeach,
+                                    size: 20,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        projName,
+                                        style: AppTypography.titleMedium(isDark),
+                                      ),
+                                      if (client.isNotEmpty ||
+                                          location.isNotEmpty) ...[
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          [
+                                            if (client.isNotEmpty) client,
+                                            if (location.isNotEmpty) location,
+                                          ].join(' • '),
+                                          style: AppTypography.bodySmall(isDark),
+                                        ),
+                                      ],
+                                      if (archivedAt.isNotEmpty) ...[
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'Archived on $archivedAt',
+                                          style: AppTypography.bodySmall(isDark)
+                                              .copyWith(fontSize: 11),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                OutlinedButton.icon(
+                                  onPressed: () async {
+                                    await StorageService.restoreArchivedItem(
+                                      archiveId,
+                                    );
+                                    if (!mounted) return;
+                                    setState(() {
+                                      _projects
+                                        ..clear()
+                                        ..addAll(StorageService.getProjects());
+                                    });
+                                    AppNotification.show(
+                                      context,
+                                      message:
+                                          'Restored "$projName" and linked items.',
+                                      backgroundColor: AppColors.success,
+                                    );
+                                  },
+                                  icon: const Icon(
+                                    Icons.restore_rounded,
+                                    size: 16,
+                                  ),
+                                  label: Text(AppStrings.tr('Restore')),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ))
+              : filteredProjects.isEmpty
               ? EmptyStateCard(
                   key: ValueKey('empty_projects_$_selectedStatus'),
                   icon: Icons.apartment_outlined,
@@ -1342,7 +1501,7 @@ class _ProjectsViewState extends State<ProjectsView> {
                                 'All';
                           },
                           icon: const Icon(Icons.refresh_rounded, size: 16),
-                          label: const Text('Show All Projects'),
+                          label: Text(AppStrings.tr('Show All Projects')),
                         )
                       : (canCreateProject
                             ? FilledButton.icon(
@@ -1426,7 +1585,7 @@ class _ProjectsViewState extends State<ProjectsView> {
                     final String activeStage = _getActiveStageTitle(stages);
 
                     return AnimatedSize(
-                      duration: const Duration(milliseconds: 220),
+                      duration: const Duration(milliseconds: 180),
                       curve: Curves.easeOutCubic,
                       alignment: Alignment.topCenter,
                       child: ClipRRect(
@@ -1498,7 +1657,7 @@ class _ProjectsViewState extends State<ProjectsView> {
                                               decoration: BoxDecoration(
                                                 color: projectAccent,
                                                 borderRadius:
-                                                    BorderRadius.circular(3),
+                                                    BorderRadius.circular(4.0),
                                                 boxShadow: [
                                                   BoxShadow(
                                                     color: projectAccent
@@ -2030,7 +2189,7 @@ class _ProjectsViewState extends State<ProjectsView> {
                                                     Text(
                                                       'Read-Only',
                                                       style: TextStyle(
-                                                        fontSize: 10,
+                                                        fontSize: 11,
                                                         fontWeight:
                                                             FontWeight.w600,
                                                         color: isDark
@@ -2329,7 +2488,7 @@ class _ProjectsViewState extends State<ProjectsView> {
                                                   ? AppColors.darkCardElevated
                                                   : AppColors.lightBackground,
                                               borderRadius:
-                                                  BorderRadius.circular(8.0),
+                                                  BorderRadius.circular(6.0),
                                               border: Border.all(
                                                 color:
                                                     (isDark
@@ -2663,7 +2822,7 @@ class _ProjectsViewState extends State<ProjectsView> {
                                                                   AppStrings
                                                                       .financialCommitment,
                                                                   style: TextStyle(
-                                                                    fontSize: 9.5,
+                                                                    fontSize: 11,
                                                                     letterSpacing:
                                                                         0.8,
                                                                     fontWeight:
@@ -2718,7 +2877,7 @@ class _ProjectsViewState extends State<ProjectsView> {
                                                               Text(
                                                                 'PROJECT LEAD & SITE',
                                                                 style: TextStyle(
-                                                                  fontSize: 9.5,
+                                                                  fontSize: 11,
                                                                   letterSpacing:
                                                                       0.8,
                                                                   fontWeight:
@@ -2994,8 +3153,7 @@ class _ProjectsViewState extends State<ProjectsView> {
                                                                     Text(
                                                                       '$invAmount • Status: $invStatus',
                                                                       style: TextStyle(
-                                                                        fontSize:
-                                                                            10.5,
+                                                                        fontSize: 11,
                                                                         fontWeight:
                                                                             FontWeight.w600,
                                                                         color:
@@ -3105,8 +3263,7 @@ class _ProjectsViewState extends State<ProjectsView> {
                                                                       child: Text(
                                                                         '${photos.length}',
                                                                         style: const TextStyle(
-                                                                          fontSize:
-                                                                              10,
+                                                                          fontSize: 11,
                                                                           fontWeight:
                                                                               FontWeight.w700,
                                                                           color:
@@ -3245,17 +3402,17 @@ class _ProjectsViewState extends State<ProjectsView> {
                                                                               height: double.infinity,
                                                                               decoration: BoxDecoration(
                                                                                 color: projectAccent.withValues(alpha: isDark ? 0.2 : 0.12),
-                                                                                borderRadius: BorderRadius.circular(3.0),
+                                                                                borderRadius: BorderRadius.circular(4.0),
                                                                                 border: Border.all(color: projectAccent.withValues(alpha: 0.4), width: 0.6),
                                                                               ),
                                                                               child: (photo['imagePath'] != null && !kIsWeb && File(photo['imagePath'] as String).existsSync())
                                                                                   ? ClipRRect(
-                                                                                      borderRadius: BorderRadius.circular(3.0),
+                                                                                      borderRadius: BorderRadius.circular(4.0),
                                                                                       child: Image.file(File(photo['imagePath'] as String), width: 36, height: double.infinity, fit: BoxFit.cover),
                                                                                     )
                                                                                   : (((photo['downloadUrl'] ?? photo['imageUrl']) != null && ((photo['downloadUrl'] ?? photo['imageUrl']) as String).isNotEmpty))
                                                                                   ? ClipRRect(
-                                                                                      borderRadius: BorderRadius.circular(3.0),
+                                                                                      borderRadius: BorderRadius.circular(4.0),
                                                                                       child: CloudNetworkImage(
                                                                                         url: (photo['downloadUrl'] ?? photo['imageUrl']) as String,
                                                                                         width: 36,
@@ -3276,7 +3433,7 @@ class _ProjectsViewState extends State<ProjectsView> {
                                                                                 children: [
                                                                                   Text(
                                                                                     tag.toUpperCase(),
-                                                                                    style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: projectAccent, letterSpacing: 0.4),
+                                                                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: projectAccent, letterSpacing: 0.4),
                                                                                     maxLines: 1,
                                                                                     overflow: TextOverflow.ellipsis,
                                                                                   ),
@@ -3296,7 +3453,7 @@ class _ProjectsViewState extends State<ProjectsView> {
                                                                                     Text(
                                                                                       time,
                                                                                       style: TextStyle(
-                                                                                        fontSize: 9.5,
+                                                                                        fontSize: 11,
                                                                                         fontWeight: FontWeight.w600,
                                                                                         color: isDark ? AppColors.textLightMuted : AppColors.textDarkMuted,
                                                                                       ),
@@ -3538,8 +3695,7 @@ class _ProjectsViewState extends State<ProjectsView> {
                                                                       child: Text(
                                                                         '${assets.length}',
                                                                         style: TextStyle(
-                                                                          fontSize:
-                                                                              10,
+                                                                          fontSize: 11,
                                                                           fontWeight:
                                                                               FontWeight.w700,
                                                                           color:
@@ -3766,7 +3922,7 @@ class _ProjectsViewState extends State<ProjectsView> {
                                                                               height: double.infinity,
                                                                               decoration: BoxDecoration(
                                                                                 color: projectAccent.withValues(alpha: isDark ? 0.2 : 0.12),
-                                                                                borderRadius: BorderRadius.circular(3.0),
+                                                                                borderRadius: BorderRadius.circular(4.0),
                                                                                 border: Border.all(color: projectAccent.withValues(alpha: 0.4), width: 0.6),
                                                                               ),
                                                                               child: Center(
@@ -3788,14 +3944,14 @@ class _ProjectsViewState extends State<ProjectsView> {
                                                                                           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                                                                                           decoration: BoxDecoration(
                                                                                             color: projectAccent.withValues(alpha: isDark ? 0.25 : 0.15),
-                                                                                            borderRadius: BorderRadius.circular(2),
+                                                                                            borderRadius: BorderRadius.circular(4.0),
                                                                                           ),
                                                                                           child: Text(
                                                                                             assetFormat,
                                                                                             maxLines: 1,
                                                                                             overflow: TextOverflow.ellipsis,
                                                                                             style: TextStyle(
-                                                                                              fontSize: 8.5,
+                                                                                              fontSize: 11,
                                                                                               fontWeight: FontWeight.w800,
                                                                                               color: projectAccent,
                                                                                               letterSpacing: 0.4,
@@ -3807,7 +3963,7 @@ class _ProjectsViewState extends State<ProjectsView> {
                                                                                       Text(
                                                                                         assetVersion,
                                                                                         style: TextStyle(
-                                                                                          fontSize: 8.5,
+                                                                                          fontSize: 11,
                                                                                           fontWeight: FontWeight.w600,
                                                                                           color: isDark ? AppColors.textLightMuted : AppColors.textDarkMuted,
                                                                                         ),
@@ -3837,7 +3993,7 @@ class _ProjectsViewState extends State<ProjectsView> {
                                                                                       Expanded(
                                                                                         child: Text(
                                                                                           assetStatus,
-                                                                                          style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, color: statusColor),
+                                                                                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: statusColor),
                                                                                           maxLines: 1,
                                                                                           overflow: TextOverflow.ellipsis,
                                                                                         ),
@@ -4247,8 +4403,7 @@ class _ProjectsViewState extends State<ProjectsView> {
                                                                     Text(
                                                                       'Drag 3-lines to reorder',
                                                                       style: TextStyle(
-                                                                        fontSize:
-                                                                            10,
+                                                                        fontSize: 11,
                                                                         fontWeight:
                                                                             FontWeight.w600,
                                                                         color:
@@ -4427,7 +4582,7 @@ class _ProjectsViewState extends State<ProjectsView> {
                                                                         size:
                                                                             17,
                                                                       ),
-                                                                      label: const Text(
+                                                                      label: Text(
                                                                         AppStrings
                                                                             .addStage,
                                                                         style: TextStyle(
@@ -4770,9 +4925,9 @@ class _ProjectsViewState extends State<ProjectsView> {
       actionsBuilder: (dialogCtx) => [
         OutlinedButton.icon(
           icon: const Icon(Icons.close_rounded, size: 15),
-          label: const FittedBox(
+          label: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text('Close', maxLines: 1),
+            child: Text(AppStrings.tr('Close'), maxLines: 1),
           ),
           onPressed: () => Navigator.of(dialogCtx).pop(),
         ),

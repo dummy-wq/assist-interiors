@@ -334,7 +334,7 @@ class InvoiceQrPaymentDialog {
                                       Text(
                                         'TOTAL PAYABLE AMOUNT',
                                         style: TextStyle(
-                                          fontSize: 10,
+                                          fontSize: 11,
                                           fontWeight: FontWeight.w700,
                                           letterSpacing: 0.6,
                                           color: isDark
@@ -402,7 +402,7 @@ class InvoiceQrPaymentDialog {
                               padding: const EdgeInsets.all(16),
                               decoration: BoxDecoration(
                                 color: Colors.white,
-                                borderRadius: BorderRadius.circular(8.0),
+                                borderRadius: BorderRadius.circular(6.0),
                                 boxShadow: [
                                   BoxShadow(
                                     color: Colors.black.withValues(alpha: 0.08),
@@ -498,7 +498,7 @@ class InvoiceQrPaymentDialog {
                                   Text(
                                     'GPay • PhonePe • Paytm • BHIM • Mobile Banking',
                                     style: TextStyle(
-                                      fontSize: 9.5,
+                                      fontSize: 11,
                                       color: Colors.grey.shade600,
                                       fontWeight: FontWeight.w600,
                                     ),
@@ -540,7 +540,7 @@ class InvoiceQrPaymentDialog {
                                       Text(
                                         'BENEFICIARY UPI ID',
                                         style: TextStyle(
-                                          fontSize: 9.5,
+                                          fontSize: 11,
                                           fontWeight: FontWeight.w700,
                                           letterSpacing: 0.6,
                                           color: isDark

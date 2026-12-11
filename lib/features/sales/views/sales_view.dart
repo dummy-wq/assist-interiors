@@ -294,7 +294,7 @@ class _SalesViewState extends State<SalesView> {
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: isDark ? AppColors.darkCard : AppColors.lightCard,
-        borderRadius: BorderRadius.circular(8.0),
+        borderRadius: BorderRadius.circular(6.0),
         border: Border.all(
           color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
           width: 0.8,
@@ -398,12 +398,12 @@ class _SalesViewState extends State<SalesView> {
                 color: isSelected
                     ? AppColors.brandPeach
                     : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(6.0),
               ),
               child: Text(
                 count,
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 11,
                   fontWeight: FontWeight.bold,
                   color: isSelected
                       ? Colors.black
@@ -776,7 +776,7 @@ class _SalesViewState extends State<SalesView> {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: isDark ? AppColors.darkCard : AppColors.lightCard,
-        borderRadius: BorderRadius.circular(8.0),
+        borderRadius: BorderRadius.circular(6.0),
         border: Border.all(
           color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
           width: 0.8,
@@ -843,7 +843,7 @@ class _SalesViewState extends State<SalesView> {
         Text(
           label,
           style: TextStyle(
-            fontSize: 10,
+            fontSize: 11,
             fontWeight: FontWeight.w600,
             color: isDark
                 ? AppColors.textLightSecondary
@@ -1425,7 +1425,7 @@ class _SalesViewState extends State<SalesView> {
                                 Text(
                                   '$invAmount • Status: $invStatus',
                                   style: TextStyle(
-                                    fontSize: 10.5,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.w600,
                                     color: statusColor,
                                   ),
@@ -1462,8 +1462,7 @@ class _SalesViewState extends State<SalesView> {
                               ),
                               label: FittedBox(
                                 fit: BoxFit.scaleDown,
-                                child: Text(
-                                  'View in Projects',
+                                child: Text(AppStrings.tr('View in Projects'),
                                   maxLines: 1,
                                   style: AppTypography.labelSmall(isDark)
                                       .copyWith(
@@ -1785,9 +1784,9 @@ class _SalesViewState extends State<SalesView> {
               foregroundColor: Colors.white,
             ),
             icon: const Icon(Icons.apartment_rounded, size: 14),
-            label: const FittedBox(
+            label: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text('Projects', maxLines: 1),
+              child: Text(AppStrings.tr('Projects'), maxLines: 1),
             ),
             onPressed: () {
               Navigator.of(dialogCtx).pop();
@@ -1908,7 +1907,7 @@ class _SalesViewState extends State<SalesView> {
                       width: 0.9,
                     ),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
@@ -1917,8 +1916,7 @@ class _SalesViewState extends State<SalesView> {
                         color: AppColors.brandPeach,
                       ),
                       SizedBox(width: 6),
-                      Text(
-                        'Restore',
+                      Text(AppStrings.tr('Restore'),
                         style: TextStyle(
                           fontSize: AppSizes.inlineActionFontSize,
                           fontWeight: FontWeight.w700,
@@ -2352,11 +2350,11 @@ class _SalesViewState extends State<SalesView> {
                         }
                       }
                     },
-                    borderRadius: BorderRadius.circular(3.0),
+                    borderRadius: BorderRadius.circular(4.0),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
+                        duration: const Duration(milliseconds: 180),
                         height: 5,
                         decoration: BoxDecoration(
                           color: !isLost && i < currIdx
@@ -2366,7 +2364,7 @@ class _SalesViewState extends State<SalesView> {
                                     : (isDark
                                           ? AppColors.darkBorder
                                           : AppColors.lightBorder)),
-                          borderRadius: BorderRadius.circular(3.0),
+                          borderRadius: BorderRadius.circular(4.0),
                         ),
                       ),
                     ),
@@ -2566,7 +2564,7 @@ class _SalesViewState extends State<SalesView> {
                           });
                         },
                         icon: const Icon(Icons.refresh_rounded, size: 16),
-                        label: const Text('Show All Projects'),
+                        label: Text(AppStrings.tr('Show All Projects')),
                       )
                     : null,
               )
@@ -2657,7 +2655,7 @@ class _SalesViewState extends State<SalesView> {
                     height: 38,
                     decoration: BoxDecoration(
                       color: swatch['color'] as Color? ?? AppColors.brandPeach,
-                      borderRadius: BorderRadius.circular(3.0),
+                      borderRadius: BorderRadius.circular(4.0),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -2762,7 +2760,7 @@ class _SalesViewState extends State<SalesView> {
                       width: 0.8,
                     ),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
@@ -2772,8 +2770,7 @@ class _SalesViewState extends State<SalesView> {
                       ),
                       SizedBox(width: 5),
                       Flexible(
-                        child: Text(
-                          'Originated from Sales Pipeline Lead',
+                        child: Text(AppStrings.tr('Originated from Sales Pipeline Lead'),
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -2791,10 +2788,7 @@ class _SalesViewState extends State<SalesView> {
               // Key Project Execution Metrics Strip
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: isDark
                       ? AppColors.darkBackground
@@ -2807,62 +2801,94 @@ class _SalesViewState extends State<SalesView> {
                     width: 0.8,
                   ),
                 ),
-                child: Wrap(
-                  spacing: 16,
-                  runSpacing: 8,
-                  children: [
-                    if (Provider.of<AuthProvider?>(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final showFinancials =
+                        Provider.of<AuthProvider?>(
                           context,
                           listen: true,
                         )?.canViewFinancials ??
-                        true) ...[
+                        true;
+                    final cells = <Widget>[
+                      if (showFinancials) ...[
+                        _buildProjectMetricCell(
+                          label: 'Contract Budget',
+                          value: budget,
+                          icon: Icons.account_balance_wallet_outlined,
+                          color: AppColors.brandPeach,
+                          isDark: isDark,
+                        ),
+                        _buildProjectMetricCell(
+                          label: 'Cumulative Spent',
+                          value: spent,
+                          icon: Icons.receipt_long_outlined,
+                          color: Colors.grey,
+                          isDark: isDark,
+                        ),
+                      ],
                       _buildProjectMetricCell(
-                        label: 'Contract Budget',
-                        value: budget,
-                        icon: Icons.account_balance_wallet_outlined,
-                        color: AppColors.brandPeach,
+                        key: Key(
+                          'sales_handover_calendar_${project['id'] ?? projName}',
+                        ),
+                        label: 'Handover Target',
+                        value: handover,
+                        icon: Icons.calendar_month_rounded,
+                        color: status == 'Delayed'
+                            ? AppColors.error
+                            : AppColors.brandPeach,
+                        isDark: isDark,
+                        onTap: () => _pickHandoverDate(context, project),
+                      ),
+                      _buildProjectMetricCell(
+                        label: 'Project Manager',
+                        value: pm,
+                        icon: Icons.engineering_outlined,
+                        color: isDark
+                            ? AppColors.textLightSecondary
+                            : AppColors.textDarkPrimary,
                         isDark: isDark,
                       ),
                       _buildProjectMetricCell(
-                        label: 'Cumulative Spent',
-                        value: spent,
-                        icon: Icons.receipt_long_outlined,
-                        color: Colors.grey,
+                        label: 'Site Supervisor',
+                        value: supervisor,
+                        icon: Icons.construction_outlined,
+                        color: isDark
+                            ? AppColors.textLightSecondary
+                            : AppColors.textDarkPrimary,
                         isDark: isDark,
                       ),
-                    ],
-                    _buildProjectMetricCell(
-                      key: Key(
-                        'sales_handover_calendar_${project['id'] ?? projName}',
-                      ),
-                      label: 'Handover Target',
-                      value: handover,
-                      icon: Icons.calendar_month_rounded,
-                      color: status == 'Delayed'
-                          ? AppColors.error
-                          : AppColors.brandPeach,
-                      isDark: isDark,
-                      onTap: () => _pickHandoverDate(context, project),
-                    ),
-                    _buildProjectMetricCell(
-                      label: 'Project Manager',
-                      value: pm,
-                      icon: Icons.engineering_outlined,
-                      color: isDark
-                          ? AppColors.textLightSecondary
-                          : AppColors.textDarkPrimary,
-                      isDark: isDark,
-                    ),
-                    _buildProjectMetricCell(
-                      label: 'Site Supervisor',
-                      value: supervisor,
-                      icon: Icons.construction_outlined,
-                      color: isDark
-                          ? AppColors.textLightSecondary
-                          : AppColors.textDarkPrimary,
-                      isDark: isDark,
-                    ),
-                  ],
+                    ];
+
+                    final columns = constraints.maxWidth >= 820
+                        ? cells.length
+                        : (constraints.maxWidth >= 560 ? 3 : 2);
+                    final rows = <Widget>[];
+                    for (var i = 0; i < cells.length; i += columns) {
+                      final end = (i + columns < cells.length)
+                          ? i + columns
+                          : cells.length;
+                      final rowCells = cells.sublist(i, end);
+                      if (rows.isNotEmpty) {
+                        rows.add(const SizedBox(height: 12));
+                      }
+                      rows.add(
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (var j = 0; j < rowCells.length; j++) ...[
+                              if (j > 0) const SizedBox(width: 12),
+                              Expanded(child: rowCells[j]),
+                            ],
+                          ],
+                        ),
+                      );
+                    }
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: rows,
+                    );
+                  },
                 ),
               ),
               const SizedBox(height: 10),
@@ -2948,10 +2974,9 @@ class _SalesViewState extends State<SalesView> {
                               size: 14,
                               color: AppColors.brandPeach,
                             ),
-                            label: const FittedBox(
+                            label: FittedBox(
                               fit: BoxFit.scaleDown,
-                              child: Text(
-                                'Excel Timeline',
+                              child: Text(AppStrings.tr('Excel Timeline'),
                                 maxLines: 1,
                                 style: TextStyle(
                                   fontSize: 11.5,
@@ -2988,10 +3013,9 @@ class _SalesViewState extends State<SalesView> {
                               ),
                             ),
                             icon: const Icon(Icons.apartment_rounded, size: 14),
-                            label: const FittedBox(
+                            label: FittedBox(
                               fit: BoxFit.scaleDown,
-                              child: Text(
-                                'View in Projects',
+                              child: Text(AppStrings.tr('View in Projects'),
                                 maxLines: 1,
                                 style: TextStyle(
                                   fontSize: 11.5,
@@ -3133,9 +3157,9 @@ class _SalesViewState extends State<SalesView> {
       actionsBuilder: (dialogCtx) => [
         OutlinedButton.icon(
           icon: const Icon(Icons.table_chart_rounded, size: 14),
-          label: const FittedBox(
+          label: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text('Excel Timeline', maxLines: 1),
+            child: Text(AppStrings.tr('Excel Timeline'), maxLines: 1),
           ),
           onPressed: () {
             Navigator.of(dialogCtx).pop();
@@ -3176,9 +3200,9 @@ class _SalesViewState extends State<SalesView> {
             foregroundColor: Colors.black,
           ),
           icon: const Icon(Icons.apartment_rounded, size: 14),
-          label: const FittedBox(
+          label: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text('View in Projects', maxLines: 1),
+            child: Text(AppStrings.tr('View in Projects'), maxLines: 1),
           ),
           onPressed: () {
             Navigator.of(dialogCtx).pop();
@@ -3281,50 +3305,59 @@ class _SalesViewState extends State<SalesView> {
     VoidCallback? onTap,
   }) {
     final content = Row(
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Icon(icon, size: 13, color: color),
-        const SizedBox(width: 4),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 9.5,
-                fontWeight: FontWeight.w600,
-                color: isDark
-                    ? AppColors.textLightSecondary
-                    : AppColors.textDarkSecondary,
-              ),
-            ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.bold,
-                    color: onTap != null
-                        ? AppColors.brandPeach
-                        : (isDark
-                              ? AppColors.textLightPrimary
-                              : AppColors.textDarkPrimary),
-                  ),
+        Icon(icon, size: 17, color: color),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: isDark
+                      ? AppColors.textLightSecondary
+                      : AppColors.textDarkSecondary,
                 ),
-                if (onTap != null) ...[
-                  const SizedBox(width: 3),
-                  Icon(
-                    Icons.edit_calendar_rounded,
-                    size: 11,
-                    color: AppColors.brandPeach.withValues(alpha: 0.85),
+              ),
+              const SizedBox(height: 2),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.bold,
+                        color: onTap != null
+                            ? AppColors.brandPeach
+                            : (isDark
+                                  ? AppColors.textLightPrimary
+                                  : AppColors.textDarkPrimary),
+                      ),
+                    ),
                   ),
+                  if (onTap != null) ...[
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.edit_calendar_rounded,
+                      size: 13,
+                      color: AppColors.brandPeach.withValues(alpha: 0.85),
+                    ),
+                  ],
                 ],
-              ],
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ],
     );

@@ -376,7 +376,7 @@ class _SnappyReorderableStagesListState
               height: 22,
               decoration: BoxDecoration(
                 color: isDone ? color : Colors.transparent,
-                borderRadius: BorderRadius.circular(5.0),
+                borderRadius: BorderRadius.circular(4.0),
                 border: Border.all(
                   color: isDone
                       ? color

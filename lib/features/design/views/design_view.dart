@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../../core/constants/app_constants.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/permissions/app_permissions.dart';
 import '../../../core/services/cloud_storage_service.dart';
@@ -505,7 +504,7 @@ class _DesignViewState extends State<DesignView> {
                     child: Text(
                       status.toUpperCase(),
                       style: TextStyle(
-                        fontSize: 10.5,
+                        fontSize: 11,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.5,
                         color: statusColor,
@@ -902,7 +901,7 @@ class _DesignViewState extends State<DesignView> {
         children: [
           InkWell(
             key: const Key('design_preview_fullscreen_tap'),
-            borderRadius: BorderRadius.circular(8.0),
+            borderRadius: BorderRadius.circular(6.0),
             onTap: () {
               FullScreenMediaViewer.show(
                 dialogCtx,
@@ -924,7 +923,7 @@ class _DesignViewState extends State<DesignView> {
               width: double.infinity,
               decoration: BoxDecoration(
                 color: isDark ? Colors.black26 : Colors.grey.shade100,
-                borderRadius: BorderRadius.circular(8.0),
+                borderRadius: BorderRadius.circular(6.0),
                 border: Border.all(
                   color: (isDark ? AppColors.darkBorder : AppColors.lightBorder)
                       .withValues(alpha: 0.7),
@@ -963,7 +962,7 @@ class _DesignViewState extends State<DesignView> {
                             'Full Screen',
                             style: TextStyle(
                               color: Colors.white,
-                              fontSize: 10,
+                              fontSize: 11,
                               fontWeight: FontWeight.w700,
                             ),
                           ),

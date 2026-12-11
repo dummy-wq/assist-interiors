@@ -369,7 +369,7 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
         constraints: const BoxConstraints(maxWidth: 420),
         decoration: BoxDecoration(
           color: const Color(0xFF161922),
-          borderRadius: BorderRadius.circular(8.0),
+          borderRadius: BorderRadius.circular(6.0),
           border: Border.all(
             color: widget.accentColor.withValues(alpha: 0.45),
             width: 1.0,

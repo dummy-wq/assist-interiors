@@ -389,7 +389,7 @@ class UpcomingHandoversCard extends StatelessWidget {
                                   Text(
                                     'Lead: ${p['pm'] ?? 'Unassigned'}',
                                     style: AppTypography.bodySmall(isDark)
-                                        .copyWith(fontSize: 10.5),
+                                        .copyWith(fontSize: 11),
                                   ),
                                 ],
                               ),

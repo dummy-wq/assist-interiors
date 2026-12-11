@@ -246,7 +246,7 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
                     color: AppColors.success.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(5.0),
+                    borderRadius: BorderRadius.circular(4.0),
                   ),
                   child: const Icon(
                     Icons.south_west_rounded,
@@ -275,7 +275,7 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                   child: Text(
                     '${incomingEntries.length}',
                     style: const TextStyle(
-                      fontSize: 10.5,
+                      fontSize: 11,
                       fontWeight: FontWeight.w700,
                       color: AppColors.success,
                     ),
@@ -324,7 +324,7 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
                     color: AppColors.warning.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(5.0),
+                    borderRadius: BorderRadius.circular(4.0),
                   ),
                   child: const Icon(
                     Icons.north_east_rounded,
@@ -353,7 +353,7 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                   child: Text(
                     '${_expenses.length}',
                     style: const TextStyle(
-                      fontSize: 10.5,
+                      fontSize: 11,
                       fontWeight: FontWeight.w700,
                       color: AppColors.warning,
                     ),
@@ -424,7 +424,7 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: isDark ? AppColors.darkCard : AppColors.lightCard,
-        borderRadius: BorderRadius.circular(8.0),
+        borderRadius: BorderRadius.circular(6.0),
         border: Border.all(
           color: (isDark ? AppColors.darkBorder : AppColors.lightBorder)
               .withValues(alpha: 0.8),
@@ -535,12 +535,12 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                 color: isSelected
                     ? accentColor
                     : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(6.0),
               ),
               child: Text(
                 count,
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 11,
                   fontWeight: FontWeight.bold,
                   color: isSelected
                       ? Colors.black
@@ -776,7 +776,7 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                         child: Text(
                           (rec['status'] as String?) ?? 'Received',
                           style: TextStyle(
-                            fontSize: 10.5,
+                            fontSize: 11,
                             fontWeight: FontWeight.w700,
                             color: color,
                           ),
@@ -879,7 +879,7 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                                 ),
                                 decoration: BoxDecoration(
                                   color: AppColors.info.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(3.0),
+                                  borderRadius: BorderRadius.circular(4.0),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -896,7 +896,7 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
-                                          fontSize: 10,
+                                          fontSize: 11,
                                           fontWeight: FontWeight.w600,
                                           color: AppColors.info,
                                         ),
@@ -918,7 +918,7 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                                   color: AppColors.brandOrange.withValues(
                                     alpha: 0.12,
                                   ),
-                                  borderRadius: BorderRadius.circular(3.0),
+                                  borderRadius: BorderRadius.circular(4.0),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -935,7 +935,7 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
-                                          fontSize: 10,
+                                          fontSize: 11,
                                           fontWeight: FontWeight.w600,
                                           color: AppColors.brandOrange,
                                         ),
@@ -971,7 +971,7 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                       child: Text(
                         inv['status'] as String,
                         style: TextStyle(
-                          fontSize: 10.5,
+                          fontSize: 11,
                           fontWeight: FontWeight.w700,
                           color: color,
                         ),
@@ -1135,7 +1135,7 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                           child: const Text(
                             'Outgoing',
                             style: TextStyle(
-                              fontSize: 9.5,
+                              fontSize: 11,
                               fontWeight: FontWeight.w700,
                               color: AppColors.warning,
                             ),
@@ -1154,7 +1154,7 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                           child: Text(
                             (exp['status'] as String?) ?? 'Approved',
                             style: TextStyle(
-                              fontSize: 10.5,
+                              fontSize: 11,
                               fontWeight: FontWeight.w700,
                               color: color,
                             ),
@@ -1641,7 +1641,7 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
                                   'Full Screen',
                                   style: TextStyle(
                                     color: Colors.white,
-                                    fontSize: 10,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),

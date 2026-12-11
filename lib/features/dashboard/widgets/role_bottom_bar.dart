@@ -49,7 +49,7 @@ class RoleBottomBar extends StatelessWidget {
           activeIcon: isFieldStaff ? Icons.home_rounded : Icons.hub_rounded,
         );
       case 1:
-        return const _NavTabSpec(
+        return _NavTabSpec(
           tabIndex: 1,
           label: AppStrings.tabSales,
           icon: Icons.campaign_outlined,
@@ -63,14 +63,14 @@ class RoleBottomBar extends StatelessWidget {
           activeIcon: Icons.apartment_rounded,
         );
       case 3:
-        return const _NavTabSpec(
+        return _NavTabSpec(
           tabIndex: 3,
           label: AppStrings.tabDesign,
           icon: Icons.draw_outlined,
           activeIcon: Icons.draw_rounded,
         );
       case 4:
-        return const _NavTabSpec(
+        return _NavTabSpec(
           tabIndex: 4,
           label: AppStrings.tabMaterials,
           icon: Icons.inventory_2_outlined,
@@ -86,7 +86,7 @@ class RoleBottomBar extends StatelessWidget {
           activeIcon: Icons.published_with_changes_rounded,
         );
       case 6:
-        return const _NavTabSpec(
+        return _NavTabSpec(
           tabIndex: 6,
           label: AppStrings.tabAccounts,
           icon: Icons.account_balance_wallet_outlined,
@@ -107,7 +107,7 @@ class RoleBottomBar extends StatelessWidget {
           activeIcon: Icons.task_alt_rounded,
         );
       default:
-        return const _NavTabSpec(
+        return _NavTabSpec(
           tabIndex: 7,
           label: AppStrings.tabTeam,
           icon: Icons.badge_outlined,

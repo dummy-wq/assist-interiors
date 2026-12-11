@@ -155,7 +155,7 @@ class _TeamViewState extends State<TeamView> {
                             style: TextStyle(
                               color: Colors.black,
                               fontWeight: FontWeight.w700,
-                              fontSize: 9.5,
+                              fontSize: 11,
                               letterSpacing: 0.6,
                             ),
                           ),
@@ -166,7 +166,7 @@ class _TeamViewState extends State<TeamView> {
                       '${allMembers.length} Active Staff',
                       style: AppTypography.bodySmall(
                         isDark,
-                      ).copyWith(fontWeight: FontWeight.w600, fontSize: 10.5),
+                      ).copyWith(fontWeight: FontWeight.w600, fontSize: 11),
                     ),
                   ],
                 ),
@@ -267,7 +267,7 @@ class _TeamViewState extends State<TeamView> {
                               child: const Text(
                                 'Pending Review',
                                 style: TextStyle(
-                                  fontSize: 10.5,
+                                  fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.warning,
                                 ),
@@ -698,9 +698,9 @@ class _TeamViewState extends State<TeamView> {
       actionsBuilder: (dialogCtx) => [
         OutlinedButton.icon(
           icon: const Icon(Icons.close_rounded, size: 15),
-          label: const FittedBox(
+          label: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text('Close', maxLines: 1),
+            child: Text(AppStrings.tr('Close'), maxLines: 1),
           ),
           onPressed: () => Navigator.of(dialogCtx).pop(),
         ),

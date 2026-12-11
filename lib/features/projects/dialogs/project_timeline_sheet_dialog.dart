@@ -254,7 +254,7 @@ class ProjectTimelineSheetDialog {
                   ? AppColors.darkCard
                   : AppColors.lightCard,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8.0),
+                borderRadius: BorderRadius.circular(6.0),
                 side: BorderSide(
                   color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
                   width: 0.8,
@@ -288,7 +288,7 @@ class ProjectTimelineSheetDialog {
                             padding: const EdgeInsets.all(7),
                             decoration: BoxDecoration(
                               color: Colors.white.withValues(alpha: 0.18),
-                              borderRadius: BorderRadius.circular(5.0),
+                              borderRadius: BorderRadius.circular(4.0),
                             ),
                             child: const Icon(
                               Icons.table_chart_rounded,
@@ -309,7 +309,7 @@ class ProjectTimelineSheetDialog {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          fontSize: 10,
+                                          fontSize: 11,
                                           letterSpacing: 1.0,
                                           fontWeight: FontWeight.w800,
                                           color: Colors.white.withValues(
@@ -335,7 +335,7 @@ class ProjectTimelineSheetDialog {
                                       child: const Text(
                                         'EXCEL .XLSX',
                                         style: TextStyle(
-                                          fontSize: 8.5,
+                                          fontSize: 11,
                                           fontWeight: FontWeight.bold,
                                           color: Colors.white,
                                         ),

@@ -53,7 +53,7 @@ class ScreenLayout {
   /// Vertical spacing between cards in a list.
   static const double itemGap = 14.0;
 
-  static const Duration switchDuration = Duration(milliseconds: 160);
+  static const Duration switchDuration = Duration(milliseconds: 180);
 
   static bool isWide(BuildContext context) =>
       MediaQuery.of(context).size.width > 900;
@@ -331,7 +331,7 @@ class ScreenSearchField extends StatelessWidget {
                   : AppColors.textDarkPrimary,
             ),
             decoration: InputDecoration(
-              hintText: hintText,
+              hintText: AppStrings.tr(hintText),
               hintStyle: AppTypography.bodySmall(isDark).copyWith(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
@@ -463,14 +463,14 @@ class EmptyStateCard extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           Text(
-            title,
+            AppStrings.tr(title),
             textAlign: TextAlign.center,
             style: AppTypography.titleMedium(isDark)
                 .copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
           Text(
-            message,
+            AppStrings.tr(message),
             textAlign: TextAlign.center,
             style: AppTypography.bodySmall(isDark).copyWith(
               fontSize: 12.5,

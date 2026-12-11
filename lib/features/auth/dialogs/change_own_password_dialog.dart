@@ -98,7 +98,7 @@ class _ChangeOwnPasswordDialogState extends State<ChangeOwnPasswordDialog> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return AlertDialog(
       backgroundColor: isDark ? AppColors.darkCard : AppColors.lightCard,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.0)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6.0)),
       title: Row(
         children: [
           const Icon(

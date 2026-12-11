@@ -628,7 +628,7 @@ class _MaterialRequestsViewState extends State<MaterialRequestsView> {
                     child: Text(
                       statusLabel,
                       style: TextStyle(
-                        fontSize: 9.5,
+                        fontSize: 11,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.5,
                         color: statusColor,

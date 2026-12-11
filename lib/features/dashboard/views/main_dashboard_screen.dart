@@ -19,7 +19,6 @@ import '../../design/views/design_view.dart';
 import '../../material_requests/views/material_requests_view.dart';
 import '../../amendments/views/amendments_view.dart';
 import '../../team/views/team_view.dart';
-import '../../vendors/views/vendors_view.dart';
 import '../../tasks/views/tasks_view.dart';
 import '../../team/widgets/staff_management_sheet.dart';
 import '../../../core/services/storage_service.dart';
@@ -57,7 +56,7 @@ class _AnimatedIndexedStackState extends State<_AnimatedIndexedStack>
     _currentIndex = widget.index;
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 150),
+      duration: const Duration(milliseconds: 180),
     );
     _opacity = CurvedAnimation(parent: _ctrl, curve: Curves.easeOutCubic);
     _ctrl.forward();
@@ -296,8 +295,7 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
                         : AppColors.lightBorder,
                   ),
                   const SizedBox(width: 20),
-                  Text(
-                    'ENTERPRISE SUITE',
+                  Text(AppStrings.tr('ENTERPRISE SUITE'),
                     style: AppTypography.bodySmall(isDark).copyWith(
                       letterSpacing: 2.0,
                       fontWeight: FontWeight.w700,
@@ -543,7 +541,7 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
                   '$badgeCount',
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 10,
+                    fontSize: 11,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -617,7 +615,7 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
                         color: hasUnseen
                             ? AppColors.error
                             : AppColors.brandPeach,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(6.0),
                         border: Border.all(
                           color: isDark
                               ? AppColors.darkBackground
@@ -629,7 +627,7 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
                         '$pendingCount',
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 9,
+                          fontSize: 11,
                           fontWeight: FontWeight.w800,
                           height: 1.0,
                         ),
@@ -689,7 +687,7 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
                         height: 14,
                         decoration: BoxDecoration(
                           color: AppColors.brandPeach,
-                          borderRadius: BorderRadius.circular(2.0),
+                          borderRadius: BorderRadius.circular(4.0),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -1200,8 +1198,7 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(
-                      'Select Invoice or Receipt to Print',
+                    child: Text(AppStrings.tr('Select Invoice or Receipt to Print'),
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 15.5,
@@ -1317,8 +1314,7 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
                             minimumSize: const Size(0, 32),
                           ),
                           onPressed: openPreview,
-                          child: const Text(
-                            'Print',
+                          child: Text(AppStrings.tr('Print'),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
@@ -1394,7 +1390,7 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
                   margin: const EdgeInsets.only(bottom: 12),
                   decoration: BoxDecoration(
                     color: (isDark ? Colors.white24 : Colors.black12),
-                    borderRadius: BorderRadius.circular(2),
+                    borderRadius: BorderRadius.circular(4.0),
                   ),
                 ),
               ),
@@ -1406,8 +1402,7 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
                     size: 20,
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    'Select Invoice to Print',
+                  Text(AppStrings.tr('Select Invoice to Print'),
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
@@ -1498,8 +1493,7 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
                             );
                           },
                           icon: const Icon(Icons.print_rounded, size: 16),
-                          label: const Text(
-                            'Print',
+                          label: Text(AppStrings.tr('Print'),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
@@ -1584,7 +1578,7 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
                   margin: const EdgeInsets.only(bottom: 12),
                   decoration: BoxDecoration(
                     color: (isDark ? Colors.white24 : Colors.black12),
-                    borderRadius: BorderRadius.circular(2),
+                    borderRadius: BorderRadius.circular(4.0),
                   ),
                 ),
               ),
@@ -1596,8 +1590,7 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
                     size: 20,
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    'Select Receipt to Print',
+                  Text(AppStrings.tr('Select Receipt to Print'),
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
@@ -1687,8 +1680,7 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
                             );
                           },
                           icon: const Icon(Icons.print_rounded, size: 16),
-                          label: const Text(
-                            'Print',
+                          label: Text(AppStrings.tr('Print'),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,

@@ -98,7 +98,7 @@ class ProjectPhotoViewerDialog {
                                 child: Text(
                                   photoTag.toUpperCase(),
                                   style: TextStyle(
-                                    fontSize: 10,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.w700,
                                     color: projectAccent,
                                     letterSpacing: 0.5,

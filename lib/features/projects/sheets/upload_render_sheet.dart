@@ -612,7 +612,7 @@ class _UploadRenderSheetState extends State<UploadRenderSheet> {
                             Text(
                               'SELECT CAD / 3D / BOQ FILE',
                               style: TextStyle(
-                                fontSize: 10.5,
+                                fontSize: 11,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: 0.6,
                                 color: isDark
@@ -624,7 +624,7 @@ class _UploadRenderSheetState extends State<UploadRenderSheet> {
                             Text(
                               'Upload .DWG, .DXF, .MAX, .PDF, .XLSX, or Renders',
                               style: TextStyle(
-                                fontSize: 10,
+                                fontSize: 11,
                                 fontWeight: FontWeight.w600,
                                 color: isDark
                                     ? AppColors.textLightMuted
@@ -720,7 +720,7 @@ class _UploadRenderSheetState extends State<UploadRenderSheet> {
                                           Text(
                                             '${_formatFileSize(item.size)} • ${item.format}',
                                             style: const TextStyle(
-                                              fontSize: 10,
+                                              fontSize: 11,
                                               color: AppColors.success,
                                               fontWeight: FontWeight.w600,
                                             ),
@@ -878,7 +878,7 @@ class _UploadRenderSheetState extends State<UploadRenderSheet> {
             Text(
               'ASSOCIATED PROJECT',
               style: TextStyle(
-                fontSize: 10,
+                fontSize: 11,
                 letterSpacing: 0.8,
                 fontWeight: FontWeight.w700,
                 color: isDark
@@ -916,7 +916,7 @@ class _UploadRenderSheetState extends State<UploadRenderSheet> {
                         Text(
                           'DELIVERABLE TYPE',
                           style: TextStyle(
-                            fontSize: 10,
+                            fontSize: 11,
                             letterSpacing: 0.8,
                             fontWeight: FontWeight.w700,
                             color: isDark
@@ -950,7 +950,7 @@ class _UploadRenderSheetState extends State<UploadRenderSheet> {
                         Text(
                           'FORMAT',
                           style: TextStyle(
-                            fontSize: 10,
+                            fontSize: 11,
                             letterSpacing: 0.8,
                             fontWeight: FontWeight.w700,
                             color: isDark

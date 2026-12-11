@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_sizes.dart';
 import '../../../core/theme/app_typography.dart';
@@ -24,7 +25,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _nameController = TextEditingController();
   final _identifierController = TextEditingController();
   final _phoneController = TextEditingController();
-  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
@@ -42,7 +42,6 @@ class _LoginScreenState extends State<LoginScreen> {
     _nameController.dispose();
     _identifierController.dispose();
     _phoneController.dispose();
-    _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
@@ -63,12 +62,17 @@ class _LoginScreenState extends State<LoginScreen> {
         try {
           final newUser = auth.signUp(
             fullName: _nameController.text,
-            email: _emailController.text,
+            email: '',
             phone: _phoneController.text,
             requestedRole: _selectedRole,
             password: _passwordController.text,
             customRoleId: _selectedCustomRoleId,
             customRoleName: _selectedCustomRoleName,
+            syncCloud: false,
+          );
+          await auth.registerPendingUserInCloud(
+            newUser,
+            _passwordController.text,
           );
           if (!mounted) return;
           setState(() {
@@ -268,8 +272,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             borderRadius: BorderRadius.circular(4.0),
                           ),
                           alignment: Alignment.center,
-                          child: Text(
-                            'Staff Sign In',
+                          child: Text(AppStrings.tr('Staff Sign In'),
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 13.5,
@@ -300,8 +303,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             borderRadius: BorderRadius.circular(4.0),
                           ),
                           alignment: Alignment.center,
-                          child: Text(
-                            'Request Access',
+                          child: Text(AppStrings.tr('Request Access'),
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 13.5,
@@ -364,35 +366,13 @@ class _LoginScreenState extends State<LoginScreen> {
                   textInputAction: TextInputAction.next,
                   autofillHints: const [AutofillHints.name],
                   textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Full Name',
-                    prefixIcon: Icon(Icons.person_outline),
+                  decoration: InputDecoration(
+                    labelText: AppStrings.tr('Full Name'),
+                    prefixIcon: const Icon(Icons.person_outline),
                   ),
                   validator: (val) => val == null || val.trim().isEmpty
-                      ? 'Enter your full name'
+                      ? AppStrings.tr('Enter your full name')
                       : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  key: const Key('signup_email_field'),
-                  controller: _emailController,
-                  enabled: !_isSubmitting,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  autofillHints: const [AutofillHints.email],
-                  autocorrect: false,
-                  decoration: const InputDecoration(
-                    labelText: 'Email Address (Optional)',
-                    prefixIcon: Icon(Icons.email_outlined),
-                  ),
-                  validator: (val) {
-                    final clean = (val ?? '').trim();
-                    if (clean.isNotEmpty &&
-                        !AuthProvider.isValidEmailFormat(clean)) {
-                      return 'Enter a valid email address';
-                    }
-                    return null;
-                  },
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -405,15 +385,17 @@ class _LoginScreenState extends State<LoginScreen> {
                   inputFormatters: [
                     FilteringTextInputFormatter.allow(RegExp(r'[0-9+\- ]')),
                   ],
-                  decoration: const InputDecoration(
-                    labelText: 'Phone Number',
-                    hintText: '10-digit mobile number',
-                    prefixIcon: Icon(Icons.phone_outlined),
+                  decoration: InputDecoration(
+                    labelText: AppStrings.tr('Phone Number'),
+                    hintText: AppStrings.tr('10-digit mobile number'),
+                    prefixIcon: const Icon(Icons.phone_outlined),
                   ),
                   validator: (val) {
                     if (val == null ||
                         AuthProvider.normalizePhone(val).length != 10) {
-                      return 'Enter a valid 10-digit phone number';
+                      return AppStrings.tr(
+                        'Enter a valid 10-digit phone number',
+                      );
                     }
                     return null;
                   },
@@ -424,30 +406,27 @@ class _LoginScreenState extends State<LoginScreen> {
                   key: const Key('login_identifier_field'),
                   controller: _identifierController,
                   enabled: !_isSubmitting,
-                  keyboardType: TextInputType.emailAddress,
+                  keyboardType: TextInputType.phone,
                   textInputAction: TextInputAction.next,
-                  autofillHints: const [
-                    AutofillHints.username,
-                    AutofillHints.email,
-                    AutofillHints.telephoneNumber,
+                  autofillHints: const [AutofillHints.telephoneNumber],
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9+\- ]')),
                   ],
                   autocorrect: false,
-                  decoration: const InputDecoration(
-                    labelText: 'Phone Number or Email',
-                    prefixIcon: Icon(Icons.person_outline),
+                  decoration: InputDecoration(
+                    labelText: AppStrings.tr('Phone Number'),
+                    hintText: AppStrings.tr('10-digit mobile number'),
+                    prefixIcon: const Icon(Icons.phone_outlined),
                   ),
                   validator: (val) {
                     final clean = (val ?? '').trim();
                     if (clean.isEmpty) {
-                      return 'Enter your phone number or email';
+                      return AppStrings.tr('Enter your phone number');
                     }
-                    final isEmail = clean.contains('@');
-                    if (isEmail && !AuthProvider.isValidEmailFormat(clean)) {
-                      return 'Enter a valid email address';
-                    }
-                    if (!isEmail &&
-                        AuthProvider.normalizePhone(clean).length != 10) {
-                      return 'Enter a valid 10-digit phone number or email';
+                    if (AuthProvider.normalizePhone(clean).length != 10) {
+                      return AppStrings.tr(
+                        'Enter a valid 10-digit phone number',
+                      );
                     }
                     return null;
                   },
@@ -633,7 +612,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
           const SizedBox(height: 18),
-          Text('Request Submitted', style: AppTypography.displaySmall(isDark)),
+          Text(AppStrings.tr('Request Submitted'), style: AppTypography.displaySmall(isDark)),
           const SizedBox(height: 10),
           Text(
             'Your request for ${user.fullName} (${user.effectiveRoleTitle}) has been submitted.',
@@ -654,7 +633,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 _isSignUp = false;
               });
             },
-            child: const Text('Back to Sign In'),
+            child: Text(AppStrings.tr('Back to Sign In')),
           ),
         ],
       ),

@@ -178,27 +178,6 @@ void main() {
         await tester.tap(find.byKey(const Key('expanded_detail_close_btn')));
         await tester.pumpAndSettle();
 
-        // 3. AmendmentsView
-        await StorageService.saveAmendments([
-          {
-            'id': 'AMD-55',
-            'title': 'Motorized Drapery Tracks Upgrade',
-            'project': 'One Horizon Suite',
-            'costImpact': '+₹ 1,85,000',
-            'timelineImpact': '+4 Days',
-            'priority': 'Medium',
-            'status': 'Under Review',
-            'description': 'Somfy automation tracks in all 3 suites',
-          },
-        ]);
-        await tester.pumpWidget(wrapWithApp(const AmendmentsView()));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Motorized Drapery Tracks Upgrade'));
-        await tester.pumpAndSettle();
-        verifyCentered75PercentBox(tester, size);
-        await tester.tap(find.byKey(const Key('expanded_detail_close_btn')));
-        await tester.pumpAndSettle();
-
         // 4. AccountsDashboard
         await StorageService.saveInvoices([
           {
@@ -289,27 +268,6 @@ void main() {
         await tester.pumpWidget(wrapWithApp(const TasksView()));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Verify Electrical Conduit Layout'));
-        await tester.pumpAndSettle();
-        verifyCentered75PercentBox(tester, size);
-        await tester.tap(find.byKey(const Key('expanded_detail_close_btn')));
-        await tester.pumpAndSettle();
-
-        // 8. VendorsView
-        await StorageService.saveVendors([
-          {
-            'id': 'VND-1',
-            'name': 'Jaquar Luxury Sanitaryware',
-            'category': 'Plumbing & Fixtures',
-            'contactPerson': 'Suresh Nair',
-            'phone': '+91 98100 11223',
-            'city': 'Gurugram',
-            'paymentStatus': 'Pending',
-            'amountDue': '₹ 2,40,000',
-          },
-        ]);
-        await tester.pumpWidget(wrapWithApp(const VendorsView()));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Jaquar Luxury Sanitaryware'));
         await tester.pumpAndSettle();
         verifyCentered75PercentBox(tester, size);
         await tester.tap(find.byKey(const Key('expanded_detail_close_btn')));

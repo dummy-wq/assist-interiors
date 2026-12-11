@@ -455,7 +455,7 @@ class AddLeadSheet {
                                 Text(
                                   'Provisions project, moodboard & 10% advance invoice',
                                   style: TextStyle(
-                                    fontSize: 10.5,
+                                    fontSize: 11,
                                     color: isDark
                                         ? AppColors.textLightSecondary
                                         : AppColors.textDarkSecondary,

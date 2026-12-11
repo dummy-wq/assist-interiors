@@ -374,7 +374,7 @@ class LabourAttendanceSheet {
                       Text(
                         'RECORDED ROLL CALL (${entries.length})',
                         style: TextStyle(
-                          fontSize: 10.5,
+                          fontSize: 11,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.8,
                           color: isDark
@@ -441,7 +441,7 @@ class LabourAttendanceSheet {
                                         Text(
                                           'Taken by: ${item['takenBy']}',
                                           style: const TextStyle(
-                                            fontSize: 10.5,
+                                            fontSize: 11,
                                             fontWeight: FontWeight.w600,
                                             color: AppColors.brandPeach,
                                           ),

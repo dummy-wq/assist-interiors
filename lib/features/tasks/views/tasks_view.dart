@@ -112,7 +112,7 @@ class _TasksViewState extends State<TasksView> {
 
     return ScreenScrollView(
       children: [
-        const ScreenHeader(AppStrings.tasksAndMilestones),
+        ScreenHeader(AppStrings.tasksAndMilestones),
         const SizedBox(height: ScreenLayout.headerGap),
 
         // Stats Strip (Compact StatStrip)
@@ -675,7 +675,7 @@ class _TasksViewState extends State<TasksView> {
                                                     child: Text(
                                                       department,
                                                       style: TextStyle(
-                                                        fontSize: 10.5,
+                                                        fontSize: 11,
                                                         fontWeight:
                                                             FontWeight.w600,
                                                         color: isDark
@@ -983,9 +983,9 @@ class _TasksViewState extends State<TasksView> {
       actionsBuilder: (dialogCtx) => [
         OutlinedButton.icon(
           icon: const Icon(Icons.close_rounded, size: 15),
-          label: const FittedBox(
+          label: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text('Close', maxLines: 1),
+            child: Text(AppStrings.tr('Close'), maxLines: 1),
           ),
           onPressed: () => Navigator.of(dialogCtx).pop(),
         ),

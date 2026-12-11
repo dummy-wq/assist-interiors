@@ -5,6 +5,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/theme/app_sizes.dart';
 import '../../../core/widgets/app_modal_sheet.dart';
+import '../../../core/widgets/pill_box.dart';
 import '../../../core/services/storage_service.dart';
 import '../../../core/services/backend_manager.dart';
 import '../../../core/models/project_model.dart';
@@ -123,39 +124,12 @@ class UpdateLeadStatusSheet {
                                                 ? AppColors.brandOrange
                                                 : AppColors.brandPeach)));
 
-                          return ChoiceChip(
-                            label: Text(stage),
-                            selected: isSelected,
-                            selectedColor: chipColor.withValues(alpha: 0.25),
-                            backgroundColor: isDark
-                                ? AppColors.darkBackground
-                                : AppColors.lightBackground,
-                            labelStyle: TextStyle(
-                              color: isSelected
-                                  ? chipColor
-                                  : (isDark
-                                        ? AppColors.textLightPrimary
-                                        : AppColors.textDarkPrimary),
-                              fontWeight: isSelected
-                                  ? FontWeight.bold
-                                  : FontWeight.w600,
-                              fontSize: 12,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(4.0),
-                              side: BorderSide(
-                                color: isSelected
-                                    ? chipColor
-                                    : (isDark
-                                          ? AppColors.darkBorder
-                                          : AppColors.lightBorder),
-                                width: isSelected ? 1.5 : 1.0,
-                              ),
-                            ),
-                            onSelected: (selected) {
-                              if (selected) {
-                                setModalState(() => currentStage = stage);
-                              }
+                          return PillBox(
+                            label: stage,
+                            isSelected: isSelected,
+                            activeColor: chipColor,
+                            onSelected: () {
+                              setModalState(() => currentStage = stage);
                             },
                           );
                         }).toList();

@@ -585,11 +585,11 @@ class _ProprietorDashboardState extends State<ProprietorDashboard> {
       width: double.infinity,
       child: Material(
         color: AppColors.brandPeach,
-        borderRadius: BorderRadius.circular(10.0),
+        borderRadius: BorderRadius.circular(6.0),
         elevation: 0,
         child: InkWell(
           key: const Key('role_primary_hero_action_btn'),
-          borderRadius: BorderRadius.circular(10.0),
+          borderRadius: BorderRadius.circular(6.0),
           onTap: onPressed,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
@@ -599,7 +599,7 @@ class _ProprietorDashboardState extends State<ProprietorDashboard> {
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8.0),
+                    borderRadius: BorderRadius.circular(6.0),
                   ),
                   child: Icon(icon, size: 26, color: Colors.black),
                 ),
@@ -699,7 +699,7 @@ class _ProprietorDashboardState extends State<ProprietorDashboard> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: isDark ? AppColors.darkCard : AppColors.lightCard,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(6.0),
         border: Border.all(color: AppColors.brandPeach.withValues(alpha: 0.45)),
       ),
       child: Column(
@@ -787,14 +787,14 @@ class _ProprietorDashboardState extends State<ProprietorDashboard> {
   }) {
     return Material(
       color: isDark ? AppColors.darkCardElevated : AppColors.lightBackground,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(6.0),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(6.0),
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(6.0),
             border: Border.all(
               color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
             ),
@@ -806,7 +806,7 @@ class _ProprietorDashboardState extends State<ProprietorDashboard> {
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   color: AppColors.brandPeach.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(6.0),
                 ),
                 child: Icon(icon, size: 22, color: AppColors.brandPeach),
               ),

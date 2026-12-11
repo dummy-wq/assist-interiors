@@ -317,7 +317,7 @@ class TakeSitePhotoSheet {
                                         ? 'CAPTURED AT (${queuedPhotos.length} PHOTO${queuedPhotos.length == 1 ? '' : 'S'})'
                                         : 'CURRENT TIME & DATE',
                                     style: TextStyle(
-                                      fontSize: 9.5,
+                                      fontSize: 11,
                                       fontWeight: FontWeight.w700,
                                       letterSpacing: 0.8,
                                       color: isDark
@@ -334,7 +334,7 @@ class TakeSitePhotoSheet {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    fontSize: 10.5,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.w600,
                                     fontFamily: 'monospace',
                                     color: AppColors.brandPeach,
@@ -433,7 +433,7 @@ class TakeSitePhotoSheet {
                                                 alpha: 0.72,
                                               ),
                                               borderRadius:
-                                                  BorderRadius.circular(3.0),
+                                                  BorderRadius.circular(4.0),
                                             ),
                                             child: Text(
                                               DateFormat('dd MMM • hh:mm a')
@@ -441,7 +441,7 @@ class TakeSitePhotoSheet {
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: const TextStyle(
-                                                fontSize: 8.5,
+                                                fontSize: 11,
                                                 fontWeight: FontWeight.w600,
                                                 color: Colors.white,
                                               ),
@@ -725,7 +725,7 @@ class TakeSitePhotoSheet {
                             const SizedBox(height: 8),
                             InkWell(
                               onTap: () => setModalState(queuedPhotos.clear),
-                              borderRadius: BorderRadius.circular(3.0),
+                              borderRadius: BorderRadius.circular(4.0),
                               child: const Padding(
                                 padding: EdgeInsets.symmetric(
                                   vertical: 4,
@@ -762,7 +762,7 @@ class TakeSitePhotoSheet {
                     Text(
                       'PHOTO TITLE / NOTE (OPTIONAL)',
                       style: TextStyle(
-                        fontSize: 10.5,
+                        fontSize: 11,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.8,
                         color: isDark

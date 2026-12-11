@@ -195,7 +195,7 @@ class MoreModulesSheet extends StatelessWidget {
           Navigator.pop(context);
           onSelectTab(spec.screenIndex);
         },
-        borderRadius: BorderRadius.circular(10.0),
+        borderRadius: BorderRadius.circular(6.0),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
           decoration: BoxDecoration(
@@ -204,7 +204,7 @@ class MoreModulesSheet extends StatelessWidget {
                 : (isDark
                       ? AppColors.darkCardElevated
                       : AppColors.lightBackground),
-            borderRadius: BorderRadius.circular(10.0),
+            borderRadius: BorderRadius.circular(6.0),
             border: Border.all(
               color: isActive
                   ? AppColors.brandPeach
@@ -225,7 +225,7 @@ class MoreModulesSheet extends StatelessWidget {
                     padding: const EdgeInsets.all(7),
                     decoration: BoxDecoration(
                       color: spec.accentColor.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(8.0),
+                      borderRadius: BorderRadius.circular(6.0),
                     ),
                     child: Icon(spec.icon, color: spec.accentColor, size: 18),
                   ),
@@ -245,7 +245,7 @@ class MoreModulesSheet extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 9.5,
+                            fontSize: 11,
                             fontWeight: FontWeight.w700,
                           ),
                         ),

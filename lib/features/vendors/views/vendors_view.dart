@@ -372,7 +372,7 @@ class _VendorsViewState extends State<VendorsView> {
                                                 AppTypography.bodySmall(
                                                   isDark,
                                                 ).copyWith(
-                                                  fontSize: 10.5,
+                                                  fontSize: 11,
                                                   fontWeight: FontWeight.w600,
                                                 ),
                                           ),
@@ -393,7 +393,7 @@ class _VendorsViewState extends State<VendorsView> {
                                                 city,
                                                 style: AppTypography.bodySmall(
                                                   isDark,
-                                                ).copyWith(fontSize: 10.5),
+                                                ).copyWith(fontSize: 11),
                                               ),
                                             ],
                                           ),
@@ -598,7 +598,7 @@ class _VendorsViewState extends State<VendorsView> {
                                           Text(
                                             'AMOUNT DUE',
                                             style: TextStyle(
-                                              fontSize: 9.5,
+                                              fontSize: 11,
                                               fontWeight: FontWeight.w700,
                                               letterSpacing: 0.6,
                                               color: isDark

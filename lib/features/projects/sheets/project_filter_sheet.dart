@@ -15,6 +15,9 @@ class ProjectFilterSheet {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final currentFilter = MobileActionSheets.projectFilterNotifier.value;
     final projects = StorageService.getProjects();
+    final archivedProjectsCount = StorageService.getArchivedItems()
+        .where((e) => e['type'] == 'project')
+        .length;
 
     final filterOptions = <Map<String, dynamic>>[
       {
@@ -65,6 +68,12 @@ class ProjectFilterSheet {
                   (p['status'] as String? ?? '').toLowerCase() == 'completed',
             )
             .length,
+      },
+      {
+        'status': 'Archived',
+        'label': 'Archived',
+        'icon': Icons.archive_outlined,
+        'count': archivedProjectsCount,
       },
     ];
 
@@ -231,7 +240,7 @@ class ProjectFilterSheet {
                                     : (isDark
                                           ? AppColors.darkBorder
                                           : AppColors.lightBorder),
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(6.0),
                               ),
                               child: Text(
                                 '$count',

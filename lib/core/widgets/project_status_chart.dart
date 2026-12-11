@@ -307,7 +307,7 @@ class _ProjectStatusDistributionChartState
                                 child: Text(
                                   '${seg.percentage.toStringAsFixed(0)}%',
                                   style: const TextStyle(
-                                    fontSize: 10.5,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.w700,
                                     color: Colors.white,
                                   ),
@@ -496,12 +496,12 @@ class _ProjectStatusDistributionChartState
                 ),
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: isDark ? 0.25 : 0.16),
-                  borderRadius: BorderRadius.circular(3.0),
+                  borderRadius: BorderRadius.circular(4.0),
                 ),
                 child: Text(
                   '$count (${percentage.toStringAsFixed(0)}%)',
                   style: TextStyle(
-                    fontSize: 9.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w700,
                     color: color,
                   ),

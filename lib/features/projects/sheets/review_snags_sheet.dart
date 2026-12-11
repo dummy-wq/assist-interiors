@@ -355,14 +355,14 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
                                     ? AppColors.error
                                     : AppColors.success)
                                 .withValues(alpha: isDark ? 0.2 : 0.12),
-                        borderRadius: BorderRadius.circular(3.0),
+                        borderRadius: BorderRadius.circular(4.0),
                       ),
                       child: Text(
                         flaggedSites.isNotEmpty
                             ? 'ACTION REQUIRED'
                             : 'ON TRACK',
                         style: TextStyle(
-                          fontSize: 9.5,
+                          fontSize: 11,
                           fontWeight: FontWeight.w800,
                           color: flaggedSites.isNotEmpty
                               ? AppColors.error
@@ -567,12 +567,12 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
                                 color: AppColors.error.withValues(
                                   alpha: isDark ? 0.25 : 0.15,
                                 ),
-                                borderRadius: BorderRadius.circular(3.0),
+                                borderRadius: BorderRadius.circular(4.0),
                               ),
                               child: const Text(
                                 'DELAYED SITE',
                                 style: TextStyle(
-                                  fontSize: 9,
+                                  fontSize: 11,
                                   fontWeight: FontWeight.w800,
                                   color: AppColors.error,
                                 ),
@@ -638,7 +638,7 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
                   child: Text(
                     'ACTIVE CHECKLIST & SNAG LIST ($completedCount/$totalStages)',
                     style: TextStyle(
-                      fontSize: 10,
+                      fontSize: 11,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.6,
                       color: isDark
@@ -835,12 +835,12 @@ class _ReviewSnagsSheetState extends State<ReviewSnagsSheet> {
                               color: AppColors.error.withValues(
                                 alpha: isDark ? 0.2 : 0.12,
                               ),
-                              borderRadius: BorderRadius.circular(3.0),
+                              borderRadius: BorderRadius.circular(4.0),
                             ),
                             child: const Text(
                               'PENDING',
                               style: TextStyle(
-                                fontSize: 8.5,
+                                fontSize: 11,
                                 fontWeight: FontWeight.w800,
                                 color: AppColors.error,
                               ),

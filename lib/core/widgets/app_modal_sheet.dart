@@ -42,7 +42,7 @@ Future<T?> showAppModalBottomSheet<T>({
     enableDrag: false,
     useSafeArea: useSafeArea,
     sheetAnimationStyle: const AnimationStyle(
-      duration: Duration(milliseconds: 220),
+      duration: Duration(milliseconds: 180),
       reverseDuration: Duration(milliseconds: 180),
       curve: Curves.easeOutCubic,
       reverseCurve: Curves.easeInCubic,
@@ -124,7 +124,7 @@ class _SheetDragHandle extends StatelessWidget {
             color: isDark
                 ? Colors.white.withValues(alpha: 0.22)
                 : Colors.black.withValues(alpha: 0.16),
-            borderRadius: BorderRadius.circular(2.0),
+            borderRadius: BorderRadius.circular(4.0),
           ),
         ),
       ),

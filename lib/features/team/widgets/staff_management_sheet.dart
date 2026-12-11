@@ -28,8 +28,8 @@ void showStaffManagementSheet(BuildContext context, {int initialTabIndex = 0}) {
 
   Navigator.of(context).push(
     PageRouteBuilder<void>(
-      transitionDuration: const Duration(milliseconds: 170),
-      reverseTransitionDuration: const Duration(milliseconds: 140),
+      transitionDuration: const Duration(milliseconds: 180),
+      reverseTransitionDuration: const Duration(milliseconds: 180),
       pageBuilder: (_, _, _) =>
           StaffManagementSheet(initialTabIndex: initialTabIndex),
       transitionsBuilder: (_, animation, _, child) {
@@ -246,7 +246,7 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                 // Tab View Content
                 Expanded(
                   child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 160),
+                    duration: const Duration(milliseconds: 180),
                     switchInCurve: Curves.easeOutCubic,
                     switchOutCurve: Curves.easeInCubic,
                     child: KeyedSubtree(
@@ -458,7 +458,7 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                               child: Text(
                                 u.effectiveRoleTitle,
                                 style: TextStyle(
-                                  fontSize: 10,
+                                  fontSize: 11,
                                   fontWeight: FontWeight.bold,
                                   color: roleColor,
                                 ),
@@ -692,7 +692,7 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
       child: InkWell(
         onTap: () => setState(() => _activeTab = tabIndex),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
+          duration: const Duration(milliseconds: 180),
           curve: Curves.easeOutCubic,
           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
           decoration: BoxDecoration(
@@ -830,7 +830,7 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                                   child: Text(
                                     role.shortCode,
                                     style: const TextStyle(
-                                      fontSize: 10.5,
+                                      fontSize: 11,
                                       fontWeight: FontWeight.w800,
                                       color: AppColors.brandPeach,
                                     ),
@@ -913,7 +913,7 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                                     child: Text(
                                       perm.label,
                                       style: const TextStyle(
-                                        fontSize: 10.5,
+                                        fontSize: 11,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),

@@ -447,7 +447,7 @@ class _LabourRollViewerSheetState extends State<LabourRollViewerSheet> {
                   color: isDark
                       ? AppColors.darkBackground
                       : AppColors.lightBackground,
-                  borderRadius: BorderRadius.circular(8.0),
+                  borderRadius: BorderRadius.circular(6.0),
                   border: Border.all(
                     color:
                         (isDark ? AppColors.darkBorder : AppColors.lightBorder)
@@ -541,7 +541,7 @@ class _LabourRollViewerSheetState extends State<LabourRollViewerSheet> {
         borderRadius: AppSizes.borderRadiusMd,
         onTap: onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+          duration: const Duration(milliseconds: 180),
           height: AppSizes.segmentedTabHeight,
           padding: const EdgeInsets.symmetric(horizontal: 6),
           decoration: BoxDecoration(
@@ -622,7 +622,7 @@ class _LabourRollViewerSheetState extends State<LabourRollViewerSheet> {
             Expanded(
               child: InkWell(
                 key: const Key('labour_roll_pick_date_btn'),
-                borderRadius: BorderRadius.circular(5.0),
+                borderRadius: BorderRadius.circular(4.0),
                 onTap: _pickDate,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
@@ -643,7 +643,7 @@ class _LabourRollViewerSheetState extends State<LabourRollViewerSheet> {
                             'TODAY',
                             style: TextStyle(
                               color: Colors.black,
-                              fontSize: 9.5,
+                              fontSize: 11,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 0.5,
                             ),
@@ -973,13 +973,13 @@ class _LabourRollViewerSheetState extends State<LabourRollViewerSheet> {
                           ),
                           decoration: BoxDecoration(
                             color: AppColors.brandPeach,
-                            borderRadius: BorderRadius.circular(3.0),
+                            borderRadius: BorderRadius.circular(4.0),
                           ),
                           child: const Text(
                             'TODAY',
                             style: TextStyle(
                               color: Colors.black,
-                              fontSize: 8.5,
+                              fontSize: 11,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
@@ -1444,7 +1444,7 @@ class _LabourRollViewerSheetState extends State<LabourRollViewerSheet> {
                                           'TODAY',
                                           style: TextStyle(
                                             color: Colors.black,
-                                            fontSize: 8,
+                                            fontSize: 11,
                                             fontWeight: FontWeight.w800,
                                           ),
                                         ),
