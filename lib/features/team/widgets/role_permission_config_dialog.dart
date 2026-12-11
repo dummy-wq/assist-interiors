@@ -603,7 +603,7 @@ class _RolePermissionConfigScreenState
                   if (auth.customRoles.isNotEmpty) ...[
                     const SizedBox(height: 10),
                     DetailSectionTitle(
-                      label: 'Saved Studio Custom Roles',
+                      label: 'Custom Roles',
                       isDark: isDark,
                     ),
                     ...auth.customRoles.map((customRole) {

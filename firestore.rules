@@ -295,6 +295,12 @@ rules_version = '2';
 //       - downloadUrl: string | null (optional, 0-2000 chars)
 //       - isImageAttachment: bool | null (optional)
 //
+// 15. Collection: phone_aliases
+//     Document ID: {phone} (10-digit phone number matching ^[0-9]{10}$)
+//     Fields:
+//       - aliasEmail: string (required, valid email, 3-100 chars)
+//       - updatedAt: timestamp | string | int | null (optional)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -684,6 +690,14 @@ service cloud.firestore {
              isValidOptionalNullableDate(data, 'updatedAt');
     }
 
+    function isValidPhoneAlias(data) {
+      return data is map &&
+             data.keys().hasOnly(['aliasEmail', 'updatedAt']) &&
+             'aliasEmail' in data &&
+             isValidEmail(data.aliasEmail) &&
+             isValidOptionalNullableDate(data, 'updatedAt');
+    }
+
     // ===============================================================
     // Default Deny Root
     // ===============================================================
@@ -855,6 +869,23 @@ service cloud.firestore {
       allow read: if isApproved();
       allow create, update: if isApproved() && isValidReceipt(request.resource.data);
       allow delete: if isApproved();
+    }
+
+    // ===============================================================
+    // 15. Phone Aliases Collection (/phone_aliases/{phone})
+    // ===============================================================
+
+    match /phone_aliases/{phone} {
+      // Allow single-doc lookup for an exact 10-digit phone; never allow collection listing.
+      allow get: if phone.matches('^[0-9]{10}$');
+      allow list: if false;
+      allow create: if isAuthenticated() &&
+        phone.matches('^[0-9]{10}$') &&
+        isValidPhoneAlias(request.resource.data);
+      allow update: if isProprietor() &&
+        phone.matches('^[0-9]{10}$') &&
+        isValidPhoneAlias(request.resource.data);
+      allow delete: if isProprietor();
     }
   }
 }

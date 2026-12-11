@@ -60,7 +60,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       if (_isSignUp) {
         try {
-          final newUser = auth.signUp(
+          final newUser = await auth.signUpWithCloud(
             fullName: _nameController.text,
             email: '',
             phone: _phoneController.text,
@@ -68,11 +68,6 @@ class _LoginScreenState extends State<LoginScreen> {
             password: _passwordController.text,
             customRoleId: _selectedCustomRoleId,
             customRoleName: _selectedCustomRoleName,
-            syncCloud: false,
-          );
-          await auth.registerPendingUserInCloud(
-            newUser,
-            _passwordController.text,
           );
           if (!mounted) return;
           setState(() {

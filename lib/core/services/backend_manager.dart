@@ -332,7 +332,9 @@ class BackendManager {
           .snapshots()
           .listen(
             (snapshot) {
-              if (snapshot.docs.isEmpty) return;
+              if (snapshot.docs.isEmpty && snapshot.metadata.isFromCache) {
+                return;
+              }
               final docs = snapshot.docs
                   .map((d) => <String, dynamic>{'id': d.id, ...d.data()})
                   .toList();
@@ -370,7 +372,9 @@ class BackendManager {
           .snapshots()
           .listen(
             (snapshot) {
-              if (snapshot.docs.isEmpty) return;
+              if (snapshot.docs.isEmpty && snapshot.metadata.isFromCache) {
+                return;
+              }
               final docs = snapshot.docs
                   .map((d) => <String, dynamic>{'id': d.id, ...d.data()})
                   .toList();

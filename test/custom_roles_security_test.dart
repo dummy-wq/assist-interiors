@@ -315,7 +315,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(
-          find.text('Executive Staff Access & Governance'),
+          find.text('Staff Access Control'),
           findsOneWidget,
         );
         expect(find.text('Custom Roles (0)'), findsOneWidget);
@@ -330,7 +330,7 @@ void main() {
           find.widgetWithText(OutlinedButton, 'Custom Role').first,
         );
         final approveRect = tester.getRect(
-          find.widgetWithText(ElevatedButton, 'Approve Access').first,
+          find.widgetWithText(ElevatedButton, 'Approve').first,
         );
         expect(dismissRect.top, closeTo(assignRect.top, 0.5));
         expect(assignRect.top, closeTo(approveRect.top, 0.5));
@@ -370,7 +370,7 @@ void main() {
 
         // Close Staff Management sheet
         Navigator.of(
-          tester.element(find.text('Executive Staff Access & Governance')),
+          tester.element(find.text('Staff Access Control')),
         ).pop();
         await tester.pumpAndSettle();
 
@@ -583,9 +583,9 @@ void main() {
         await tester.tap(openSettingsBtn);
         await tester.pumpAndSettle();
 
-        expect(find.text('Studio Settings & Media Archive'), findsOneWidget);
+        expect(find.text('Settings & Archive'), findsOneWidget);
         expect(
-          find.text('Project-Segmented Photo Hierarchy Archive'),
+          find.text('Photo Archive'),
           findsOneWidget,
         );
         expect(

@@ -187,7 +187,7 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                   children: [
                     // 1. Notifications (Proprietor Onboarding Requests)
                     if (auth.canManageTeam) ...[
-                      _buildSectionLabel('NOTIFICATIONS & APPROVALS', isDark),
+                      _buildSectionLabel('ACCESS REQUESTS', isDark),
                       const SizedBox(height: 6),
                       InkWell(
                         key: const Key('proprietor_notifications_btn'),
@@ -236,7 +236,7 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(AppStrings.tr('Team Onboarding Requests'),
+                                    Text(AppStrings.tr('Access Requests'),
                                       style: AppTypography.bodyMedium(isDark)
                                           .copyWith(
                                             fontWeight: FontWeight.w700,
@@ -349,7 +349,7 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
 
                     // 5. Image Retention & CAD Retention Time Periods
                     _buildSectionLabel(
-                      'BACKEND IMAGE RETENTION (DEFAULT 6M)',
+                      'PHOTO RETENTION',
                       isDark,
                     ),
                     const SizedBox(height: 6),
@@ -405,7 +405,7 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                     const SizedBox(height: 14),
 
                     _buildSectionLabel(
-                      'CAD & 3D RENDER RETENTION PERIOD',
+                      'CAD & RENDER RETENTION',
                       isDark,
                     ),
                     const SizedBox(height: 6),
@@ -446,7 +446,7 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
 
                     // 6. Proprietor Project Photo Archive Export & Full Settings Screen
                     _buildSectionLabel(
-                      'PROJECT PHOTO HIERARCHY & ARCHIVE',
+                      'PHOTOS & SETTINGS',
                       isDark,
                     ),
                     const SizedBox(height: 6),
@@ -494,7 +494,7 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                           Icons.settings_suggest_rounded,
                           size: 16,
                         ),
-                        label: Text(AppStrings.tr('Studio Settings & Photo Archive')),
+                        label: Text(AppStrings.tr('Settings & Archive')),
                       ),
                     ),
                   ],

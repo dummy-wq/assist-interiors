@@ -215,6 +215,39 @@ class AuthProvider extends ChangeNotifier {
         _statusPrecedence(current.status);
   }
 
+  /// Deletes `user.id` AND every duplicate `/users/{uid}` document in Firestore
+  /// sharing the same normalized phone or email so dismissed/rejected users are
+  /// completely removed from the database.
+  Future<void> _deleteUserFromCloud(AppUser user) async {
+    if (!BackendManager.instance.isAuthenticatedCloud) return;
+    if (user.id.isNotEmpty) {
+      await BackendManager.instance.deleteDocument('users', user.id);
+    }
+    if (Firebase.apps.isEmpty) return;
+    try {
+      final snap = await FirebaseFirestore.instance.collection('users').get();
+      for (final doc in snap.docs) {
+        final data = doc.data();
+        final other = AppUser.fromMap({...data, 'id': doc.id});
+        if (doc.id == user.id ||
+            _isSameUserRecord(user, other) ||
+            other.isRemovedOrRejected) {
+          await doc.reference.delete();
+        }
+      }
+      final normPhone = normalizePhone(user.phone);
+      if (normPhone.length == 10) {
+        await FirebaseFirestore.instance
+            .collection('phone_aliases')
+            .doc(normPhone)
+            .delete()
+            .catchError((_) {});
+      }
+    } catch (e) {
+      debugPrint('Delete user from cloud note: $e');
+    }
+  }
+
   /// Propagates a Master Proprietor user state change (suspend, reactivate,
   /// remove, role/permission update, password reset, approval) to `user.id` AND
   /// every duplicate `/users/{uid}` document in Firestore sharing the same
@@ -371,6 +404,38 @@ class AuthProvider extends ChangeNotifier {
       }
     }
 
+    // Prune any local non-Proprietor users whose documents were deleted from
+    // Firestore so dismissing/removing a user deletes their DB record AND
+    // immediately removes them (and kicks out active sessions) on every device.
+    bool isBuiltInProprietor(AppUser u) =>
+        u.role == UserRole.proprietor && !u.hasCustomAccess;
+
+    if (_currentUser != null &&
+        !isBuiltInProprietor(_currentUser!) &&
+        !dedupedRemote.any((r) => _isSameUserRecord(r, _currentUser!))) {
+      currentSessionRevoked = true;
+      revocationReason =
+          'Your account access has been removed by the Proprietor.';
+    }
+
+    final beforeApprovedCount = _approvedUsers.length;
+    _approvedUsers.removeWhere(
+      (local) =>
+          !isBuiltInProprietor(local) &&
+          !dedupedRemote.any((r) => _isSameUserRecord(r, local)),
+    );
+    if (_approvedUsers.length != beforeApprovedCount) {
+      changed = true;
+    }
+
+    final beforePendingCount = _pendingUsers.length;
+    _pendingUsers.removeWhere(
+      (local) => !dedupedRemote.any((r) => _isSameUserRecord(r, local)),
+    );
+    if (_pendingUsers.length != beforePendingCount) {
+      changed = true;
+    }
+
     if (currentSessionRevoked) {
       StorageService.saveApprovedUsers(
         _approvedUsers.map((u) => u.toMap()).toList(),
@@ -480,17 +545,7 @@ class AuthProvider extends ChangeNotifier {
         currentRole == UserRole.proprietor &&
         BackendManager.instance.isAuthenticatedCloud) {
       for (final extra in extras) {
-        final tombstone = extra.copyWith(
-          status: UserAccountStatus.removed,
-          updatedAt: DateTime.now(),
-        );
-        unawaited(
-          BackendManager.instance.upsertCollectionRecord(
-            'users',
-            extra.id,
-            tombstone.toMap(),
-          ),
-        );
+        unawaited(BackendManager.instance.deleteDocument('users', extra.id));
       }
     }
   }
@@ -900,17 +955,66 @@ class AuthProvider extends ChangeNotifier {
     // 3. Verify against Firebase Auth when signing in on a new device or
     //    migrating a cloud-only account without a local hash.
     if (Firebase.apps.isNotEmpty) {
-      final candidateEmail = localCandidates.isNotEmpty
-          ? localCandidates.first.email
-          : (cleanId.contains('@')
-                ? cleanId.toLowerCase()
-                : phoneToAuthEmail(cleanId));
+      final candidates = <String>[];
+      if (cleanId.contains('@')) {
+        candidates.add(cleanId.toLowerCase());
+      } else {
+        final normPhone = normalizePhone(cleanId);
+        if (normPhone.length == 10) {
+          try {
+            final aliasDoc = await FirebaseFirestore.instance
+                .collection('phone_aliases')
+                .doc(normPhone)
+                .get();
+            final aliasEmail = aliasDoc.data()?['aliasEmail']?.toString().trim();
+            if (aliasEmail != null && aliasEmail.isNotEmpty) {
+              candidates.add(aliasEmail.toLowerCase());
+            }
+          } catch (_) {}
+        }
+        if (localCandidates.isNotEmpty &&
+            localCandidates.first.email.isNotEmpty &&
+            !candidates.contains(localCandidates.first.email.toLowerCase())) {
+          candidates.add(localCandidates.first.email.toLowerCase());
+        }
+        final baseEmail = phoneToAuthEmail(cleanId);
+        if (!candidates.contains(baseEmail)) {
+          candidates.add(baseEmail);
+        }
+      }
+
       try {
-        final cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
-          email: candidateEmail,
-          password: password,
-        );
-        final uid = cred.user?.uid;
+        UserCredential? cred;
+        FirebaseAuthException? lastAuthEx;
+        for (final candidateEmail in candidates) {
+          try {
+            cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
+              email: candidateEmail,
+              password: password,
+            );
+            break;
+          } on FirebaseAuthException catch (e) {
+            lastAuthEx = e;
+            if (e.code == 'wrong-password' ||
+                e.code == 'invalid-credential' ||
+                e.code == 'invalid-login-credentials' ||
+                e.code == 'user-not-found') {
+              continue;
+            }
+            rethrow;
+          }
+        }
+        if (cred == null) {
+          if (lastAuthEx != null &&
+              (lastAuthEx.code == 'wrong-password' ||
+                  lastAuthEx.code == 'invalid-credential' ||
+                  lastAuthEx.code == 'invalid-login-credentials')) {
+            _lastAuthError = 'Incorrect password. Please try again.';
+            _recordFailedAttempt();
+            return false;
+          }
+        }
+        final uid = cred?.user?.uid;
         if (uid != null) {
           await refreshCloudDirectory();
           AppUser? resolvedUser;
@@ -1157,15 +1261,99 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  Future<AppUser> signUpWithCloud({
+    required String fullName,
+    String email = '',
+    required String phone,
+    required UserRole requestedRole,
+    required String password,
+    String? customRoleId,
+    String? customRoleName,
+  }) async {
+    _lastAuthError = null;
+    final cleanName = fullName.trim();
+    final cleanPhone = phone.trim();
+    final rawEmail = email.trim().toLowerCase();
+    final cleanEmail = rawEmail.isNotEmpty
+        ? rawEmail
+        : phoneToAuthEmail(cleanPhone);
+
+    if (cleanName.isEmpty || normalizePhone(cleanPhone).length != 10) {
+      _lastAuthError =
+          'Please provide your full name and a valid 10-digit phone number.';
+      throw ArgumentError(_lastAuthError);
+    }
+    if (password.length < minPasswordLength) {
+      _lastAuthError =
+          'Password must be at least $minPasswordLength characters long.';
+      throw ArgumentError(_lastAuthError);
+    }
+
+    if (Firebase.apps.isEmpty) {
+      return signUp(
+        fullName: cleanName,
+        email: email,
+        phone: cleanPhone,
+        requestedRole: requestedRole,
+        password: password,
+        customRoleId: customRoleId,
+        customRoleName: customRoleName,
+        syncCloud: false,
+      );
+    }
+
+    final safeRole = requestedRole == UserRole.proprietor
+        ? UserRole.supervisor
+        : requestedRole;
+    final salt = SecurityHash.generateSalt();
+    final hash = SecurityHash.hashPassword(password, salt);
+    final safeCustomName =
+        customRoleName != null &&
+            customRoleName.trim().isNotEmpty &&
+            !CustomRoleDefinition.isReservedRoleName(customRoleName)
+        ? customRoleName.trim()
+        : null;
+
+    final draftUser = AppUser(
+      id: 'PEND-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
+      fullName: cleanName,
+      email: cleanEmail,
+      phone: cleanPhone,
+      role: safeRole,
+      status: UserAccountStatus.pendingApproval,
+      createdAt: DateTime.now(),
+      customRoleId: safeCustomName != null ? customRoleId : null,
+      customRoleName: safeCustomName,
+      passwordHash: hash,
+      passwordSalt: salt,
+      seenByProprietor: false,
+    );
+
+    final registered = await _registerFirebaseUser(
+      draftUser,
+      password,
+      rethrowErrors: true,
+    );
+
+    _approvedUsers.removeWhere((u) => _isSameUserRecord(u, registered));
+    _pendingUsers.removeWhere((u) => _isSameUserRecord(u, registered));
+    _pendingUsers.insert(0, registered);
+    _saveUsersToStorage();
+    newSignupNotificationNotifier.value = registered;
+    notifyListeners();
+    return registered;
+  }
+
   Future<void> registerPendingUserInCloud(AppUser user, String password) =>
       _registerFirebaseUser(user, password);
 
-  Future<void> _registerFirebaseUser(AppUser user, String password) async {
-    if (Firebase.apps.isEmpty) return;
+  Future<AppUser> _registerFirebaseUser(
+    AppUser user,
+    String password, {
+    bool rethrowErrors = false,
+  }) async {
+    if (Firebase.apps.isEmpty) return user;
     try {
-      // Only reuse the current Firebase session when an approved staff member
-      // (e.g. Proprietor) is inviting a new user. For self-signup, always
-      // authenticate as the new user so Firestore's isOwner(uid) rule succeeds.
       final isApprovedSession =
           _currentUser != null &&
           _currentUser!.status == UserAccountStatus.approved &&
@@ -1177,32 +1365,76 @@ class AuthProvider extends ChangeNotifier {
           user.id,
           user.toMap(),
         );
-        return;
+        return user;
       }
 
-      if (password.length < minPasswordLength) return;
+      if (password.length < minPasswordLength) return user;
+      final normPhone = normalizePhone(user.phone);
+      String effectiveEmail = user.email;
       UserCredential cred;
+
       try {
         cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-          email: user.email,
+          email: effectiveEmail,
           password: password,
         );
       } on FirebaseAuthException catch (e) {
         if (e.code == 'email-already-in-use') {
-          cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
-            email: user.email,
-            password: password,
-          );
+          try {
+            cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
+              email: effectiveEmail,
+              password: password,
+            );
+            final existingUid = cred.user?.uid;
+            if (existingUid != null) {
+              final existingDoc = await FirebaseFirestore.instance
+                  .collection('users')
+                  .doc(existingUid)
+                  .get();
+              final existingStatus =
+                  existingDoc.data()?['status']?.toString() ?? '';
+              if (existingDoc.exists && existingStatus == 'approved') {
+                await FirebaseAuth.instance.signOut().catchError((_) {});
+                _lastAuthError =
+                    'This phone number is already approved! Please use Staff Sign In.';
+                throw StateError(_lastAuthError!);
+              }
+              if (existingDoc.exists && existingStatus == 'suspended') {
+                await FirebaseAuth.instance.signOut().catchError((_) {});
+                _lastAuthError =
+                    'Your account is currently suspended. Contact the Proprietor.';
+                throw StateError(_lastAuthError!);
+              }
+            }
+          } on FirebaseAuthException catch (signInErr) {
+            if (signInErr.code == 'wrong-password' ||
+                signInErr.code == 'invalid-credential' ||
+                signInErr.code == 'invalid-login-credentials') {
+              // Previously dismissed user re-registering with a NEW password:
+              // create a clean rebound auth identity without needing Admin SDK.
+              effectiveEmail =
+                  '$normPhone+${DateTime.now().millisecondsSinceEpoch}@phone.assistinteriors.in';
+              cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+                email: effectiveEmail,
+                password: password,
+              );
+            } else {
+              rethrow;
+            }
+          }
         } else {
           rethrow;
         }
       }
+
       final uid = cred.user?.uid;
+      AppUser resolved = user.copyWith(email: effectiveEmail);
       if (uid != null) {
-        final updated = user.copyWith(id: uid, updatedAt: DateTime.now());
+        final now = DateTime.now();
+        resolved = resolved.copyWith(id: uid, updatedAt: now);
         final idx = _pendingUsers.indexWhere((u) => u.id == user.id);
         if (idx != -1) {
-          _pendingUsers[idx] = updated;
+          _pendingUsers[idx] = resolved;
           unawaited(
             StorageService.savePendingUsers(
               _pendingUsers.map((u) => u.toMap()).toList(),
@@ -1212,14 +1444,28 @@ class AuthProvider extends ChangeNotifier {
         await FirebaseFirestore.instance
             .collection('users')
             .doc(uid)
-            .set(updated.toMap(), SetOptions(merge: true));
+            .set(resolved.toMap(), SetOptions(merge: true));
+
+        if (effectiveEmail != user.email && normPhone.length == 10) {
+          await FirebaseFirestore.instance
+              .collection('phone_aliases')
+              .doc(normPhone)
+              .set({
+                'aliasEmail': effectiveEmail,
+                'updatedAt': now.toIso8601String(),
+              })
+              .catchError((_) {});
+        }
       }
       // Do not leave a pending/unapproved FirebaseAuth session signed in.
       if (_currentUser == null) {
         await FirebaseAuth.instance.signOut().catchError((_) {});
       }
+      return resolved;
     } catch (e) {
       debugPrint('Failed to register pending user in Firebase: $e');
+      if (rethrowErrors) rethrow;
+      return user;
     }
   }
 
@@ -1776,18 +2022,15 @@ class AuthProvider extends ChangeNotifier {
   void rejectUser(String userId, {bool deleteFromCloud = true}) {
     if (!canManageTeam) return;
     final idx = _pendingUsers.indexWhere((u) => u.id == userId);
-    final rejectedUser = idx != -1
-        ? _pendingUsers[idx].copyWith(
-            status: UserAccountStatus.rejected,
-            updatedAt: DateTime.now(),
-          )
-        : null;
+    final target = idx != -1 ? _pendingUsers[idx] : null;
     _pendingUsers.removeWhere((u) => u.id == userId);
     _saveUsersToStorage();
-    if (rejectedUser != null) {
-      unawaited(_propagateUserToCloud(rejectedUser));
-    } else if (deleteFromCloud) {
-      BackendManager.instance.deleteDocument('users', userId);
+    if (deleteFromCloud) {
+      if (target != null) {
+        unawaited(_deleteUserFromCloud(target));
+      } else {
+        BackendManager.instance.deleteDocument('users', userId);
+      }
     }
     notifyListeners();
   }
@@ -1817,15 +2060,11 @@ class AuthProvider extends ChangeNotifier {
       final user = _approvedUsers[index];
       if (user.role == UserRole.proprietor && !user.hasCustomAccess) return;
 
-      final removedTombstone = user.copyWith(
-        status: UserAccountStatus.removed,
-        updatedAt: DateTime.now(),
-      );
       _approvedUsers.removeAt(index);
       _saveUsersToStorage();
-      // Immediately write the 'removed' tombstone across all matching cloud
-      // user docs so every other device removes them and kicks out active sessions.
-      unawaited(_propagateUserToCloud(removedTombstone));
+      if (deleteFromCloud) {
+        unawaited(_deleteUserFromCloud(user));
+      }
 
       if (_currentUser?.id == userId) {
         _currentUser = null;
@@ -1856,8 +2095,8 @@ class AuthProvider extends ChangeNotifier {
   /// Keeps the cloud 'removed' tombstone in place after an Undo window expires
   /// so offline devices also prune and revoke the removed user upon reconnecting.
   void commitUserCloudDeletion(String userId) {
-    // Tombstone already propagated in dismissStaff; intentionally retained so
-    // real-time & delayed listeners across all devices observe status='removed'.
+    if (!canManageTeam) return;
+    BackendManager.instance.deleteDocument('users', userId);
   }
 
   /// Allows any signed-in user to securely change their own password after

@@ -151,7 +151,7 @@ class _TeamViewState extends State<TeamView> {
                           ),
                           SizedBox(width: 4),
                           Text(
-                            'STAFF ACTION REQUIRED',
+                            'PENDING APPROVAL',
                             style: TextStyle(
                               color: Colors.black,
                               fontWeight: FontWeight.w700,
@@ -172,7 +172,7 @@ class _TeamViewState extends State<TeamView> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '${pendingList.length} Staff Registration${pendingList.length == 1 ? '' : 's'} Awaiting Authorization',
+                  '${pendingList.length} Pending Request${pendingList.length == 1 ? '' : 's'}',
                   style: AppTypography.titleMedium(isDark).copyWith(
                     fontWeight: FontWeight.bold,
                     fontSize: 13.5,
@@ -370,7 +370,7 @@ class _TeamViewState extends State<TeamView> {
                   showStaffManagementSheet(context, initialTabIndex: 1),
               icon: const Icon(Icons.people_outline_rounded, size: 15),
               label: Text(
-                'View Active Roster (${allMembers.length})',
+                'Staff Access Control (${allMembers.length})',
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -427,7 +427,7 @@ class _TeamViewState extends State<TeamView> {
                       Icon(Icons.admin_panel_settings_outlined, size: 14),
                       SizedBox(width: 5),
                       Text(
-                        'Manage Roles & Access',
+                        'Staff Access Control',
                         maxLines: 1,
                         style: TextStyle(
                           fontSize: AppSizes.compactButtonFontSize,
@@ -555,7 +555,11 @@ class _TeamViewState extends State<TeamView> {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      '${m.email}  ·  ${m.phone}',
+                      m.email.endsWith('@phone.assistinteriors.in') ||
+                              m.email.endsWith('.local') ||
+                              m.email.isEmpty
+                          ? m.phone
+                          : '${m.email}  ·  ${m.phone}',
                       style: AppTypography.bodySmall(isDark),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -713,7 +717,7 @@ class _TeamViewState extends State<TeamView> {
             icon: const Icon(Icons.tune_rounded, size: 15),
             label: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text(AppStrings.tr('Edit Role & Access'), maxLines: 1),
+              child: Text(AppStrings.tr('Edit Role'), maxLines: 1),
             ),
             onPressed: () {
               Navigator.of(dialogCtx).pop();

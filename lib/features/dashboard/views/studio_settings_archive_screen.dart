@@ -143,7 +143,7 @@ class _StudioSettingsArchiveScreenState
       appBar: AppBar(
         titleSpacing: 8,
         title: Text(
-          'Studio Settings & Media Archive',
+          'Settings & Archive',
           style: AppTypography.titleLarge(isDark)
               .copyWith(fontWeight: FontWeight.w700),
         ),
@@ -473,7 +473,7 @@ class _StudioSettingsArchiveScreenState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Backend Media & CAD Retention Policies',
+                      'Media Retention',
                       style: AppTypography.titleMedium(isDark)
                           .copyWith(fontWeight: FontWeight.w700),
                     ),
@@ -490,7 +490,7 @@ class _StudioSettingsArchiveScreenState
 
           // Site Photo Retention Period (6 Months Default vs 12 Months Option)
           Text(
-            'UPLOADED SITE PHOTOS RETENTION PERIOD',
+            'SITE PHOTOS',
             style: AppTypography.labelSmall(isDark).copyWith(
               fontSize: 11,
               fontWeight: FontWeight.w800,
@@ -556,7 +556,7 @@ class _StudioSettingsArchiveScreenState
 
           // CAD & 3D Render Retention Period
           Text(
-            'CAD DRAWINGS, GFC SETS & 3D RENDERS RETENTION PERIOD',
+            'CAD & RENDERS',
             style: AppTypography.labelSmall(isDark).copyWith(
               fontSize: 11,
               fontWeight: FontWeight.w800,
@@ -646,7 +646,7 @@ class _StudioSettingsArchiveScreenState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Project-Segmented Photo Hierarchy Archive',
+                          'Photo Archive',
                           style: AppTypography.titleMedium(isDark)
                               .copyWith(fontWeight: FontWeight.w700),
                         ),

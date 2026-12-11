@@ -338,19 +338,29 @@ void main() {
       expect(await liveStaffDevice.loginAsync(targetPhone, targetPass), isTrue);
       expect(liveStaffDevice.currentRole, UserRole.projectManager);
 
-      // 8. Proprietor REMOVES (dismisses) staff -> immediately kicked out across
-      //    all devices via 'removed' tombstone and permanently blocked!
+      // 8. Proprietor REMOVES (dismisses) staff -> document is DELETED from
+      //    Firestore AND active sessions on other devices are immediately
+      //    kicked out and permanently blocked!
       final toRemove = proprietorDevice.approvedUsers.firstWhere(
         (u) => AuthProvider.normalizePhone(u.phone) == targetPhone,
       );
-      final removedTombstone = toRemove.copyWith(
-        status: UserAccountStatus.removed,
-        updatedAt: DateTime.now(),
-      );
       proprietorDevice.dismissStaff(toRemove.id);
-      cloud.pushFromDevice(
-        proprietorDevice,
-        extraPropagated: [removedTombstone],
+      // Mirror _deleteUserFromCloud deleting the user doc from Firestore
+      cloud.usersCollection.removeWhere(
+        (docId, data) =>
+            docId == toRemove.id ||
+            AuthProvider.normalizePhone((data['phone'] ?? '').toString()) ==
+                targetPhone,
+      );
+      cloud.pushFromDevice(proprietorDevice);
+      expect(
+        cloud.usersCollection.values.any(
+          (d) =>
+              AuthProvider.normalizePhone((d['phone'] ?? '').toString()) ==
+              targetPhone,
+        ),
+        isFalse,
+        reason: 'Dismissed user document must be deleted from database',
       );
       cloud.broadcastToDevice(liveStaffDevice);
 
@@ -360,6 +370,34 @@ void main() {
         await liveStaffDevice.loginAsync(targetPhone, targetPass),
         isFalse,
       );
+
+      // 9. Dismissed user re-submits Request Access with a NEW password,
+      //    appears on Proprietor's pending list, gets re-approved as Sales,
+      //    and logs right back in!
+      const newPass = 'ReboundPass#789';
+      final reRequested = await liveStaffDevice.signUpWithCloud(
+        fullName: 'Staff Re-Applicant',
+        phone: targetPhone,
+        requestedRole: UserRole.sales,
+        password: newPass,
+      );
+      expect(reRequested.status, UserAccountStatus.pendingApproval);
+      cloud.pushFromDevice(liveStaffDevice);
+      cloud.broadcastToDevice(proprietorDevice);
+
+      final rePendingOnProp = proprietorDevice.pendingUsers.firstWhere(
+        (u) => AuthProvider.normalizePhone(u.phone) == targetPhone,
+      );
+      expect(
+        proprietorDevice.approveUser(rePendingOnProp.id, UserRole.sales),
+        isTrue,
+      );
+      cloud.pushFromDevice(proprietorDevice);
+      cloud.broadcastToDevice(liveStaffDevice);
+
+      expect(await liveStaffDevice.loginAsync(targetPhone, newPass), isTrue);
+      expect(liveStaffDevice.isAuthenticated, isTrue);
+      expect(liveStaffDevice.currentRole, UserRole.sales);
     },
   );
 }

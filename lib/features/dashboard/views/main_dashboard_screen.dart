@@ -295,7 +295,7 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
                         : AppColors.lightBorder,
                   ),
                   const SizedBox(width: 20),
-                  Text(AppStrings.tr('ENTERPRISE SUITE'),
+                  Text(AppStrings.tr('STUDIO'),
                     style: AppTypography.bodySmall(isDark).copyWith(
                       letterSpacing: 2.0,
                       fontWeight: FontWeight.w700,

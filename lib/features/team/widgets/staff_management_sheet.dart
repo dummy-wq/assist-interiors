@@ -64,6 +64,16 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
     _activeTab = widget.initialTabIndex;
   }
 
+  String _displayContact(AppUser u) {
+    final e = u.email.trim();
+    final isSynthetic =
+        e.isEmpty ||
+        e.endsWith('@phone.assistinteriors.in') ||
+        e.endsWith('.local');
+    if (isSynthetic) return u.phone;
+    return u.phone.trim().isEmpty ? e : '$e · ${u.phone}';
+  }
+
   void _confirmDismissStaff(
     BuildContext context,
     AuthProvider auth,
@@ -95,7 +105,7 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Revoke Staff Access?',
+                'Remove Staff?',
                 style: AppTypography.titleLarge(isDark),
               ),
             ),
@@ -142,7 +152,7 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                 ),
               );
             },
-            child: const Text('Confirm Dismissal'),
+            child: const Text('Remove'),
           ),
         ],
       ),
@@ -184,13 +194,13 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'Executive Staff Access & Governance',
+                    'Staff Access Control',
                     style: AppTypography.titleLarge(isDark)
                         .copyWith(fontWeight: FontWeight.w700),
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
-                    'Proprietor Command • View All Staff, Authorize Sign-Ups & Dismiss Personnel',
+                    'Manage staff approvals, roles, and access',
                     style: AppTypography.bodySmall(isDark),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -224,13 +234,13 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                       _buildSheetTabItem(
                         tabIndex: 0,
                         icon: Icons.how_to_reg_rounded,
-                        label: 'Pending Requests (${pendingList.length})',
+                        label: 'Pending (${pendingList.length})',
                         isDark: isDark,
                       ),
                       _buildSheetTabItem(
                         tabIndex: 1,
                         icon: Icons.people_outline_rounded,
-                        label: 'Active Directory (${approvedList.length})',
+                        label: 'Staff (${approvedList.length})',
                         isDark: isDark,
                       ),
                       _buildSheetTabItem(
@@ -350,7 +360,7 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${u.email} • ${u.phone}',
+                          _displayContact(u),
                           style: AppTypography.bodySmall(isDark),
                         ),
                       ],
@@ -469,8 +479,8 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                         const SizedBox(height: 4),
                         Text(
                           u.isSuspended
-                              ? '${u.email}  ·  SUSPENDED (Sign-in blocked)'
-                              : '${u.email}  ·  ${AppPermissions.getRoleAccessSummary(u.role, user: u)}',
+                              ? '${_displayContact(u)}  ·  SUSPENDED'
+                              : '${_displayContact(u)}  ·  ${AppPermissions.getRoleAccessSummary(u.role, user: u)}',
                           style: AppTypography.bodySmall(isDark).copyWith(
                             color: u.isSuspended ? AppColors.error : null,
                             fontWeight: u.isSuspended ? FontWeight.w700 : null,
@@ -503,7 +513,7 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                           ),
                           SizedBox(width: 4),
                           Text(
-                            'Master Owner',
+                            'Proprietor',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
@@ -517,14 +527,19 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
               ),
               if (!isProprietorOwner) ...[
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    const btnTextStyle = TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    );
+                    final editBtn = SizedBox(
+                      height: 40,
+                      child: OutlinedButton.icon(
                         style: AppSizes.compactOutlinedStyle(
                           foregroundColor: AppColors.brandPeach,
                           borderColor: AppColors.brandPeach,
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
                         ),
                         onPressed: () {
                           RolePermissionConfigDialog.showForApplicantOrStaff(
@@ -533,61 +548,39 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                             isPendingApproval: false,
                           );
                         },
-                        child: const FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.tune_rounded, size: 14),
-                              SizedBox(width: 4),
-                              Text(
-                                'Edit Role & Access',
-                                maxLines: 1,
-                                style: TextStyle(
-                                  fontSize: AppSizes.compactButtonFontSize,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
+                        icon: const Icon(Icons.tune_rounded, size: 15),
+                        label: const Text(
+                          'Edit Role',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: btnTextStyle,
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton(
+                    );
+                    final resetBtn = SizedBox(
+                      height: 40,
+                      child: OutlinedButton.icon(
                         style: AppSizes.compactOutlinedStyle(
                           foregroundColor: AppColors.warning,
                           borderColor: AppColors.warning.withValues(alpha: 0.7),
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
                         ),
                         onPressed: () => ResetStaffPasswordDialog.show(
                           context,
                           targetUser: u,
                         ),
-                        child: const FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.lock_reset_rounded, size: 14),
-                              SizedBox(width: 4),
-                              Text(
-                                'Reset Password',
-                                maxLines: 1,
-                                style: TextStyle(
-                                  fontSize: AppSizes.compactButtonFontSize,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
+                        icon: const Icon(Icons.lock_reset_rounded, size: 15),
+                        label: const Text(
+                          'Reset Password',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: btnTextStyle,
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton(
+                    );
+                    final suspendBtn = SizedBox(
+                      height: 40,
+                      child: OutlinedButton.icon(
                         key: Key('staff_suspend_toggle_${u.id}'),
                         style: AppSizes.compactOutlinedStyle(
                           foregroundColor: u.isSuspended
@@ -596,7 +589,7 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                           borderColor: u.isSuspended
                               ? AppColors.success
                               : AppColors.warning,
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
                         ),
                         onPressed: () {
                           if (u.isSuspended) {
@@ -617,61 +610,75 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
                             );
                           }
                         },
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                u.isSuspended
-                                    ? Icons.play_circle_outline_rounded
-                                    : Icons.pause_circle_outline_rounded,
-                                size: 14,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                u.isSuspended ? 'Reactivate' : 'Suspend',
-                                maxLines: 1,
-                                style: const TextStyle(
-                                  fontSize: AppSizes.compactButtonFontSize,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
+                        icon: Icon(
+                          u.isSuspended
+                              ? Icons.play_circle_outline_rounded
+                              : Icons.pause_circle_outline_rounded,
+                          size: 15,
+                        ),
+                        label: Text(
+                          u.isSuspended ? 'Reactivate' : 'Suspend',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: btnTextStyle,
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton(
+                    );
+                    final removeBtn = SizedBox(
+                      height: 40,
+                      child: OutlinedButton.icon(
                         style: AppSizes.compactOutlinedStyle(
                           foregroundColor: AppColors.error,
                           borderColor: AppColors.error,
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
                         ),
                         onPressed: () => _confirmDismissStaff(context, auth, u),
-                        child: const FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.person_remove_outlined, size: 14),
-                              SizedBox(width: 4),
-                              Text(
-                                'Dismiss Staff',
-                                maxLines: 1,
-                                style: TextStyle(
-                                  fontSize: AppSizes.compactButtonFontSize,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
+                        icon: const Icon(
+                          Icons.person_remove_outlined,
+                          size: 15,
+                        ),
+                        label: const Text(
+                          'Remove',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: btnTextStyle,
                         ),
                       ),
-                    ),
-                  ],
+                    );
+
+                    if (constraints.maxWidth >= 560) {
+                      return Row(
+                        children: [
+                          Expanded(child: editBtn),
+                          const SizedBox(width: 8),
+                          Expanded(child: resetBtn),
+                          const SizedBox(width: 8),
+                          Expanded(child: suspendBtn),
+                          const SizedBox(width: 8),
+                          Expanded(child: removeBtn),
+                        ],
+                      );
+                    }
+                    return Column(
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(child: editBtn),
+                            const SizedBox(width: 8),
+                            Expanded(child: resetBtn),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(child: suspendBtn),
+                            const SizedBox(width: 8),
+                            Expanded(child: removeBtn),
+                          ],
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ],
             ],
@@ -763,7 +770,7 @@ class _StaffManagementSheetState extends State<StaffManagementSheet> {
             },
             icon: const Icon(Icons.add_moderator_rounded, size: 18),
             label: const Text(
-              'Create New Custom Role',
+              'New Custom Role',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
             ),
           ),
@@ -948,12 +955,12 @@ class PendingApprovalActionRow extends StatelessWidget {
     required this.auth,
     this.dismissLabel = 'Dismiss',
     this.assignLabel = 'Custom Role',
-    this.approveLabel = 'Approve Access',
+    this.approveLabel = 'Approve',
   });
 
   @override
   Widget build(BuildContext context) {
-    const pad = EdgeInsets.symmetric(horizontal: 6);
+    const pad = EdgeInsets.symmetric(horizontal: 10, vertical: 10);
     const labelStyle = TextStyle(
       fontSize: 12.5,
       fontWeight: FontWeight.w700,
@@ -972,7 +979,7 @@ class PendingApprovalActionRow extends StatelessWidget {
               final oldIndex = auth.pendingUsers.indexWhere(
                 (u) => u.id == user.id,
               );
-              auth.rejectUser(user.id, deleteFromCloud: false);
+              auth.rejectUser(user.id);
               AppNotification.showUndo(
                 context,
                 message: 'Registration for ${user.fullName} dismissed.',
@@ -981,7 +988,6 @@ class PendingApprovalActionRow extends StatelessWidget {
                   user,
                   index: oldIndex >= 0 ? oldIndex : null,
                 ),
-                onCommit: () => auth.commitUserCloudDeletion(user.id),
               );
             },
             child: FittedBox(

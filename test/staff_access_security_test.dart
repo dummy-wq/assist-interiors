@@ -49,8 +49,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify alert banner is visible on Proprietor team screen
-      expect(find.text('STAFF ACTION REQUIRED'), findsOneWidget);
-      expect(find.textContaining('Staff Registration'), findsOneWidget);
+      expect(find.text('PENDING APPROVAL'), findsOneWidget);
+      expect(find.textContaining('Pending Request'), findsOneWidget);
       expect(find.textContaining('Review & Authorize'), findsOneWidget);
 
       // Switch to Sales session and verify banner is NOT present
@@ -58,7 +58,7 @@ void main() {
       await tester.pumpWidget(createTestWidget(const TeamView(), authProvider));
       await tester.pumpAndSettle();
 
-      expect(find.text('STAFF ACTION REQUIRED'), findsNothing);
+      expect(find.text('PENDING APPROVAL'), findsNothing);
       expect(find.textContaining('Review & Authorize'), findsNothing);
     },
   );
@@ -96,11 +96,11 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify Sheet is open
-      expect(find.text('Executive Staff Access & Governance'), findsOneWidget);
-      expect(find.textContaining('Pending Requests'), findsOneWidget);
+      expect(find.text('Staff Access Control'), findsOneWidget);
+      expect(find.textContaining('Pending ('), findsOneWidget);
 
-      // Tap Approve Access on first pending applicant
-      final approveBtn = find.widgetWithText(ElevatedButton, 'Approve Access');
+      // Tap Approve on first pending applicant
+      final approveBtn = find.widgetWithText(ElevatedButton, 'Approve');
       expect(approveBtn, findsWidgets);
       await tester.tap(approveBtn.first);
       await tester.pumpAndSettle();
@@ -109,13 +109,13 @@ void main() {
       expect(authProvider.pendingUsers.length, initialPendingCount - 1);
       expect(authProvider.approvedUsers.length, initialApprovedCount + 1);
 
-      // Switch to Active Directory tab
-      final activeTab = find.textContaining('Active Directory');
+      // Switch to Staff tab
+      final activeTab = find.textContaining('Staff (');
       await tester.tap(activeTab);
       await tester.pumpAndSettle();
 
-      // Verify Master Owner is protected and has Master Owner badge
-      expect(find.text('Master Owner'), findsOneWidget);
+      // Verify Proprietor is protected and has Proprietor badge
+      expect(find.text('Proprietor'), findsWidgets);
     },
   );
 
@@ -135,16 +135,16 @@ void main() {
       await tester.pumpWidget(createTestWidget(const TeamView(), authProvider));
       await tester.pumpAndSettle();
 
-      // Open staff governance sheet on Active Directory tab
-      final viewRosterBtn = find.textContaining('View Active Roster');
+      // Open staff access control sheet on Staff tab
+      final viewRosterBtn = find.textContaining('Staff Access Control (');
       await tester.tap(viewRosterBtn.first);
       await tester.pumpAndSettle();
 
       // Verify active directory is displayed
-      expect(find.text('Executive Staff Access & Governance'), findsOneWidget);
+      expect(find.text('Staff Access Control'), findsOneWidget);
       final dismissButtons = find.widgetWithText(
         OutlinedButton,
-        'Dismiss Staff',
+        'Remove',
       );
       expect(dismissButtons, findsWidgets);
 
@@ -158,16 +158,16 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify confirmation dialog
-      expect(find.text('Revoke Staff Access?'), findsOneWidget);
+      expect(find.text('Remove Staff?'), findsOneWidget);
       expect(
         find.textContaining('Are you sure you want to dismiss'),
         findsOneWidget,
       );
 
-      // Tap Confirm Dismissal
+      // Tap Remove
       final confirmBtn = find.widgetWithText(
         ElevatedButton,
-        'Confirm Dismissal',
+        'Remove',
       );
       await tester.tap(confirmBtn);
       await tester.pumpAndSettle();
