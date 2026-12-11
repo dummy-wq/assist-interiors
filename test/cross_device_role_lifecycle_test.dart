@@ -63,7 +63,7 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({
-      'assist_clean_delivery_wiped_v2': true,
+      'assist_clean_delivery_wiped_v3': true,
     });
     final prefs = await SharedPreferences.getInstance();
     await StorageService.init(prefs);
@@ -104,7 +104,7 @@ void main() {
 
         // Separate isolated SharedPreferences before initializing Device B
         SharedPreferences.setMockInitialValues({
-          'assist_clean_delivery_wiped_v2': true,
+          'assist_clean_delivery_wiped_v3': true,
         });
         await StorageService.init(await SharedPreferences.getInstance());
         final staffDevice = AuthProvider();
@@ -198,7 +198,7 @@ void main() {
       const targetPhone = '9811002205';
       const targetPass = 'StaffPass#123';
       SharedPreferences.setMockInitialValues({
-        'assist_clean_delivery_wiped_v2': true,
+        'assist_clean_delivery_wiped_v3': true,
       });
       await StorageService.init(await SharedPreferences.getInstance());
       final liveStaffDevice = AuthProvider();

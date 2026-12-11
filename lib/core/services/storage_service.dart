@@ -43,7 +43,7 @@ class StorageService {
   static const String _keyPhotoRetentionMonths =
       'assist_photo_retention_months_v1';
   static const String _keyCadRetentionMonths = 'assist_cad_retention_months_v1';
-  static const String _keyCleanDeliveryWipe = 'assist_clean_delivery_wiped_v2';
+  static const String _keyCleanDeliveryWipe = 'assist_clean_delivery_wiped_v3';
   static const String _keyArchivedItems = 'assist_archived_items_v1';
   static const String _keyTrashItems = 'assist_trash_items_v1';
 

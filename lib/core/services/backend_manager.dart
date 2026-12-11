@@ -212,6 +212,14 @@ class BackendManager {
     return _firestoreDb.fetchCollection(collection);
   }
 
+  Future<List<Map<String, dynamic>>?> fetchServerCollection(
+    String collection,
+  ) async {
+    if (!isCloudConnected) return null;
+    if (!await CloudStorageService.ensureAuthenticated()) return null;
+    return _firestoreDb.fetchServerCollection(collection);
+  }
+
   Future<void> syncStudioRetentionSettings({
     required int photoRetentionMonths,
     required int cadRetentionMonths,
@@ -227,10 +235,11 @@ class BackendManager {
     syncStateNotifier.value = CloudSyncState.synced;
   }
 
-  /// Sync all existing local records with Firestore when connecting with an authenticated session.
-  /// - When a Firestore collection is empty, seeds it from local storage.
-  /// - When Firestore already has documents, Firestore is treated as the single source of truth
-  ///   so photos or records deleted on one device are never resurrected from another device's local cache.
+  /// Pulls authoritative Cloud Firestore state into local storage across Web
+  /// and Android whenever connecting with an authenticated session.
+  /// Firestore is ALWAYS the single source of truth — clearing or deleting
+  /// collections in Firestore immediately clears stale local caches instead of
+  /// ever re-uploading old local records back to the cloud.
   Future<void> syncLocalToCloud() async {
     if (!isCloudConnected) {
       syncStateNotifier.value = CloudSyncState.offline;
@@ -243,33 +252,29 @@ class BackendManager {
     }
     syncStateNotifier.value = CloudSyncState.syncing;
     try {
-      await CloudStorageService.syncPendingLocalPhotos();
+      const collectionsToPull = <String>[
+        'projects',
+        'tasks',
+        'vendors',
+        'invoices',
+        'leads',
+        'design_items',
+        'material_requests',
+        'amendments',
+        'expenses',
+        'receipts',
+        'labour_roll',
+        'custom_roles',
+      ];
 
-      final collectionsToSync = <String, List<Map<String, dynamic>>>{
-        'projects': StorageService.getProjects(),
-        'tasks': StorageService.getTasks(),
-        'vendors': StorageService.getVendors(),
-        'invoices': StorageService.getInvoices(),
-        'leads': StorageService.getLeads(),
-        'design_items': StorageService.getDesignItems(),
-        'material_requests': StorageService.getMaterialRequests(),
-        'amendments': StorageService.getAmendments(),
-        'expenses': StorageService.getExpenses(),
-        'receipts': StorageService.getReceipts(),
-        'labour_roll': StorageService.getLabourRoll(),
-        'custom_roles': StorageService.getCustomRoles(),
-      };
-
-      for (final entry in collectionsToSync.entries) {
-        final col = entry.key;
-        final localDocs = entry.value;
-        final remoteDocs = await fetchCollection(col);
-        if (remoteDocs.isEmpty) {
-          if (localDocs.isNotEmpty) {
-            await syncCollection(col, localDocs);
-          }
-        } else {
+      for (final col in collectionsToPull) {
+        final remoteDocs = await fetchServerCollection(col);
+        if (remoteDocs != null) {
           await StorageService.applyRemoteCollection(col, remoteDocs);
+          if (col == 'projects' && remoteDocs.isEmpty) {
+            await StorageService.saveArchivedItems(const []);
+            await StorageService.saveTrashItems(const []);
+          }
         }
       }
 

@@ -342,4 +342,25 @@ class FirestoreDatabaseService implements DatabaseService {
       return const [];
     }
   }
+
+  /// Fetches the authoritative server state of [collection] directly from
+  /// Firestore (`Source.server`). Returns `null` if offline/unauthenticated so
+  /// callers can distinguish "genuinely empty in Firestore" (`[]`) from
+  /// "temporarily offline" (`null`).
+  Future<List<Map<String, dynamic>>?> fetchServerCollection(
+    String collection,
+  ) async {
+    if (!isAuthenticatedSession) return null;
+    try {
+      final snap = await _db
+          .collection(collection)
+          .get(const GetOptions(source: Source.server));
+      return snap.docs
+          .map((d) => unsanitizeFromFirestore({'id': d.id, ...d.data()}))
+          .toList();
+    } catch (e) {
+      debugPrint('Firestore fetchServerCollection($collection) error: $e');
+      return null;
+    }
+  }
 }

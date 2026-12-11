@@ -154,16 +154,16 @@ class AuthProvider extends ChangeNotifier {
   Future<void> refreshCloudDirectory() async {
     if (!BackendManager.instance.isAuthenticatedCloud) return;
     try {
-      final remoteUsers = await BackendManager.instance.fetchCollection(
+      final remoteUsers = await BackendManager.instance.fetchServerCollection(
         'users',
       );
-      if (remoteUsers.isNotEmpty) {
+      if (remoteUsers != null && remoteUsers.isNotEmpty) {
         applyRemoteUsers(remoteUsers);
       }
-      final remoteRoles = await BackendManager.instance.fetchCollection(
+      final remoteRoles = await BackendManager.instance.fetchServerCollection(
         'custom_roles',
       );
-      if (remoteRoles.isNotEmpty) {
+      if (remoteRoles != null) {
         applyRemoteCustomRoles(remoteRoles);
       }
     } catch (e) {
@@ -465,7 +465,6 @@ class AuthProvider extends ChangeNotifier {
   }
 
   void applyRemoteCustomRoles(List<Map<String, dynamic>> remoteDocs) {
-    if (remoteDocs.isEmpty) return;
     _customRoles
       ..clear()
       ..addAll(remoteDocs.map(CustomRoleDefinition.fromMap));

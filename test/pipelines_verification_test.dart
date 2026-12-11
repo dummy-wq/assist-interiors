@@ -10,7 +10,7 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({
-      'assist_clean_delivery_wiped_v2': true,
+      'assist_clean_delivery_wiped_v3': true,
     });
     await StorageService.init(await SharedPreferences.getInstance());
   });
