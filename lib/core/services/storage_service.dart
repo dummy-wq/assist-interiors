@@ -829,7 +829,6 @@ class StorageService {
     String collection,
     List<Map<String, dynamic>> docs,
   ) async {
-    if (docs.isEmpty) return;
     _isApplyingRemoteUpdate = true;
     try {
       final hydrated = docs.map((d) {
@@ -1269,6 +1268,13 @@ class StorageService {
       save: saveExpenses,
       titleOf: (e) => (e['title'] ?? 'Expense').toString(),
     );
+    await cascadeCollection(
+      type: 'labour_roll',
+      current: getLabourRoll(),
+      save: saveLabourRoll,
+      titleOf: (l) =>
+          (l['workerName'] ?? l['name'] ?? 'Muster Roll Entry').toString(),
+    );
 
     if (toTrash) {
       await saveTrashItems(targetList);
@@ -1336,6 +1342,11 @@ class StorageService {
         final list = getExpenses();
         list.insert(0, data);
         await saveExpenses(list);
+        break;
+      case 'labour_roll':
+        final list = getLabourRoll();
+        list.insert(0, data);
+        await saveLabourRoll(list);
         break;
     }
   }

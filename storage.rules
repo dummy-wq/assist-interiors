@@ -7,13 +7,14 @@ service firebase.storage {
     }
 
     function isApprovedStaff() {
-      return isAuthenticated();
+      return isAuthenticated() &&
+        firestore.exists(/databases/(default)/documents/users/$(request.auth.uid)) &&
+        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.status == 'approved';
     }
 
     function isProprietor() {
-      return isAuthenticated() &&
-        (!firestore.exists(/databases/(default)/documents/users/$(request.auth.uid)) ||
-         firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'proprietor');
+      return isApprovedStaff() &&
+        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'proprietor';
     }
 
     // Site inspection photos (reserved 6M default / 12M extended)

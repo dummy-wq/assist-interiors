@@ -946,8 +946,8 @@ class PendingApprovalActionRow extends StatelessWidget {
     super.key,
     required this.user,
     required this.auth,
-    this.dismissLabel = 'Dismiss Request',
-    this.assignLabel = 'Assign / Custom Role',
+    this.dismissLabel = 'Dismiss',
+    this.assignLabel = 'Custom Role',
     this.approveLabel = 'Approve Access',
   });
 
@@ -955,8 +955,8 @@ class PendingApprovalActionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     const pad = EdgeInsets.symmetric(horizontal: 6);
     const labelStyle = TextStyle(
-      fontSize: AppSizes.compactButtonFontSize,
-      fontWeight: FontWeight.w600,
+      fontSize: 12.5,
+      fontWeight: FontWeight.w700,
     );
 
     return Row(

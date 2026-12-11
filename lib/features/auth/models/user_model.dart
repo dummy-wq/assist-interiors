@@ -122,10 +122,9 @@ class AppUser {
       'status': status.name,
       'createdAt': createdAt.toIso8601String(),
       if (updatedAt != null) 'updatedAt': updatedAt!.toIso8601String(),
-      if (customRoleId != null) 'customRoleId': customRoleId,
-      if (customRoleName != null) 'customRoleName': customRoleName,
-      if (customPermissions != null)
-        'customPermissions': customPermissions!.map((p) => p.name).toList(),
+      'customRoleId': customRoleId,
+      'customRoleName': customRoleName,
+      'customPermissions': customPermissions?.map((p) => p.name).toList(),
       if (passwordHash != null) 'passwordHash': passwordHash,
       if (passwordSalt != null) 'passwordSalt': passwordSalt,
       'seenByProprietor': seenByProprietor,

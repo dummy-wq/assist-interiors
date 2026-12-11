@@ -319,15 +319,15 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Custom Roles (0)'), findsOneWidget);
-        expect(find.text('Assign / Custom Role'), findsWidgets);
+        expect(find.text('Custom Role'), findsWidgets);
         expect(auth.unseenPendingCount, 0);
 
         // Verify Dismiss Request, Assign / Custom Role, and Approve Access are aligned in one uniform equal-width row
         final dismissRect = tester.getRect(
-          find.widgetWithText(OutlinedButton, 'Dismiss Request').first,
+          find.widgetWithText(OutlinedButton, 'Dismiss').first,
         );
         final assignRect = tester.getRect(
-          find.widgetWithText(OutlinedButton, 'Assign / Custom Role').first,
+          find.widgetWithText(OutlinedButton, 'Custom Role').first,
         );
         final approveRect = tester.getRect(
           find.widgetWithText(ElevatedButton, 'Approve Access').first,
@@ -341,7 +341,7 @@ void main() {
         expect(assignRect.width, closeTo(approveRect.width, 1.0));
 
         // Open Role & Permission Configuration dialog for Devika (newest pending user -> first card)
-        await tester.tap(find.text('Assign / Custom Role').first);
+        await tester.tap(find.text('Custom Role').first);
         await tester.pumpAndSettle();
 
         // Switch to Create Custom Role tab

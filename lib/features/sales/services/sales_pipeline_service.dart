@@ -6,7 +6,6 @@ import '../../../core/services/backend_manager.dart';
 import '../../../core/services/spreadsheet_service.dart';
 import '../../../core/services/storage_service.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/utils/currency_utils.dart';
 import '../../dashboard/widgets/mobile_action_sheets.dart';
 
 /// Centralized service orchestrating the interior sales pipeline:
@@ -114,7 +113,7 @@ class SalesPipelineService {
         : clientName;
 
     final rawBudget = (lead['estValue'] as String? ?? '').trim();
-    final budgetStr = rawBudget.isNotEmpty ? rawBudget : '₹ 25,00,000';
+    final budgetStr = rawBudget.isNotEmpty ? rawBudget : '₹ 0';
     final locationStr = (lead['location'] as String? ?? 'Site Location').trim();
     final scopeStr = (lead['scope'] as String? ?? 'Turnkey Site').trim();
 
@@ -165,10 +164,10 @@ class SalesPipelineService {
         'startDate': DateFormat('dd MMM yyyy').format(DateTime.now()),
         'endDate': DateFormat('dd MMM yyyy')
             .format(DateTime.now().add(const Duration(days: 120))),
-        'progress': 0.10,
+        'progress': 0.0,
         'spent': '₹ 0',
-        'pm': 'Assigned PM',
-        'supervisor': 'Site Supervisor',
+        'pm': 'Unassigned',
+        'supervisor': 'Unassigned',
         'handover': DateFormat('dd MMM yyyy')
             .format(DateTime.now().add(const Duration(days: 120))),
         'color': swatch['color'],
@@ -191,46 +190,6 @@ class SalesPipelineService {
       AppConstants.preExistingProjects.insert(0, projName);
     }
     await BackendManager.instance.createProject(ProjectModel.fromMap(project));
-
-    // -------------------------------------------------------------------------
-    // 3. MATERIALS TAB: Auto-seed Phase 1 Core Procurement Requisition
-    // -------------------------------------------------------------------------
-    final materialRequests = StorageService.getMaterialRequests();
-    final materialReqName =
-        'Phase 1 Core Procurement: Cement, GI Drywall Channels & Conduiting';
-    String? createdMaterialRequestId;
-    if (!materialRequests.any(
-      (m) => m['project'] == projName && m['itemName'] == materialReqName,
-    )) {
-      final mrId = 'MR-${DateTime.now().millisecondsSinceEpoch % 100000}';
-      createdMaterialRequestId = mrId;
-      final parsedProjBudget = CurrencyUtils.parseBudget(budgetStr);
-      final estCoreProcurement = parsedProjBudget > 0
-          ? (parsedProjBudget * 0.072).round()
-          : 180000;
-      final newMatReq = {
-        'id': mrId,
-        'itemName': materialReqName,
-        'category': 'Civil & Masonry',
-        'project': projName,
-        'projectId': project['id'],
-        'quantity': 'Initial BOQ Indent',
-        'urgency': 'Standard',
-        'status': 'Pending Approval',
-        'approvalStatus': 'Pending Approval',
-        'requestedBy': 'Sales Handover / PM',
-        'assignedSupplier': 'Studio Vendor Network',
-        'estimatedCost': CurrencyUtils.formatInr(estCoreProcurement),
-        'requestDate': DateFormat('dd MMM yyyy').format(DateTime.now()),
-        'requiredDate': DateFormat('dd MMM yyyy')
-            .format(DateTime.now().add(const Duration(days: 14))),
-        'notes': 'Phase 1 core site materials requisition initiated upon BOQ approval.',
-        'color': AppColors.warning,
-        'createdAt': DateTime.now().toIso8601String(),
-      };
-      materialRequests.insert(0, newMatReq);
-      await StorageService.saveMaterialRequests(materialRequests);
-    }
 
     project['originLeadId'] = leadId;
     await StorageService.saveProjects(currentProjects);
@@ -279,7 +238,7 @@ class SalesPipelineService {
       'lead': updatedLead,
       'createdProjectId': createdProjectId,
       'createdDesignId': null,
-      'createdMaterialRequestId': createdMaterialRequestId,
+      'createdMaterialRequestId': null,
       'createdInvoiceId': null,
     };
   }

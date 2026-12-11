@@ -314,7 +314,7 @@ class AuthProvider extends ChangeNotifier {
         } else {
           final existing = _approvedUsers[idx];
           _approvedUsers[idx] = remoteUser.copyWith(
-            id: existing.id,
+            id: remoteUser.id.isNotEmpty ? remoteUser.id : existing.id,
             passwordHash: remoteUser.passwordHash ?? existing.passwordHash,
             passwordSalt: remoteUser.passwordSalt ?? existing.passwordSalt,
           );
@@ -334,7 +334,7 @@ class AuthProvider extends ChangeNotifier {
         } else {
           final existing = _approvedUsers[idx];
           _approvedUsers[idx] = remoteUser.copyWith(
-            id: existing.id,
+            id: remoteUser.id.isNotEmpty ? remoteUser.id : existing.id,
             passwordHash: remoteUser.passwordHash ?? existing.passwordHash,
             passwordSalt: remoteUser.passwordSalt ?? existing.passwordSalt,
           );
@@ -345,15 +345,27 @@ class AuthProvider extends ChangeNotifier {
           changed = true;
         }
       } else if (remoteUser.status == UserAccountStatus.pendingApproval) {
+        final wasApproved = _approvedUsers.any(
+          (u) => _isSameUserRecord(u, remoteUser),
+        );
+        if (wasApproved) {
+          _approvedUsers.removeWhere((u) => _isSameUserRecord(u, remoteUser));
+          if (_currentUser != null &&
+              _isSameUserRecord(_currentUser!, remoteUser)) {
+            currentSessionRevoked = true;
+            revocationReason =
+                'This account is pending approval by the Proprietor.';
+          }
+          changed = true;
+        }
         final alreadyPending = _pendingUsers.any(
           (u) => _isSameUserRecord(u, remoteUser),
         );
-        final alreadyApproved = _approvedUsers.any(
-          (u) => _isSameUserRecord(u, remoteUser),
-        );
-        if (!alreadyPending && !alreadyApproved) {
+        if (!alreadyPending) {
           _pendingUsers.insert(0, remoteUser);
-          newlyArrivedPending = remoteUser;
+          if (!wasApproved) {
+            newlyArrivedPending = remoteUser;
+          }
           changed = true;
         }
       }
@@ -392,6 +404,32 @@ class AuthProvider extends ChangeNotifier {
     _customRoles
       ..clear()
       ..addAll(remoteDocs.map(CustomRoleDefinition.fromMap));
+    StorageService.saveCustomRoles(
+      _customRoles.map((r) => r.toMap()).toList(),
+    );
+    bool usersUpdated = false;
+    for (int i = 0; i < _approvedUsers.length; i++) {
+      final u = _approvedUsers[i];
+      if (u.customRoleId != null) {
+        final match = _customRoles.where((r) => r.id == u.customRoleId);
+        if (match.isNotEmpty) {
+          final roleDef = match.first;
+          _approvedUsers[i] = u.copyWith(
+            customRoleName: roleDef.name,
+            customPermissions: Set<AppPermissionKey>.from(roleDef.permissions),
+          );
+          if (_currentUser != null && _isSameUserRecord(_currentUser!, u)) {
+            _currentUser = _approvedUsers[i];
+          }
+          usersUpdated = true;
+        }
+      }
+    }
+    if (usersUpdated) {
+      StorageService.saveApprovedUsers(
+        _approvedUsers.map((u) => u.toMap()).toList(),
+      );
+    }
     notifyListeners();
   }
 
@@ -792,22 +830,20 @@ class AuthProvider extends ChangeNotifier {
       await refreshCloudDirectory();
     }
 
-    // 1. Check local approved directory when salted password hash is present
+    // 1. Check local approved directory ONLY in offline/test mode (Firebase.apps.isEmpty).
+    // When Firebase is active, non-Proprietor logins MUST authenticate with
+    // Firebase Auth first and fetch live /users/{uid} status & role from
+    // Firestore so we never log in a suspended/removed user or overwrite a
+    // Proprietor's remote role/permission changes with stale local cache!
     final localCandidates = _approvedUsers
         .where((u) => _matchesIdentifier(u, cleanId))
         .toList();
-    if (localCandidates.isNotEmpty &&
+    if (Firebase.apps.isEmpty &&
+        localCandidates.isNotEmpty &&
         localCandidates.first.passwordHash != null &&
         localCandidates.first.passwordSalt != null) {
       final ok = login(cleanId, password, syncFirebase: false);
       if (ok && _currentUser != null) {
-        if (Firebase.apps.isNotEmpty) {
-          await _signInFirebaseSession(
-            _currentUser!.email,
-            password,
-            _currentUser!,
-          );
-        }
         return true;
       }
       if (!_isBuiltInProprietorCredentials(cleanId, password)) {
@@ -850,9 +886,14 @@ class AuthProvider extends ChangeNotifier {
       return true;
     }
 
-    // 3. Block pending accounts explicitly before attempting Firebase fallback
-    if (_pendingUsers.any((u) => _matchesIdentifier(u, cleanId))) {
-      _lastAuthError = 'This account is pending approval by the Proprietor. Please wait for authorization.';
+    // 3. In offline/test mode (no Firebase), block locally-pending accounts.
+    // When Firebase is active, always authenticate first so we can fetch the
+    // live /users/{uid} status from Firestore (the Proprietor may have already
+    // approved this account on another device).
+    if (Firebase.apps.isEmpty &&
+        _pendingUsers.any((u) => _matchesIdentifier(u, cleanId))) {
+      _lastAuthError =
+          'This account is pending approval by the Proprietor. Please wait for authorization.';
       return false;
     }
 
@@ -927,6 +968,9 @@ class AuthProvider extends ChangeNotifier {
             final hydrated = resolvedUser.copyWith(
               passwordHash: resolvedUser.passwordHash ?? hash,
               passwordSalt: resolvedUser.passwordSalt ?? salt,
+            );
+            _pendingUsers.removeWhere(
+              (u) => _isSameUserRecord(u, hydrated),
             );
             final idx = _approvedUsers.indexWhere(
               (u) => _isSameUserRecord(u, hydrated),
@@ -1094,11 +1138,16 @@ class AuthProvider extends ChangeNotifier {
       }
       final uid = cred.user?.uid;
       if (uid != null) {
-        await FirebaseFirestore.instance.collection('users').doc(uid).set({
-          ...localUser.toMap(),
-          'id': uid,
-          'updatedAt': DateTime.now().toIso8601String(),
-        }, SetOptions(merge: true));
+        // Only write to /users/{uid} if this is the canonical Proprietor login;
+        // staff logins never overwrite Firestore's Proprietor-managed role/status.
+        if (localUser.role == UserRole.proprietor &&
+            !localUser.hasCustomAccess) {
+          await FirebaseFirestore.instance.collection('users').doc(uid).set({
+            ...localUser.toMap(),
+            'id': uid,
+            'updatedAt': DateTime.now().toIso8601String(),
+          }, SetOptions(merge: true));
+        }
         BackendManager.setSyncState(CloudSyncState.synced);
         _startCloudRealtimeSyncIfReady();
         await BackendManager.instance.syncLocalToCloud();
@@ -1417,6 +1466,7 @@ class AuthProvider extends ChangeNotifier {
     );
     _customRoles[idx] = updatedRole;
 
+    final now = DateTime.now();
     for (int i = 0; i < _approvedUsers.length; i++) {
       final u = _approvedUsers[i];
       if (u.customRoleId == roleId) {
@@ -1425,10 +1475,12 @@ class AuthProvider extends ChangeNotifier {
           customPermissions: Set<AppPermissionKey>.from(
             updatedRole.permissions,
           ),
+          updatedAt: now,
         );
         if (_currentUser?.id == u.id) {
           _currentUser = _approvedUsers[i];
         }
+        unawaited(_propagateUserToCloud(_approvedUsers[i]));
       }
     }
 
@@ -1568,10 +1620,12 @@ class AuthProvider extends ChangeNotifier {
     final restored = (originalPendingSnapshot ?? target).copyWith(
       status: UserAccountStatus.pendingApproval,
       seenByProprietor: true,
+      updatedAt: DateTime.now(),
     );
     final insertIdx = (index ?? 0).clamp(0, _pendingUsers.length);
     _pendingUsers.insert(insertIdx, restored);
     _saveUsersToStorage();
+    unawaited(_propagateUserToCloud(restored));
     notifyListeners();
     return true;
   }
