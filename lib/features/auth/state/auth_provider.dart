@@ -373,6 +373,7 @@ class AuthProvider extends ChangeNotifier {
     }
 
     if (changed) {
+      _deduplicateProprietorAccounts();
       StorageService.saveApprovedUsers(
         _approvedUsers.map((u) => u.toMap()).toList(),
       );
@@ -416,6 +417,46 @@ class AuthProvider extends ChangeNotifier {
     super.dispose();
   }
 
+  void _deduplicateProprietorAccounts() {
+    final proprietors = _approvedUsers
+        .where((u) => u.role == UserRole.proprietor && !u.hasCustomAccess)
+        .toList();
+    if (proprietors.length <= 1) return;
+
+    // Keep only the single canonical Proprietor account (9900002257 if present,
+    // otherwise the currently signed-in proprietor or the first entry).
+    final canonical = proprietors.firstWhere(
+      (u) => normalizePhone(u.phone) == '9900002257',
+      orElse: () => proprietors.firstWhere(
+        (u) => _currentUser != null && u.id == _currentUser!.id,
+        orElse: () => proprietors.first,
+      ),
+    );
+
+    final extras = proprietors.where((u) => u.id != canonical.id).toList();
+    _approvedUsers.removeWhere(
+      (u) => extras.any((e) => e.id == u.id),
+    );
+
+    if (isAuthenticated &&
+        currentRole == UserRole.proprietor &&
+        BackendManager.instance.isAuthenticatedCloud) {
+      for (final extra in extras) {
+        final tombstone = extra.copyWith(
+          status: UserAccountStatus.removed,
+          updatedAt: DateTime.now(),
+        );
+        unawaited(
+          BackendManager.instance.upsertCollectionRecord(
+            'users',
+            extra.id,
+            tombstone.toMap(),
+          ),
+        );
+      }
+    }
+  }
+
   void _loadPersistedUsers() {
     final storedApproved = StorageService.getApprovedUsers();
     _approvedUsers
@@ -426,6 +467,7 @@ class AuthProvider extends ChangeNotifier {
     _pendingUsers
       ..clear()
       ..addAll(storedPending.map(AppUser.fromMap));
+    _deduplicateProprietorAccounts();
   }
 
   void _loadPersistedCustomRoles() {

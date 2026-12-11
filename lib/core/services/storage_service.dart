@@ -43,7 +43,7 @@ class StorageService {
   static const String _keyPhotoRetentionMonths =
       'assist_photo_retention_months_v1';
   static const String _keyCadRetentionMonths = 'assist_cad_retention_months_v1';
-  static const String _keyCleanDeliveryWipe = 'assist_clean_delivery_wiped_v1';
+  static const String _keyCleanDeliveryWipe = 'assist_clean_delivery_wiped_v2';
   static const String _keyArchivedItems = 'assist_archived_items_v1';
   static const String _keyTrashItems = 'assist_trash_items_v1';
 
@@ -716,6 +716,8 @@ class StorageService {
     await _prefs?.remove(_keyMaterialRequests);
     await _prefs?.remove(_keyAmendments);
     await _prefs?.remove(_keyLabourRoll);
+    await _prefs?.remove(_keyArchivedItems);
+    await _prefs?.remove(_keyTrashItems);
     final customKeys = _prefs?.getStringList(_keyCustomDropdownRegistry) ?? [];
     for (final k in customKeys) {
       await _prefs?.remove('$_keyCustomDropdownPrefix$k');
