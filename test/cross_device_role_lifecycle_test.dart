@@ -79,11 +79,18 @@ void main() {
     () async {
       final cloud = SimulatedCloudBus();
 
-      // 1. Device A: Proprietor logs in with 9900002257 / password123
+      // 1. Device A: Proprietor registers & logs in with a real password
       final proprietorDevice = AuthProvider();
+      await proprietorDevice.registerProprietor(
+        fullName: 'Proprietor',
+        email: 'proprietor@assistinteriors.local',
+        phone: '9900002257',
+        password: 'RealNewPassword#99',
+      );
+      proprietorDevice.logout();
       final propLoggedIn = await proprietorDevice.loginAsync(
         '9900002257',
-        'password123',
+        'RealNewPassword#99',
       );
       expect(propLoggedIn, isTrue);
       expect(proprietorDevice.currentRole, UserRole.proprietor);

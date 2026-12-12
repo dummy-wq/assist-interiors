@@ -994,19 +994,6 @@ class AuthProvider extends ChangeNotifier {
     return false;
   }
 
-  static bool _isBuiltInProprietorCredentials(
-    String identifier,
-    String password,
-  ) {
-    final lower = identifier.trim().toLowerCase();
-    final isPropId =
-        normalizePhone(identifier) == '9900002257' ||
-        lower == 'proprietor@assistinteriors.local' ||
-        lower == '9900002257@phone.assistinteriors.in';
-    return isPropId &&
-        (password == 'password123' || password == 'password 123');
-  }
-
   /// Signs in across both local cache and live Firebase Auth / Firestore `/users`
   /// so accounts created or approved on another device can sign in seamlessly.
   Future<bool> loginAsync(String identifier, String password) async {
@@ -1049,47 +1036,10 @@ class AuthProvider extends ChangeNotifier {
       if (ok && _currentUser != null) {
         return true;
       }
-      if (!_isBuiltInProprietorCredentials(cleanId, password)) {
-        return false;
-      }
+      return false;
     }
 
-    // 2. Built-in Proprietor login (9900002257 / password123)
-    if (_isBuiltInProprietorCredentials(cleanId, password)) {
-      _clearLockoutState();
-      _lastAuthError = null;
-      _approvedUsers.removeWhere((u) => normalizePhone(u.phone) == '9900002257');
-      _pendingUsers.removeWhere((u) => normalizePhone(u.phone) == '9900002257');
-      final salt = SecurityHash.generateSalt();
-      final hash = SecurityHash.hashPassword(password, salt);
-      final proprietor = AppUser(
-        id: 'prop_9900002257',
-        fullName: 'Proprietor',
-        email: 'proprietor@assistinteriors.local',
-        phone: '9900002257',
-        role: UserRole.proprietor,
-        status: UserAccountStatus.approved,
-        createdAt: DateTime.now(),
-        passwordHash: hash,
-        passwordSalt: salt,
-        seenByProprietor: true,
-      );
-      _approvedUsers.add(proprietor);
-      _currentUser = proprietor;
-      _saveUsersToStorage();
-      unawaited(StorageService.saveCurrentUserId(proprietor.id));
-      notifyListeners();
-      if (Firebase.apps.isNotEmpty) {
-        await _signInFirebaseSession(
-          proprietor.email,
-          password,
-          proprietor,
-        );
-      }
-      return true;
-    }
-
-    // 3. In offline/test mode (no Firebase), block locally-pending accounts.
+    // 2. In offline/test mode (no Firebase), block locally-pending accounts.
     // When Firebase is active, always authenticate first so we can fetch the
     // live /users/{uid} status from Firestore (the Proprietor may have already
     // approved this account on another device).
@@ -1128,6 +1078,10 @@ class AuthProvider extends ChangeNotifier {
         final baseEmail = phoneToAuthEmail(cleanId);
         if (!candidates.contains(baseEmail)) {
           candidates.add(baseEmail);
+        }
+        if (normPhone == '9900002257' &&
+            !candidates.contains('proprietor@assistinteriors.local')) {
+          candidates.add('proprietor@assistinteriors.local');
         }
       }
 
@@ -1370,20 +1324,8 @@ class AuthProvider extends ChangeNotifier {
               email: email,
               password: password,
             );
-          } on FirebaseAuthException catch (createErr) {
-            if (createErr.code == 'email-already-in-use' &&
-                email == 'proprietor@assistinteriors.local' &&
-                (password == 'password123' || password == 'password 123')) {
-              final altPassword =
-                  password == 'password123' ? 'password 123' : 'password123';
-              cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
-                email: email,
-                password: altPassword,
-              );
-              await cred.user?.updatePassword(password);
-            } else {
-              rethrow;
-            }
+          } on FirebaseAuthException catch (_) {
+            rethrow;
           }
         } else {
           rethrow;

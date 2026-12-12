@@ -179,6 +179,13 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         final auth = AuthProvider();
+        await auth.registerProprietor(
+          fullName: 'Proprietor',
+          email: 'proprietor@assistinteriors.local',
+          phone: '9900002257',
+          password: 'RealNewPassword#99',
+        );
+        auth.logout();
         await tester.pumpWidget(
           ChangeNotifierProvider<AuthProvider>.value(
             value: auth,
@@ -194,6 +201,7 @@ void main() {
         expect(find.text('Staff Sign In'), findsOneWidget);
         expect(find.text('Request Access'), findsOneWidget);
 
+        // Old hardcoded fallback password must be rejected
         await tester.enterText(
           find.byKey(const Key('login_identifier_field')),
           '9900002257',
@@ -201,6 +209,15 @@ void main() {
         await tester.enterText(
           find.byKey(const Key('login_password_field')),
           'password 123',
+        );
+        await tester.tap(find.byKey(const Key('auth_submit_btn')));
+        await tester.pumpAndSettle();
+        expect(auth.isAuthenticated, isFalse);
+
+        // New real password succeeds
+        await tester.enterText(
+          find.byKey(const Key('login_password_field')),
+          'RealNewPassword#99',
         );
         await tester.tap(find.byKey(const Key('auth_submit_btn')));
         await tester.pumpAndSettle();
@@ -286,7 +303,7 @@ void main() {
         expect(find.text('Request Submitted'), findsOneWidget);
         expect(auth.pendingUsers.length, 1);
 
-        // Return to Sign In and log in as Proprietor via email
+        // Return to Sign In and log in as Proprietor via phone
         await tester.tap(find.text('Back to Sign In'));
         await tester.pumpAndSettle();
 
@@ -296,7 +313,7 @@ void main() {
         );
         await tester.enterText(
           find.byKey(const Key('login_password_field')),
-          'password 123',
+          'RealNewPassword#99',
         );
         await tester.tap(find.byKey(const Key('auth_submit_btn')));
         await tester.pumpAndSettle();
