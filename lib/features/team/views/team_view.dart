@@ -599,44 +599,59 @@ class _TeamViewState extends State<TeamView> {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 40,
-                height: 40,
-                child: IconButton(
-                  padding: EdgeInsets.zero,
-                  style: IconButton.styleFrom(
-                    backgroundColor:
-                        (isDark
-                                ? AppColors.darkCardElevated
-                                : AppColors.lightBackground)
-                            .withValues(alpha: 0.9),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: AppSizes.borderRadiusMd,
-                      side: BorderSide(
-                        color:
-                            (isDark
-                                    ? AppColors.darkBorder
-                                    : AppColors.lightBorder)
-                                .withValues(alpha: 0.8),
-                        width: 0.8,
+              if (!_isCurrentUser(m, auth)) ...[
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: IconButton(
+                    padding: EdgeInsets.zero,
+                    style: IconButton.styleFrom(
+                      backgroundColor:
+                          (isDark
+                                  ? AppColors.darkCardElevated
+                                  : AppColors.lightBackground)
+                              .withValues(alpha: 0.9),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: AppSizes.borderRadiusMd,
+                        side: BorderSide(
+                          color:
+                              (isDark
+                                      ? AppColors.darkBorder
+                                      : AppColors.lightBorder)
+                                  .withValues(alpha: 0.8),
+                          width: 0.8,
+                        ),
                       ),
                     ),
-                  ),
-                  icon: const Icon(Icons.phone_outlined, size: 18),
-                  tooltip: 'Dial ${m.fullName}',
-                  onPressed: () => PhoneCallService.dialNumber(
-                    context,
-                    phoneNumber: m.phone,
-                    contactName: m.fullName,
+                    icon: const Icon(Icons.phone_outlined, size: 18),
+                    tooltip: 'Dial ${m.fullName}',
+                    onPressed: () => PhoneCallService.dialNumber(
+                      context,
+                      phoneNumber: m.phone,
+                      contactName: m.fullName,
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
       ),
     );
+  }
+
+  bool _isCurrentUser(AppUser m, AuthProvider auth) {
+    final current = auth.currentUser;
+    if (current == null) return false;
+    if (current.id.isNotEmpty && current.id == m.id) return true;
+    final currentPhone = AuthProvider.normalizePhone(current.phone);
+    final memberPhone = AuthProvider.normalizePhone(m.phone);
+    if (currentPhone.isNotEmpty && currentPhone == memberPhone) return true;
+    final currentEmail = current.email.trim().toLowerCase();
+    final memberEmail = m.email.trim().toLowerCase();
+    if (currentEmail.isNotEmpty && currentEmail == memberEmail) return true;
+    return false;
   }
 
   void _showMemberExpandedBox(
@@ -787,25 +802,26 @@ class _TeamViewState extends State<TeamView> {
             },
           ),
         ],
-        ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.brandPeach,
-            foregroundColor: Colors.black,
+        if (!_isCurrentUser(m, auth))
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.brandPeach,
+              foregroundColor: Colors.black,
+            ),
+            icon: const Icon(Icons.phone_rounded, size: 15),
+            label: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('Dial Staff', maxLines: 1),
+            ),
+            onPressed: () {
+              Navigator.of(dialogCtx).pop();
+              PhoneCallService.dialNumber(
+                context,
+                phoneNumber: m.phone,
+                contactName: m.fullName,
+              );
+            },
           ),
-          icon: const Icon(Icons.phone_rounded, size: 15),
-          label: const FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text('Dial Staff', maxLines: 1),
-          ),
-          onPressed: () {
-            Navigator.of(dialogCtx).pop();
-            PhoneCallService.dialNumber(
-              context,
-              phoneNumber: m.phone,
-              contactName: m.fullName,
-            );
-          },
-        ),
       ],
     );
   }
