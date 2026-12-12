@@ -19,6 +19,10 @@ class StorageService {
   static final ValueNotifier<int> cloudSyncNotifier = ValueNotifier<int>(0);
   static bool _isApplyingRemoteUpdate = false;
 
+  /// True while the active session is suspended by the Proprietor — blocks all
+  /// local and cloud mutations immediately.
+  static bool isSessionSuspended = false;
+
   static const String _keyProjects = 'assist_projects_v1';
   static const String _keyTasks = 'assist_tasks_v1';
   static const String _keyVendors = 'assist_vendors_v1';
@@ -136,6 +140,13 @@ class StorageService {
     List<String> colorFields = const ['color'],
     String label = 'items',
   }) async {
+    if (isSessionSuspended &&
+        !_isApplyingRemoteUpdate &&
+        key != _keyApprovedUsers &&
+        key != _keyPendingUsers &&
+        key != _keyCustomRoles) {
+      return;
+    }
     try {
       final serializable = items
           .map((item) => _sanitizeForJson(item) as Map<String, dynamic>)
@@ -283,6 +294,7 @@ class StorageService {
   }
 
   static Future<void> saveProjects(List<Map<String, dynamic>> projects) async {
+    if (isSessionSuspended && !_isApplyingRemoteUpdate) return;
     try {
       // Sync names into preExistingProjects
       AppConstants.preExistingProjects.clear();
@@ -867,6 +879,10 @@ class StorageService {
           await saveAmendments(hydrated);
         case 'custom_roles':
           await saveCustomRoles(hydrated);
+        case 'archived_items':
+          await saveArchivedItems(hydrated);
+        case 'trash_items':
+          await saveTrashItems(hydrated);
       }
       cloudSyncNotifier.value = cloudSyncNotifier.value + 1;
     } finally {
@@ -1075,6 +1091,17 @@ class StorageService {
     List<Map<String, dynamic>> items,
   ) async {
     await _writeMapList(_keyArchivedItems, items, label: 'archived_items');
+    _syncCollectionIfLocal(
+      'archived_items',
+      items
+          .map(
+            (e) => {
+              ...(_sanitizeForJson(e) as Map<String, dynamic>),
+              'id': (e['archiveId'] ?? e['id'] ?? '').toString(),
+            },
+          )
+          .toList(),
+    );
   }
 
   /// Returns recoverable trash entries and automatically purges any entry
@@ -1101,6 +1128,17 @@ class StorageService {
 
   static Future<void> saveTrashItems(List<Map<String, dynamic>> items) async {
     await _writeMapList(_keyTrashItems, items, label: 'trash_items');
+    _syncCollectionIfLocal(
+      'trash_items',
+      items
+          .map(
+            (e) => {
+              ...(_sanitizeForJson(e) as Map<String, dynamic>),
+              'id': (e['trashId'] ?? e['id'] ?? '').toString(),
+            },
+          )
+          .toList(),
+    );
   }
 
   static Future<void> archiveItem({

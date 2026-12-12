@@ -168,6 +168,7 @@ class BackendManager {
     String docId,
     Map<String, dynamic> data,
   ) async {
+    if (StorageService.isSessionSuspended) return;
     if (!isCloudConnected) {
       syncStateNotifier.value = CloudSyncState.offline;
       return;
@@ -182,6 +183,7 @@ class BackendManager {
   }
 
   Future<void> deleteDocument(String collection, String docId) async {
+    if (StorageService.isSessionSuspended) return;
     if (!isCloudConnected) return;
     if (!await CloudStorageService.ensureAuthenticated()) return;
     syncStateNotifier.value = CloudSyncState.syncing;
@@ -193,6 +195,7 @@ class BackendManager {
     String collection,
     List<Map<String, dynamic>> records,
   ) async {
+    if (StorageService.isSessionSuspended) return;
     if (!isCloudConnected) {
       syncStateNotifier.value = CloudSyncState.offline;
       return;
@@ -265,16 +268,14 @@ class BackendManager {
         'receipts',
         'labour_roll',
         'custom_roles',
+        'archived_items',
+        'trash_items',
       ];
 
       for (final col in collectionsToPull) {
         final remoteDocs = await fetchServerCollection(col);
         if (remoteDocs != null) {
           await StorageService.applyRemoteCollection(col, remoteDocs);
-          if (col == 'projects' && remoteDocs.isEmpty) {
-            await StorageService.saveArchivedItems(const []);
-            await StorageService.saveTrashItems(const []);
-          }
         }
       }
 
@@ -300,6 +301,7 @@ class BackendManager {
     void Function(List<Map<String, dynamic>> users)? onUsersSnapshot,
     void Function(List<Map<String, dynamic>> roles)? onCustomRolesSnapshot,
     void Function(int photoMonths, int cadMonths)? onRetentionSnapshot,
+    VoidCallback? onPermissionDenied,
   }) {
     if (!isCloudConnected || _realtimeSyncActive) return;
     if (!isAuthenticatedCloud) {
@@ -309,12 +311,21 @@ class BackendManager {
             onUsersSnapshot: onUsersSnapshot,
             onCustomRolesSnapshot: onCustomRolesSnapshot,
             onRetentionSnapshot: onRetentionSnapshot,
+            onPermissionDenied: onPermissionDenied,
           );
         }
       });
       return;
     }
     _realtimeSyncActive = true;
+
+    void handleStreamError(String label, Object e) {
+      debugPrint('Realtime sync listener($label) notice: $e');
+      if (e.toString().toLowerCase().contains('permission-denied') ||
+          e.toString().toLowerCase().contains('permission_denied')) {
+        onPermissionDenied?.call();
+      }
+    }
 
     final db = FirebaseFirestore.instance;
     const syncedCollections = [
@@ -329,6 +340,8 @@ class BackendManager {
       'expenses',
       'receipts',
       'labour_roll',
+      'archived_items',
+      'trash_items',
     ];
 
     for (final col in syncedCollections) {
@@ -345,9 +358,7 @@ class BackendManager {
                   .toList();
               StorageService.applyRemoteCollection(col, docs);
             },
-            onError: (Object e) {
-              debugPrint('Realtime sync listener($col) notice: $e');
-            },
+            onError: (Object e) => handleStreamError(col, e),
           );
       _realtimeSubscriptions.add(sub);
     }
@@ -364,9 +375,7 @@ class BackendManager {
                   .toList();
               onUsersSnapshot(docs);
             },
-            onError: (Object e) {
-              debugPrint('Realtime sync listener(users) notice: $e');
-            },
+            onError: (Object e) => handleStreamError('users', e),
           );
       _realtimeSubscriptions.add(userSub);
     }
@@ -386,9 +395,7 @@ class BackendManager {
               StorageService.applyRemoteCollection('custom_roles', docs);
               onCustomRolesSnapshot(docs);
             },
-            onError: (Object e) {
-              debugPrint('Realtime sync listener(custom_roles) notice: $e');
-            },
+            onError: (Object e) => handleStreamError('custom_roles', e),
           );
       _realtimeSubscriptions.add(rolesSub);
     }

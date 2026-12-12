@@ -34,6 +34,8 @@ class AuthProvider extends ChangeNotifier {
   int _failedLoginAttempts = 0;
   DateTime? _lockoutUntil;
   StreamSubscription<User?>? _firebaseAuthSub;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _selfUserDocSub;
+  String? _watchedSelfUid;
 
   /// Emits whenever a new staff sign-up request arrives so active Proprietor
   /// sessions display an immediate alert.
@@ -48,6 +50,9 @@ class AuthProvider extends ChangeNotifier {
   bool get isAuthenticated =>
       _currentUser != null &&
       _currentUser!.status == UserAccountStatus.approved;
+  bool get isSuspendedSession =>
+      _currentUser != null &&
+      _currentUser!.status == UserAccountStatus.suspended;
   UserRole get currentRole => _currentUser?.role ?? UserRole.supervisor;
   String get userName => _currentUser?.fullName ?? 'Guest';
   String? get lastAuthError => _lastAuthError;
@@ -173,11 +178,144 @@ class AuthProvider extends ChangeNotifier {
 
   void _startCloudRealtimeSyncIfReady() {
     if (!BackendManager.instance.isCloudConnected) return;
-    BackendManager.instance.startRealtimeSync(
-      onUsersSnapshot: applyRemoteUsers,
-      onCustomRolesSnapshot: applyRemoteCustomRoles,
-      onRetentionSnapshot: applyRemoteRetentionSettings,
+    _startSelfUserRealtimeWatch();
+    if (!isSuspendedSession) {
+      BackendManager.instance.startRealtimeSync(
+        onUsersSnapshot: applyRemoteUsers,
+        onCustomRolesSnapshot: applyRemoteCustomRoles,
+        onRetentionSnapshot: applyRemoteRetentionSettings,
+        onPermissionDenied: _verifySelfStatusOnPermissionDenied,
+      );
+    }
+  }
+
+  /// Subscribes directly to `/users/{currentFirebaseUid}` (`isOwner(uid)` rule),
+  /// which stays authorized even when `isApproved()` flips to `false` upon
+  /// suspension or deletion — guaranteeing sub-second grey-out or kickout!
+  void _startSelfUserRealtimeWatch() {
+    if (Firebase.apps.isEmpty) return;
+    final fbUid = FirebaseAuth.instance.currentUser?.uid;
+    if (fbUid == null || fbUid.isEmpty) return;
+    if (_watchedSelfUid == fbUid && _selfUserDocSub != null) return;
+    _selfUserDocSub?.cancel();
+    _watchedSelfUid = fbUid;
+    _selfUserDocSub = FirebaseFirestore.instance
+        .collection('users')
+        .doc(fbUid)
+        .snapshots()
+        .listen(
+          (docSnap) {
+            if (_currentUser == null) return;
+            final isBuiltInProp =
+                _currentUser!.role == UserRole.proprietor &&
+                !_currentUser!.hasCustomAccess;
+            if (!docSnap.exists) {
+              if (!isBuiltInProp && !docSnap.metadata.isFromCache) {
+                _approvedUsers.removeWhere(
+                  (u) => _isSameUserRecord(u, _currentUser!),
+                );
+                StorageService.saveApprovedUsers(
+                  _approvedUsers.map((u) => u.toMap()).toList(),
+                );
+                logout();
+                _lastAuthError =
+                    'Your account access has been removed by the Proprietor.';
+                notifyListeners();
+              }
+              return;
+            }
+            final data = docSnap.data();
+            if (data == null) return;
+            applyRemoteSelfUser(AppUser.fromMap({...data, 'id': docSnap.id}));
+          },
+          onError: (Object e) {
+            debugPrint('Self user doc listener notice: $e');
+          },
+        );
+  }
+
+  Future<void> _verifySelfStatusOnPermissionDenied() async {
+    if (Firebase.apps.isEmpty || _currentUser == null) return;
+    final fbUid = FirebaseAuth.instance.currentUser?.uid;
+    if (fbUid == null || fbUid.isEmpty) return;
+    try {
+      final docSnap = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(fbUid)
+          .get(const GetOptions(source: Source.server));
+      final isBuiltInProp =
+          _currentUser!.role == UserRole.proprietor &&
+          !_currentUser!.hasCustomAccess;
+      if (!docSnap.exists) {
+        if (!isBuiltInProp) {
+          logout();
+          _lastAuthError =
+              'Your account access has been removed by the Proprietor.';
+          notifyListeners();
+        }
+        return;
+      }
+      if (docSnap.data() != null) {
+        applyRemoteSelfUser(
+          AppUser.fromMap({...docSnap.data()!, 'id': docSnap.id}),
+        );
+      }
+    } catch (_) {}
+  }
+
+  /// Applies an authoritative update to the signed-in user's own `/users/{uid}`
+  /// document in real time (instant grey-out on suspend, instant un-grey on
+  /// reactivate, instant kickout on removal/pending).
+  void applyRemoteSelfUser(AppUser remoteSelf) {
+    if (_currentUser == null || !_isSameUserRecord(_currentUser!, remoteSelf)) {
+      return;
+    }
+    if (remoteSelf.isRemovedOrRejected ||
+        remoteSelf.status == UserAccountStatus.pendingApproval) {
+      _approvedUsers.removeWhere((u) => _isSameUserRecord(u, remoteSelf));
+      StorageService.saveApprovedUsers(
+        _approvedUsers.map((u) => u.toMap()).toList(),
+      );
+      logout();
+      _lastAuthError = remoteSelf.status == UserAccountStatus.pendingApproval
+          ? 'This account is pending approval by the Proprietor.'
+          : 'Your account access has been removed by the Proprietor.';
+      notifyListeners();
+      return;
+    }
+
+    final idx = _approvedUsers.indexWhere(
+      (u) => _isSameUserRecord(u, remoteSelf),
     );
+    final merged = remoteSelf.copyWith(
+      passwordHash: remoteSelf.passwordHash ?? _currentUser!.passwordHash,
+      passwordSalt: remoteSelf.passwordSalt ?? _currentUser!.passwordSalt,
+    );
+    if (idx == -1) {
+      _approvedUsers.add(merged);
+    } else {
+      _approvedUsers[idx] = merged;
+    }
+    final wasSuspended = isSuspendedSession;
+    _currentUser = merged;
+    StorageService.saveApprovedUsers(
+      _approvedUsers.map((u) => u.toMap()).toList(),
+    );
+
+    if (merged.status == UserAccountStatus.suspended) {
+      StorageService.isSessionSuspended = true;
+      _lastAuthError = 'Your account has been suspended by the Proprietor.';
+      unawaited(BackendManager.instance.stopRealtimeSync());
+      notifyListeners();
+    } else if (merged.status == UserAccountStatus.approved) {
+      StorageService.isSessionSuspended = false;
+      if (wasSuspended) {
+        _lastAuthError = null;
+        _startCloudRealtimeSyncIfReady();
+        unawaited(BackendManager.instance.syncLocalToCloud());
+      }
+      notifyListeners();
+    }
   }
 
   static bool _isSameUserRecord(AppUser a, AppUser b) {
@@ -332,25 +470,29 @@ class AuthProvider extends ChangeNotifier {
 
       if (remoteUser.status == UserAccountStatus.suspended) {
         _pendingUsers.removeWhere((u) => _isSameUserRecord(u, remoteUser));
-        if (_currentUser != null &&
-            _isSameUserRecord(_currentUser!, remoteUser)) {
-          currentSessionRevoked = true;
-          revocationReason =
-              'Your account has been suspended by the Proprietor.';
-        }
         final idx = _approvedUsers.indexWhere(
           (u) => _isSameUserRecord(u, remoteUser),
         );
+        AppUser mergedSuspended = remoteUser;
         if (idx == -1) {
           _approvedUsers.add(remoteUser);
           changed = true;
         } else {
           final existing = _approvedUsers[idx];
-          _approvedUsers[idx] = remoteUser.copyWith(
+          mergedSuspended = remoteUser.copyWith(
             id: remoteUser.id.isNotEmpty ? remoteUser.id : existing.id,
             passwordHash: remoteUser.passwordHash ?? existing.passwordHash,
             passwordSalt: remoteUser.passwordSalt ?? existing.passwordSalt,
           );
+          _approvedUsers[idx] = mergedSuspended;
+          changed = true;
+        }
+        if (_currentUser != null &&
+            _isSameUserRecord(_currentUser!, remoteUser)) {
+          _currentUser = mergedSuspended;
+          StorageService.isSessionSuspended = true;
+          _lastAuthError = 'Your account has been suspended by the Proprietor.';
+          unawaited(BackendManager.instance.stopRealtimeSync());
           changed = true;
         }
         continue;
@@ -373,7 +515,13 @@ class AuthProvider extends ChangeNotifier {
           );
           if (_currentUser != null &&
               _isSameUserRecord(_currentUser!, existing)) {
+            final wasSuspended = isSuspendedSession;
             _currentUser = _approvedUsers[idx];
+            StorageService.isSessionSuspended = false;
+            if (wasSuspended) {
+              _lastAuthError = null;
+              _startCloudRealtimeSyncIfReady();
+            }
           }
           changed = true;
         }
@@ -515,6 +663,7 @@ class AuthProvider extends ChangeNotifier {
   @override
   void dispose() {
     _firebaseAuthSub?.cancel();
+    _selfUserDocSub?.cancel();
     newSignupNotificationNotifier.dispose();
     super.dispose();
   }
@@ -1069,6 +1218,7 @@ class AuthProvider extends ChangeNotifier {
             final salt = SecurityHash.generateSalt();
             final hash = SecurityHash.hashPassword(password, salt);
             final hydrated = resolvedUser.copyWith(
+              id: uid,
               passwordHash: resolvedUser.passwordHash ?? hash,
               passwordSalt: resolvedUser.passwordSalt ?? salt,
             );
@@ -2195,8 +2345,75 @@ class AuthProvider extends ChangeNotifier {
     }
     _saveUsersToStorage();
     unawaited(_propagateUserToCloud(updated));
+    unawaited(_provisionResetPasswordFirebaseAuth(updated, cleanPassword));
     notifyListeners();
     return true;
+  }
+
+  /// Provisions a fresh Firebase Auth identity + `/phone_aliases/{phone}` entry
+  /// via an isolated secondary FirebaseApp whenever the Proprietor resets a
+  /// staff member's password, so the new password works immediately across all
+  /// phones and browsers without Admin SDK or affecting the Proprietor's session.
+  Future<void> _provisionResetPasswordFirebaseAuth(
+    AppUser targetUser,
+    String newPassword,
+  ) async {
+    if (Firebase.apps.isEmpty || newPassword.length < minPasswordLength) return;
+    final normPhone = normalizePhone(targetUser.phone);
+    if (normPhone.length != 10) return;
+    FirebaseApp? workerApp;
+    try {
+      workerApp = await Firebase.initializeApp(
+        name: 'pwd_reset_${DateTime.now().millisecondsSinceEpoch}',
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+      final workerAuth = FirebaseAuth.instanceFor(app: workerApp);
+      final aliasEmail =
+          '$normPhone+${DateTime.now().millisecondsSinceEpoch}@phone.assistinteriors.in';
+      final cred = await workerAuth.createUserWithEmailAndPassword(
+        email: aliasEmail,
+        password: newPassword,
+      );
+      final newUid = cred.user?.uid;
+      await workerAuth.signOut().catchError((_) {});
+      if (newUid != null && newUid.isNotEmpty) {
+        final now = DateTime.now();
+        final rebound = targetUser.copyWith(
+          id: newUid,
+          email: aliasEmail,
+          updatedAt: now,
+        );
+        final idx = _approvedUsers.indexWhere(
+          (u) => _isSameUserRecord(u, targetUser),
+        );
+        if (idx != -1) {
+          _approvedUsers[idx] = rebound;
+          unawaited(
+            StorageService.saveApprovedUsers(
+              _approvedUsers.map((u) => u.toMap()).toList(),
+            ),
+          );
+        }
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(newUid)
+            .set(rebound.toMap(), SetOptions(merge: true));
+        if (targetUser.id != newUid && targetUser.id.isNotEmpty) {
+          await BackendManager.instance.deleteDocument('users', targetUser.id);
+        }
+        await FirebaseFirestore.instance
+            .collection('phone_aliases')
+            .doc(normPhone)
+            .set({
+              'aliasEmail': aliasEmail,
+              'updatedAt': now.toIso8601String(),
+            });
+      }
+    } catch (e) {
+      debugPrint('Password reset Firebase Auth sync note: $e');
+    } finally {
+      await workerApp?.delete().catchError((_) {});
+    }
   }
 
   /// Sends a password reset email when Firebase Auth is connected.
@@ -2221,7 +2438,11 @@ class AuthProvider extends ChangeNotifier {
   void logout() {
     _lastAuthError = null;
     _currentUser = null;
+    StorageService.isSessionSuspended = false;
     StorageService.saveCurrentUserId(null);
+    _selfUserDocSub?.cancel();
+    _selfUserDocSub = null;
+    _watchedSelfUid = null;
     BackendManager.instance.stopRealtimeSync();
     BackendManager.setSyncState(CloudSyncState.offline);
     if (Firebase.apps.isNotEmpty) {

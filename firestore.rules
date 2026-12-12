@@ -301,6 +301,33 @@ rules_version = '2';
 //       - aliasEmail: string (required, valid email, 3-100 chars)
 //       - updatedAt: timestamp | string | int | null (optional)
 //
+// 16. Collection: archived_items
+//     Document ID: {archiveId}
+//     Fields:
+//       - id: string (optional, 1-128 chars)
+//       - archiveId: string (optional, 1-128 chars)
+//       - type: string (optional)
+//       - title: string (optional)
+//       - projectId: string | null (optional)
+//       - projectName: string | null (optional)
+//       - archivedAt: timestamp | string | int (optional)
+//       - data: map (optional)
+//       - updatedAt: timestamp | string | int | null (optional)
+//
+// 17. Collection: trash_items
+//     Document ID: {trashId}
+//     Fields:
+//       - id: string (optional, 1-128 chars)
+//       - trashId: string (optional, 1-128 chars)
+//       - type: string (optional)
+//       - title: string (optional)
+//       - projectId: string | null (optional)
+//       - projectName: string | null (optional)
+//       - deletedAt: timestamp | string | int (optional)
+//       - expiresAt: timestamp | string | int (optional)
+//       - data: map (optional)
+//       - updatedAt: timestamp | string | int | null (optional)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -886,6 +913,26 @@ service cloud.firestore {
         phone.matches('^[0-9]{10}$') &&
         isValidPhoneAlias(request.resource.data);
       allow delete: if isProprietor();
+    }
+
+    // ===============================================================
+    // 16. Archived Items Collection (/archived_items/{archiveId})
+    // ===============================================================
+
+    match /archived_items/{archiveId} {
+      allow read: if isApproved();
+      allow create, update: if isApproved() && isValidBaseDoc(request.resource.data);
+      allow delete: if isApproved();
+    }
+
+    // ===============================================================
+    // 17. Trash Items Collection (/trash_items/{trashId})
+    // ===============================================================
+
+    match /trash_items/{trashId} {
+      allow read: if isApproved();
+      allow create, update: if isApproved() && isValidBaseDoc(request.resource.data);
+      allow delete: if isApproved();
     }
   }
 }

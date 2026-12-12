@@ -113,20 +113,108 @@ class AssistInteriorsApp extends StatelessWidget {
               mediaQuery.textScaler.scale(1.0) * 1.10,
             ),
           );
-          return MediaQuery(
-            data: scaledMediaQuery,
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-              child: child ?? const SizedBox.shrink(),
-            ),
+          final isSuspended = auth.isSuspendedSession;
+          Widget content = GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+            child: child ?? const SizedBox.shrink(),
           );
+          if (isSuspended) {
+            const greyscaleMatrix = ColorFilter.matrix(<double>[
+              0.2126, 0.7152, 0.0722, 0, 0, //
+              0.2126, 0.7152, 0.0722, 0, 0, //
+              0.2126, 0.7152, 0.0722, 0, 0, //
+              0, 0, 0, 1, 0, //
+            ]);
+            content = Stack(
+              fit: StackFit.expand,
+              children: [
+                AbsorbPointer(
+                  absorbing: true,
+                  child: ColorFiltered(
+                    colorFilter: greyscaleMatrix,
+                    child: Opacity(opacity: 0.45, child: content),
+                  ),
+                ),
+                ColoredBox(
+                  color: Colors.black.withValues(alpha: 0.35),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 360),
+                      child: Material(
+                        color: isDark
+                            ? const Color(0xFF181B24)
+                            : Colors.white,
+                        elevation: 8,
+                        borderRadius: BorderRadius.circular(6.0),
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.pause_circle_filled_rounded,
+                                size: 42,
+                                color: Colors.grey,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                'Account Suspended',
+                                key: const Key('suspended_session_banner'),
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark ? Colors.white : Colors.black87,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Your access has been paused by the Proprietor. All actions are disabled until your account is reactivated.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: isDark
+                                      ? Colors.white70
+                                      : Colors.black54,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              SizedBox(
+                                width: double.infinity,
+                                height: 40,
+                                child: OutlinedButton.icon(
+                                  key: const Key('suspended_sign_out_btn'),
+                                  onPressed: auth.logout,
+                                  icon: const Icon(
+                                    Icons.logout_rounded,
+                                    size: 16,
+                                  ),
+                                  label: const Text(
+                                    'Sign Out',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }
+          return MediaQuery(data: scaledMediaQuery, child: content);
         },
         home: AnimatedSwitcher(
           duration: const Duration(milliseconds: 220),
           switchInCurve: Curves.easeOutCubic,
           switchOutCurve: Curves.easeInCubic,
-          child: auth.isAuthenticated
+          child: (auth.isAuthenticated || auth.isSuspendedSession)
               ? const MainDashboardScreen(key: ValueKey('main_dashboard'))
               : const LoginScreen(key: ValueKey('login_screen')),
         ),

@@ -3,7 +3,10 @@ import 'package:assist_interiors_dashboard/core/permissions/app_permissions.dart
 import 'package:assist_interiors_dashboard/core/services/storage_service.dart';
 import 'package:assist_interiors_dashboard/features/auth/models/user_model.dart';
 import 'package:assist_interiors_dashboard/features/auth/state/auth_provider.dart';
+import 'package:assist_interiors_dashboard/main.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Simulates a live Firestore `/users` + `/custom_roles` backend with exact
@@ -288,27 +291,47 @@ void main() {
       expect(liveStaffDevice.currentRole, UserRole.designer);
       expect(liveStaffDevice.canViewFinancials, isFalse);
 
-      // 5. Proprietor SUSPENDS staff -> liveStaffDevice is immediately kicked out
-      //    and blocked from logging in until reactivated!
+      // 5. Proprietor SUSPENDS active Designer -> liveStaffDevice immediately
+      //    enters greyed-out suspended state, blocks all writes (e.g. adding
+      //    drawings), and blocks re-login until reactivated!
       expect(proprietorDevice.suspendStaff(propStaffRecord.id), isTrue);
       cloud.pushFromDevice(proprietorDevice);
       cloud.broadcastToDevice(liveStaffDevice);
 
       expect(liveStaffDevice.isAuthenticated, isFalse);
+      expect(liveStaffDevice.isSuspendedSession, isTrue);
+      expect(StorageService.isSessionSuspended, isTrue);
       expect(liveStaffDevice.lastAuthError, contains('suspended'));
+
+      // Designer attempts to add a drawing while suspended -> MUST be blocked!
+      await StorageService.saveDesignItems([
+        {'id': 'BLOCKED-DRW', 'title': 'Should Not Save'},
+      ]);
+      expect(
+        StorageService.getDesignItems(),
+        isEmpty,
+        reason: 'Suspended designer must not be able to add items',
+      );
+
+      // Signing out clears suspended overlay, and logging back in stays blocked
+      liveStaffDevice.logout();
+      expect(liveStaffDevice.isSuspendedSession, isFalse);
       expect(
         await liveStaffDevice.loginAsync(targetPhone, targetPass),
         isFalse,
       );
       expect(liveStaffDevice.lastAuthError, contains('suspended'));
 
-      // 6. Proprietor REACTIVATES staff -> liveStaffDevice can log back in!
+      // 6. Proprietor REACTIVATES staff -> liveStaffDevice can log back in and
+      //    add drawings again!
       expect(proprietorDevice.reactivateStaff(propStaffRecord.id), isTrue);
       cloud.pushFromDevice(proprietorDevice);
       cloud.broadcastToDevice(liveStaffDevice);
 
       expect(await liveStaffDevice.loginAsync(targetPhone, targetPass), isTrue);
       expect(liveStaffDevice.isAuthenticated, isTrue);
+      expect(liveStaffDevice.isSuspendedSession, isFalse);
+      expect(StorageService.isSessionSuspended, isFalse);
       expect(liveStaffDevice.currentRole, UserRole.designer);
 
       // 7. Proprietor REVERTS approved staff back to Pending -> kicked out!
@@ -398,6 +421,69 @@ void main() {
       expect(await liveStaffDevice.loginAsync(targetPhone, newPass), isTrue);
       expect(liveStaffDevice.isAuthenticated, isTrue);
       expect(liveStaffDevice.currentRole, UserRole.sales);
+    },
+  );
+
+  testWidgets(
+    'Active Designer UI immediately turns greyed-out and unclickable when '
+    'suspended via self-user doc stream, and restores live when reactivated',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      final designerAuth = AuthProvider()
+        ..establishTestSession(role: UserRole.designer);
+      final activeDesigner = designerAuth.currentUser!;
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AuthProvider>.value(
+          value: designerAuth,
+          child: const AssistInteriorsApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('suspended_session_banner')),
+        findsNothing,
+      );
+
+      // Simulate real-time `/users/{uid}` snapshot delivering `status: suspended`
+      designerAuth.applyRemoteSelfUser(
+        activeDesigner.copyWith(
+          status: UserAccountStatus.suspended,
+          updatedAt: DateTime.now(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(designerAuth.isSuspendedSession, isTrue);
+      expect(
+        find.byKey(const Key('suspended_session_banner')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('suspended_sign_out_btn')),
+        findsOneWidget,
+      );
+      expect(find.byType(ColorFiltered), findsWidgets);
+
+      // Simulate Proprietor reactivating Designer in real time -> un-greys live!
+      designerAuth.applyRemoteSelfUser(
+        activeDesigner.copyWith(
+          status: UserAccountStatus.approved,
+          updatedAt: DateTime.now(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(designerAuth.isSuspendedSession, isFalse);
+      expect(designerAuth.isAuthenticated, isTrue);
+      expect(
+        find.byKey(const Key('suspended_session_banner')),
+        findsNothing,
+      );
     },
   );
 }

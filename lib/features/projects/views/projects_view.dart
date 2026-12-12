@@ -1446,31 +1446,36 @@ class _ProjectsViewState extends State<ProjectsView> {
                                     ],
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                OutlinedButton.icon(
-                                  onPressed: () async {
-                                    await StorageService.restoreArchivedItem(
-                                      archiveId,
-                                    );
-                                    if (!mounted) return;
-                                    setState(() {
-                                      _projects
-                                        ..clear()
-                                        ..addAll(StorageService.getProjects());
-                                    });
-                                    AppNotification.show(
-                                      context,
-                                      message:
-                                          'Restored "$projName" and linked items.',
-                                      backgroundColor: AppColors.success,
-                                    );
-                                  },
-                                  icon: const Icon(
-                                    Icons.restore_rounded,
-                                    size: 16,
+                                if (AppPermissions.canModifyProjectStatus(
+                                  currentRole,
+                                  user: currentUser,
+                                )) ...[
+                                  const SizedBox(width: 8),
+                                  OutlinedButton.icon(
+                                    onPressed: () async {
+                                      await StorageService.restoreArchivedItem(
+                                        archiveId,
+                                      );
+                                      if (!mounted) return;
+                                      setState(() {
+                                        _projects
+                                          ..clear()
+                                          ..addAll(StorageService.getProjects());
+                                      });
+                                      AppNotification.show(
+                                        context,
+                                        message:
+                                            'Restored "$projName" and linked items.',
+                                        backgroundColor: AppColors.success,
+                                      );
+                                    },
+                                    icon: const Icon(
+                                      Icons.restore_rounded,
+                                      size: 16,
+                                    ),
+                                    label: Text(AppStrings.tr('Restore')),
                                   ),
-                                  label: Text(AppStrings.tr('Restore')),
-                                ),
+                                ],
                               ],
                             ),
                           );

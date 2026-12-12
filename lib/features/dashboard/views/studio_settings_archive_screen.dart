@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/permissions/app_permissions.dart';
 import '../../../core/services/permission_service.dart';
 import '../../../core/services/photo_archive_service.dart';
 import '../../../core/services/storage_service.dart';
@@ -208,7 +209,11 @@ class _StudioSettingsArchiveScreenState
           const SizedBox(height: ScreenLayout.sectionGap),
 
           // 3. Archived Items & 30-Day Recoverable Trash
-          _buildArchiveAndTrashCard(context: context, isDark: isDark),
+          _buildArchiveAndTrashCard(
+            context: context,
+            auth: auth,
+            isDark: isDark,
+          ),
           const SizedBox(height: ScreenLayout.sectionGap),
 
           // 4. Workspace Appearance, Role Swap & Notifications Card
@@ -224,10 +229,32 @@ class _StudioSettingsArchiveScreenState
 
   Widget _buildArchiveAndTrashCard({
     required BuildContext context,
+    required AuthProvider auth,
     required bool isDark,
   }) {
-    final archivedItems = StorageService.getArchivedItems();
-    final trashItems = StorageService.getTrashItems();
+    final canSeeFinance = auth.canViewFinancials;
+    final canMutateArchive =
+        AppPermissions.canModifyProjectStatus(
+          auth.currentRole,
+          user: auth.currentUser,
+        ) ||
+        canSeeFinance ||
+        auth.canManageTeam;
+    bool isVisibleType(Map<String, dynamic> e) {
+      final t = (e['type'] ?? '').toString();
+      if (!canSeeFinance &&
+          (t == 'invoice' || t == 'receipt' || t == 'expense')) {
+        return false;
+      }
+      return true;
+    }
+
+    final archivedItems = StorageService.getArchivedItems()
+        .where(isVisibleType)
+        .toList();
+    final trashItems = StorageService.getTrashItems()
+        .where(isVisibleType)
+        .toList();
 
     String formatType(String raw) {
       switch (raw) {
@@ -247,6 +274,8 @@ class _StudioSettingsArchiveScreenState
           return 'Receipt';
         case 'expense':
           return 'Expense';
+        case 'labour_roll':
+          return 'Muster Roll Entry';
         default:
           return raw;
       }
@@ -320,21 +349,23 @@ class _StudioSettingsArchiveScreenState
                         ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    TextButton.icon(
-                      onPressed: () async {
-                        await StorageService.restoreArchivedItem(id);
-                        if (!mounted) return;
-                        setState(() {});
-                        AppNotification.show(
-                          context,
-                          message: 'Restored "$title".',
-                          backgroundColor: AppColors.success,
-                        );
-                      },
-                      icon: const Icon(Icons.restore_rounded, size: 16),
-                      label: const Text('Restore'),
-                    ),
+                    if (canMutateArchive) ...[
+                      const SizedBox(width: 8),
+                      TextButton.icon(
+                        onPressed: () async {
+                          await StorageService.restoreArchivedItem(id);
+                          if (!mounted) return;
+                          setState(() {});
+                          AppNotification.show(
+                            context,
+                            message: 'Restored "$title".',
+                            backgroundColor: AppColors.success,
+                          );
+                        },
+                        icon: const Icon(Icons.restore_rounded, size: 16),
+                        label: const Text('Restore'),
+                      ),
+                    ],
                   ],
                 );
               },
@@ -395,34 +426,39 @@ class _StudioSettingsArchiveScreenState
                         ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    TextButton.icon(
-                      onPressed: () async {
-                        await StorageService.restoreTrashItem(id);
-                        if (!mounted) return;
-                        setState(() {});
-                        AppNotification.show(
-                          context,
-                          message: 'Recovered "$title" from Trash.',
-                          backgroundColor: AppColors.success,
-                        );
-                      },
-                      icon: const Icon(Icons.restore_from_trash_rounded, size: 16),
-                      label: const Text('Recover'),
-                    ),
-                    IconButton(
-                      tooltip: 'Delete Forever',
-                      onPressed: () async {
-                        await StorageService.permanentlyDeleteTrashItem(id);
-                        if (!mounted) return;
-                        setState(() {});
-                      },
-                      icon: const Icon(
-                        Icons.delete_forever_rounded,
-                        size: 18,
-                        color: AppColors.error,
+                    if (canMutateArchive) ...[
+                      const SizedBox(width: 8),
+                      TextButton.icon(
+                        onPressed: () async {
+                          await StorageService.restoreTrashItem(id);
+                          if (!mounted) return;
+                          setState(() {});
+                          AppNotification.show(
+                            context,
+                            message: 'Recovered "$title" from Trash.',
+                            backgroundColor: AppColors.success,
+                          );
+                        },
+                        icon: const Icon(
+                          Icons.restore_from_trash_rounded,
+                          size: 16,
+                        ),
+                        label: const Text('Recover'),
                       ),
-                    ),
+                      IconButton(
+                        tooltip: 'Delete Forever',
+                        onPressed: () async {
+                          await StorageService.permanentlyDeleteTrashItem(id);
+                          if (!mounted) return;
+                          setState(() {});
+                        },
+                        icon: const Icon(
+                          Icons.delete_forever_rounded,
+                          size: 18,
+                          color: AppColors.error,
+                        ),
+                      ),
+                    ],
                   ],
                 );
               },
