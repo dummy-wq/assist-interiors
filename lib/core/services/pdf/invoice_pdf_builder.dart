@@ -347,11 +347,6 @@ class InvoicePdfBuilder {
                               (invoice['upiId']?.toString().isNotEmpty == true)
                               ? invoice['upiId'] as String
                               : AppConstants.defaultUpiId;
-                          final cleanTotal = totalAmount > 0
-                              ? totalAmount.round()
-                              : 250000;
-                          final upiPayload =
-                              'upi://pay?pa=$upi&pn=Assist%20Interiors&am=$cleanTotal&cu=INR&tn=Invoice%20$invoiceId';
 
                           return pw.Row(
                             crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -404,36 +399,6 @@ class InvoicePdfBuilder {
                                     ),
                                   ],
                                 ),
-                              ),
-                              pw.SizedBox(width: 8),
-                              pw.Column(
-                                children: [
-                                  pw.Container(
-                                    padding: const pw.EdgeInsets.all(3),
-                                    decoration: pw.BoxDecoration(
-                                      border: pw.Border.all(
-                                        color: PdfColors.grey400,
-                                        width: 0.5,
-                                      ),
-                                      color: PdfColors.white,
-                                    ),
-                                    child: pw.BarcodeWidget(
-                                      barcode: pw.Barcode.qrCode(),
-                                      data: upiPayload,
-                                      width: 48,
-                                      height: 48,
-                                    ),
-                                  ),
-                                  pw.SizedBox(height: 2),
-                                  pw.Text(
-                                    'SCAN TO PAY',
-                                    style: const pw.TextStyle(
-                                      fontSize: 6,
-                                      fontWeight: pw.FontWeight.bold,
-                                      color: PdfColors.blueGrey800,
-                                    ),
-                                  ),
-                                ],
                               ),
                             ],
                           );

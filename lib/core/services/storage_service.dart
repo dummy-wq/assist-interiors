@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../constants/app_constants.dart';
 import '../theme/app_colors.dart';
+import '../utils/currency_utils.dart';
 import 'backend_manager.dart';
 
 /// Centralized local persistent storage service for Assist Interiors.
@@ -1198,6 +1199,82 @@ class StorageService {
     if (projId.isNotEmpty && rProjId == projId) return true;
     final rProj = (record['project'] ?? '').toString().trim().toLowerCase();
     return projNameLower.isNotEmpty && rProj == projNameLower;
+  }
+
+  /// Computes live cumulative project expenditure (INR) by summing matching
+  /// Expenses and Paid Material Requests (deduplicated via `materialRequestId`).
+  static int computeProjectSpent(Map<String, dynamic> project) {
+    final projId = (project['id'] ?? '').toString().trim();
+    final projNameLower = (project['name'] ?? '').toString().trim().toLowerCase();
+    if (projId.isEmpty && projNameLower.isEmpty) {
+      return CurrencyUtils.parseAmount(project['spent']);
+    }
+
+    int total = 0;
+    final seenMatReqIds = <String>{};
+    for (final exp in getExpenses()) {
+      if (!_matchesProjectRecord(exp, projId, projNameLower)) continue;
+      final status = (exp['status'] ?? '').toString().trim().toLowerCase();
+      if (status == 'rejected' || status == 'cancelled') continue;
+      total += CurrencyUtils.parseAmount(exp['amount']);
+      final matId = (exp['materialRequestId'] ?? '').toString().trim();
+      if (matId.isNotEmpty) seenMatReqIds.add(matId);
+    }
+
+    for (final mr in getMaterialRequests()) {
+      if (!_matchesProjectRecord(mr, projId, projNameLower)) continue;
+      final mrId = (mr['id'] ?? '').toString().trim();
+      if (mrId.isNotEmpty && seenMatReqIds.contains(mrId)) continue;
+      final isPaid =
+          mr['isPaid'] == true ||
+          (mr['status'] ?? '').toString().trim().toLowerCase() == 'paid';
+      if (isPaid) {
+        total += CurrencyUtils.parseAmount(mr['estimatedCost'] ?? mr['amount']);
+      }
+    }
+
+    return total > 0 ? total : CurrencyUtils.parseAmount(project['spent']);
+  }
+
+  static String formatProjectSpent(Map<String, dynamic> project) =>
+      CurrencyUtils.formatInr(computeProjectSpent(project));
+
+  /// Returns live counts of Tasks, Drawings, and Site Photos for [project].
+  static ({int openTasks, int totalTasks, int drawings, int photos})
+  getProjectActivityCounts(Map<String, dynamic> project) {
+    final projId = (project['id'] ?? '').toString().trim();
+    final projNameLower = (project['name'] ?? '').toString().trim().toLowerCase();
+    int totalTasks = 0;
+    int openTasks = 0;
+    for (final t in getTasks()) {
+      if (!_matchesProjectRecord(t, projId, projNameLower)) continue;
+      totalTasks++;
+      final status = (t['status'] ?? '').toString().trim().toLowerCase();
+      if (t['isDone'] != true &&
+          status != 'done' &&
+          status != 'completed') {
+        openTasks++;
+      }
+    }
+
+    int drawings = 0;
+    for (final d in getDesignItems()) {
+      if (_matchesProjectRecord(d, projId, projNameLower)) drawings++;
+    }
+    if (drawings == 0 && project['designAssets'] is List) {
+      drawings = (project['designAssets'] as List).length;
+    }
+
+    final photos = project['photos'] is List
+        ? (project['photos'] as List).length
+        : 0;
+
+    return (
+      openTasks: openTasks,
+      totalTasks: totalTasks,
+      drawings: drawings,
+      photos: photos,
+    );
   }
 
   static Future<void> _moveProjectAndChildren(

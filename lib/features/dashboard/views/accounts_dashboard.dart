@@ -25,8 +25,6 @@ import '../../../core/permissions/app_permissions.dart';
 import '../../../core/utils/currency_utils.dart';
 import '../../auth/state/auth_provider.dart';
 import '../widgets/mobile_action_sheets.dart';
-import '../../accounts/dialogs/invoice_qr_payment_dialog.dart';
-import '../../accounts/dialogs/upload_invoice_qr_sheet.dart';
 
 class AccountsDashboard extends StatefulWidget {
   const AccountsDashboard({super.key});
@@ -1211,11 +1209,6 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
     bool isDark,
   ) {
     final color = (inv['statusColor'] as Color?) ?? AppColors.warning;
-    final hasQr =
-        (inv['qrCodePath'] != null &&
-            inv['qrCodePath'].toString().isNotEmpty) ||
-        (inv['qrCodeBase64'] != null &&
-            inv['qrCodeBase64'].toString().isNotEmpty);
     final invTitle =
         (inv['title'] != null && (inv['title'] as String).isNotEmpty)
         ? inv['title'] as String
@@ -1224,10 +1217,10 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
     final client = inv['client']?.toString() ?? 'Client';
     final amount = inv['amount']?.toString() ?? '₹ 0';
     final status = inv['status']?.toString() ?? 'Payment Pending';
+    final isSettled = status.toLowerCase() == 'settled';
     final date = inv['date']?.toString() ?? '';
     final projName = (inv['project'] ?? inv['projectName'] ?? '').toString();
     final leadName = (inv['leadName'] ?? '').toString();
-    final upiId = inv['upiId']?.toString() ?? AppConstants.defaultUpiId;
 
     showExpandedDetailBox(
       context: context,
@@ -1281,11 +1274,11 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
               valueColor: AppColors.brandOrange,
             ),
           DetailInfoRow(
-            icon: Icons.qr_code_2_rounded,
-            label: 'UPI / QR Code',
-            value: hasQr ? 'Attached ($upiId)' : 'Not Uploaded Yet',
+            icon: Icons.south_west_rounded,
+            label: 'Payment Direction',
+            value: 'Incoming Client Receivable',
             isDark: isDark,
-            valueColor: hasQr ? AppColors.success : AppColors.warning,
+            valueColor: AppColors.success,
           ),
         ],
       ),
@@ -1305,50 +1298,36 @@ class _AccountsDashboardState extends State<AccountsDashboard> {
             );
           },
         ),
-        ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.brandPeach,
-            foregroundColor: Colors.black,
-          ),
-          icon: Icon(
-            hasQr
-                ? Icons.qr_code_2_rounded
-                : Icons.add_photo_alternate_outlined,
-            size: 15,
-          ),
-          label: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(hasQr ? 'Pay via QR' : 'Upload QR', maxLines: 1),
-          ),
-          onPressed: () {
-            Navigator.of(dialogCtx).pop();
-            if (hasQr) {
-              InvoiceQrPaymentDialog.show(
-                context,
-                invoice: inv,
-                onStatusChanged: () {
-                  setState(() {
-                    _invoices.clear();
-                    _invoices.addAll(StorageService.getInvoices());
-                  });
-                },
+        if (!isSettled)
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.success,
+              foregroundColor: Colors.white,
+            ),
+            icon: const Icon(Icons.check_circle_outline_rounded, size: 15),
+            label: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('Mark Received', maxLines: 1),
+            ),
+            onPressed: () async {
+              await StorageService.updateInvoiceStatus(
+                invId,
+                'Settled',
+                statusColor: AppColors.success,
               );
-            } else {
-              UploadInvoiceQrSheet.show(
+              if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
+              if (!mounted) return;
+              setState(() {
+                _invoices.clear();
+                _invoices.addAll(StorageService.getInvoices());
+              });
+              AppNotification.show(
                 context,
-                invoiceId: inv['id'] as String?,
-                currentUpiId: inv['upiId'] as String?,
-                onQrSelected: (path, b64, upi) {
-                  setState(() {
-                    inv['qrCodePath'] = path;
-                    inv['qrCodeBase64'] = b64;
-                    inv['upiId'] = upi;
-                  });
-                },
+                message: 'Invoice $invId marked as Settled.',
+                backgroundColor: AppColors.success,
               );
-            }
-          },
-        ),
+            },
+          ),
       ],
     );
   }

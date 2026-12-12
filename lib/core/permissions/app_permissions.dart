@@ -88,7 +88,7 @@ extension AppPermissionKeyMeta on AppPermissionKey {
       case AppPermissionKey.manageVendors:
         return 'Onboard & Manage Vendors';
       case AppPermissionKey.manageAccounts:
-        return 'Create Invoices, Expenses & Upload QR';
+        return 'Create Invoices, Receipts & Expenses';
       case AppPermissionKey.exportFinancials:
         return 'View & Export Financial P&L Reports';
     }

@@ -1289,6 +1289,204 @@ class _SalesViewState extends State<SalesView> {
                   ),
                 ],
               ),
+
+              // Follow-Up Call Reminder Box (shown right underneath stage dropdown
+              // when lead is in Lead / Followup (Call) stage or has an active reminder)
+              Builder(
+                builder: (context) {
+                  final lowerStage = stage.toLowerCase().trim();
+                  final isLostOrDropped =
+                      lowerStage.contains('lost') ||
+                      lowerStage.contains('dropped');
+                  final stageIdx = SalesPipelineService.getStageIndex(stage);
+                  final hasScheduledCall =
+                      ScheduleCallSheet.hasActiveScheduledCall(lead);
+                  final shouldShowFollowUpBox =
+                      !isLostOrDropped &&
+                      (stageIdx == 0 || stageIdx == 1 || hasScheduledCall);
+                  if (!shouldShowFollowUpBox) {
+                    return const SizedBox.shrink();
+                  }
+
+                  final nextCallDate =
+                      (lead['nextCallDate'] ?? '').toString().trim();
+                  final nextCallTime =
+                      (lead['nextCallTime'] ?? '').toString().trim();
+                  final urgency = hasScheduledCall
+                      ? ScheduleCallSheet.followUpUrgencyLabel(lead)
+                      : '';
+                  final accentColor = !hasScheduledCall
+                      ? AppColors.brandPeach
+                      : urgency == 'OVERDUE'
+                      ? AppColors.error
+                      : urgency == 'TODAY'
+                      ? AppColors.warning
+                      : AppColors.brandPeach;
+
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: InkWell(
+                      key: Key('lead_followup_box_${lead['id'] ?? clientName}'),
+                      borderRadius: BorderRadius.circular(6.0),
+                      onTap: () => ScheduleCallSheet.show(
+                        context,
+                        lead,
+                        onUpdated: _loadLeads,
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: hasScheduledCall
+                              ? accentColor.withValues(alpha: 0.11)
+                              : (isDark
+                                    ? AppColors.darkCardElevated
+                                    : AppColors.lightBackground),
+                          borderRadius: BorderRadius.circular(6.0),
+                          border: Border.all(
+                            color: accentColor.withValues(
+                              alpha: hasScheduledCall ? 0.55 : 0.4,
+                            ),
+                            width: hasScheduledCall ? 1.0 : 0.85,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                color: accentColor.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(4.0),
+                              ),
+                              child: Icon(
+                                hasScheduledCall
+                                    ? (urgency == 'OVERDUE' ||
+                                              urgency == 'TODAY'
+                                          ? Icons.notification_important_rounded
+                                          : Icons.alarm_on_rounded)
+                                    : Icons.add_alarm_rounded,
+                                size: 15,
+                                color: accentColor,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    hasScheduledCall
+                                        ? 'Follow-Up: $nextCallDate${nextCallTime.isNotEmpty ? ' · $nextCallTime' : ''}'
+                                        : 'Add Follow-Up Call',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: hasScheduledCall
+                                          ? accentColor
+                                          : (isDark
+                                                ? AppColors.textLightPrimary
+                                                : AppColors.textDarkPrimary),
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    hasScheduledCall
+                                        ? (reminderNote.isNotEmpty
+                                              ? reminderNote
+                                              : 'Tap to reschedule or log call')
+                                        : 'Set a reminder date & time for follow-up',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: isDark
+                                          ? AppColors.textLightSecondary
+                                          : AppColors.textDarkSecondary,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            if (hasScheduledCall) ...[
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: accentColor.withValues(alpha: 0.18),
+                                  borderRadius: BorderRadius.circular(4.0),
+                                ),
+                                child: Text(
+                                  urgency,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: accentColor,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Tooltip(
+                                message: 'Mark Follow-Up Done',
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(4.0),
+                                  onTap: () async {
+                                    await ScheduleCallSheet.markCallAsMade(
+                                      lead,
+                                    );
+                                    _loadLeads();
+                                    if (!context.mounted) return;
+                                    AppNotification.show(
+                                      context,
+                                      message:
+                                          'Follow-up with $clientName marked as done.',
+                                      backgroundColor: AppColors.success,
+                                    );
+                                  },
+                                  child: const Padding(
+                                    padding: EdgeInsets.all(4),
+                                    child: Icon(
+                                      Icons.check_circle_outline_rounded,
+                                      size: 18,
+                                      color: AppColors.success,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ] else
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.brandPeach.withValues(
+                                    alpha: 0.16,
+                                  ),
+                                  borderRadius: BorderRadius.circular(4.0),
+                                ),
+                                child: const Text(
+                                  'Set Date',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.brandPeach,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
               const SizedBox(height: 6),
 
               // Subtle Referral Attribution Line
@@ -1348,7 +1546,7 @@ class _SalesViewState extends State<SalesView> {
               ],
               const SizedBox(height: 10),
 
-              // Mapped Invoices & Payment QR
+              // Mapped Invoices
               Builder(
                 builder: (context) {
                   final leadId = lead['id']?.toString() ?? '';
@@ -2599,7 +2797,10 @@ class _SalesViewState extends State<SalesView> {
         (project['client'] ?? project['clientName'] ?? 'Client') as String;
     final location = (project['location'] ?? 'Site Location') as String;
     final budget = (project['budget'] ?? '₹ 0') as String;
-    final spent = (project['spent'] ?? '₹ 0') as String;
+    final spent = StorageService.formatProjectSpent(project);
+    final activity = StorageService.getProjectActivityCounts(project);
+    final activityLabel =
+        '${activity.openTasks} Tasks • ${activity.drawings} CAD • ${activity.photos} Photos';
     final pm = (project['pm'] ?? 'Unassigned') as String;
     final supervisor = (project['supervisor'] ?? 'Unassigned') as String;
     final handover =
@@ -2857,6 +3058,13 @@ class _SalesViewState extends State<SalesView> {
                             : AppColors.textDarkPrimary,
                         isDark: isDark,
                       ),
+                      _buildProjectMetricCell(
+                        label: 'Site Activity',
+                        value: activityLabel,
+                        icon: Icons.layers_outlined,
+                        color: AppColors.info,
+                        isDark: isDark,
+                      ),
                     ];
 
                     final columns = constraints.maxWidth >= 820
@@ -3055,7 +3263,8 @@ class _SalesViewState extends State<SalesView> {
         (project['client'] ?? project['clientName'] ?? 'Client') as String;
     final location = (project['location'] ?? 'Site Location') as String;
     final budget = (project['budget'] ?? '₹ 0') as String;
-    final spent = (project['spent'] ?? '₹ 0') as String;
+    final spent = StorageService.formatProjectSpent(project);
+    final activity = StorageService.getProjectActivityCounts(project);
     final pm = (project['pm'] ?? 'Unassigned') as String;
     final supervisor = (project['supervisor'] ?? 'Unassigned') as String;
     final handover =
@@ -3150,6 +3359,13 @@ class _SalesViewState extends State<SalesView> {
             icon: Icons.supervisor_account_rounded,
             label: 'Site Supervisor',
             value: supervisor,
+            isDark: isDark,
+          ),
+          DetailInfoRow(
+            icon: Icons.layers_outlined,
+            label: 'Site Activity',
+            value:
+                '${activity.openTasks}/${activity.totalTasks} Open Tasks • ${activity.drawings} Drawings • ${activity.photos} Photos',
             isDark: isDark,
           ),
         ],

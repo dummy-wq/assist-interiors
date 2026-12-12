@@ -17,8 +17,11 @@ import '../../../core/widgets/pill_box.dart';
 import '../../../core/widgets/sync_status_badge.dart';
 import '../../auth/dialogs/change_own_password_dialog.dart';
 import '../../auth/state/auth_provider.dart';
+import '../../sales/sheets/schedule_call_sheet.dart';
 import '../../team/widgets/staff_management_sheet.dart';
+import '../views/main_dashboard_screen.dart';
 import '../views/studio_settings_archive_screen.dart';
+import 'mobile_action_sheets.dart';
 
 /// Left side pane drawer enlisting studio controls (Notifications, Dark/Light Mode Switch,
 /// Account Security, Language Selector), Backend Image & CAD Retention Time Periods
@@ -32,6 +35,26 @@ class StudioSidePaneDrawer extends StatefulWidget {
 
 class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
   bool _isDownloadingArchive = false;
+
+  @override
+  void initState() {
+    super.initState();
+    MobileActionSheets.leadCreatedNotifier.addListener(_onRemindersChanged);
+    MobileActionSheets.leadUpdatedNotifier.addListener(_onRemindersChanged);
+    StorageService.cloudSyncNotifier.addListener(_onRemindersChanged);
+  }
+
+  @override
+  void dispose() {
+    MobileActionSheets.leadCreatedNotifier.removeListener(_onRemindersChanged);
+    MobileActionSheets.leadUpdatedNotifier.removeListener(_onRemindersChanged);
+    StorageService.cloudSyncNotifier.removeListener(_onRemindersChanged);
+    super.dispose();
+  }
+
+  void _onRemindersChanged() {
+    if (mounted) setState(() {});
+  }
 
   Future<void> _downloadSegmentedPhotoArchive(
     BuildContext context,
@@ -96,6 +119,9 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
         auth.canManageTeam || auth.currentRole == UserRole.proprietor;
     final pendingCount = auth.pendingUsers.length;
     final unseenCount = auth.unseenPendingCount;
+    final followUpReminders = auth.canViewScreen(1)
+        ? ScheduleCallSheet.getActiveFollowUpReminders()
+        : const <Map<String, dynamic>>[];
 
     final manifest = PhotoArchiveService.buildSegmentedProjectHierarchy(
       photoRetentionMonths: auth.photoRetentionMonths,
@@ -185,7 +211,230 @@ class _StudioSidePaneDrawerState extends State<StudioSidePaneDrawer> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // 1. Notifications (Proprietor Onboarding Requests)
+                    // 1. Follow-Up Call Reminders (visible when any lead has a scheduled follow-up date)
+                    if (followUpReminders.isNotEmpty) ...[
+                      KeyedSubtree(
+                        key: const Key('drawer_followup_reminders_section'),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _buildSectionLabel(
+                                    'FOLLOW-UP REMINDERS',
+                                    isDark,
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 1.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color:
+                                        followUpReminders.any(
+                                          ScheduleCallSheet
+                                              .isFollowUpDueOrOverdue,
+                                        )
+                                        ? AppColors.error
+                                        : AppColors.brandPeach,
+                                    borderRadius: BorderRadius.circular(4.0),
+                                  ),
+                                  child: Text(
+                                    '${followUpReminders.length}',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            ...followUpReminders.map((lead) {
+                              final clientName =
+                                  (lead['client'] ?? lead['name'] ?? 'Client')
+                                      .toString();
+                              final nextDate =
+                                  (lead['nextCallDate'] ?? '').toString().trim();
+                              final nextTime =
+                                  (lead['nextCallTime'] ?? '').toString().trim();
+                              final note =
+                                  (lead['reminderNote'] ?? '').toString().trim();
+                              final urgency =
+                                  ScheduleCallSheet.followUpUrgencyLabel(lead);
+                              final accent = urgency == 'OVERDUE'
+                                  ? AppColors.error
+                                  : urgency == 'TODAY'
+                                  ? AppColors.warning
+                                  : AppColors.brandPeach;
+
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: InkWell(
+                                  key: Key(
+                                    'drawer_followup_item_${lead['id'] ?? clientName}',
+                                  ),
+                                  borderRadius: BorderRadius.circular(6.0),
+                                  onTap: () {
+                                    Navigator.of(context).pop();
+                                    MainDashboardScreen.navigateToTab(1);
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: accent.withValues(alpha: 0.1),
+                                      borderRadius: BorderRadius.circular(6.0),
+                                      border: Border.all(
+                                        color: accent.withValues(alpha: 0.5),
+                                        width: 0.9,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          urgency == 'OVERDUE' ||
+                                                  urgency == 'TODAY'
+                                              ? Icons
+                                                    .notification_important_rounded
+                                              : Icons.phone_callback_rounded,
+                                          size: 16,
+                                          color: accent,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: Text(
+                                                      clientName,
+                                                      style:
+                                                          AppTypography.bodyMedium(
+                                                            isDark,
+                                                          ).copyWith(
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            color: isDark
+                                                                ? AppColors
+                                                                      .textLightPrimary
+                                                                : AppColors
+                                                                      .textDarkPrimary,
+                                                          ),
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  Container(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 5,
+                                                          vertical: 1.5,
+                                                        ),
+                                                    decoration: BoxDecoration(
+                                                      color: accent.withValues(
+                                                        alpha: 0.18,
+                                                      ),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            4.0,
+                                                          ),
+                                                    ),
+                                                    child: Text(
+                                                      urgency,
+                                                      style: TextStyle(
+                                                        fontSize: 11,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        color: accent,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                nextTime.isNotEmpty
+                                                    ? '$nextDate · $nextTime'
+                                                    : nextDate,
+                                                style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: accent,
+                                                ),
+                                              ),
+                                              if (note.isNotEmpty) ...[
+                                                const SizedBox(height: 1),
+                                                Text(
+                                                  note,
+                                                  style:
+                                                      AppTypography.bodySmall(
+                                                        isDark,
+                                                      ),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Tooltip(
+                                          message: 'Mark Follow-Up Done',
+                                          child: InkWell(
+                                            borderRadius: BorderRadius.circular(
+                                              4.0,
+                                            ),
+                                            onTap: () async {
+                                              await ScheduleCallSheet
+                                                  .markCallAsMade(lead);
+                                              if (!context.mounted) return;
+                                              setState(() {});
+                                              AppNotification.show(
+                                                context,
+                                                message:
+                                                    'Follow-up with $clientName marked as done.',
+                                                backgroundColor:
+                                                    AppColors.success,
+                                              );
+                                            },
+                                            child: const Padding(
+                                              padding: EdgeInsets.all(4),
+                                              child: Icon(
+                                                Icons
+                                                    .check_circle_outline_rounded,
+                                                size: 18,
+                                                color: AppColors.success,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+
+                    // 2. Notifications (Proprietor Onboarding Requests)
                     if (auth.canManageTeam) ...[
                       _buildSectionLabel('ACCESS REQUESTS', isDark),
                       const SizedBox(height: 6),

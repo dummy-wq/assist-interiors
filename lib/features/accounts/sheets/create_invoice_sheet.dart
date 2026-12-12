@@ -1,12 +1,7 @@
-import 'dart:convert';
-import 'dart:io';
-
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
-import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/theme/app_sizes.dart';
@@ -15,8 +10,6 @@ import '../../../core/widgets/app_modal_sheet.dart';
 import '../../../core/widgets/custom_entry_dropdown.dart';
 import '../../../core/widgets/quick_fade_dropdown.dart';
 import '../../dashboard/widgets/mobile_action_sheets.dart';
-import '../dialogs/upload_invoice_qr_sheet.dart';
-import '../dialogs/invoice_qr_payment_dialog.dart';
 
 import '../../../core/utils/app_notification.dart';
 
@@ -65,10 +58,6 @@ class CreateInvoiceSheet {
       }
     }
 
-    String? capturedQrPath;
-    String? capturedQrBase64 = AppConstants.samplePaymentQrBase64;
-    String attachedUpiId = AppConstants.defaultUpiId;
-
     showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -77,12 +66,6 @@ class CreateInvoiceSheet {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (modalContext, setModalState) {
-            final hasQr =
-                (capturedQrPath != null &&
-                    !kIsWeb &&
-                    File(capturedQrPath!).existsSync()) ||
-                (capturedQrBase64 != null && capturedQrBase64!.isNotEmpty);
-
             return AnimatedPadding(
               duration: const Duration(milliseconds: 180),
               curve: Curves.easeOutCubic,
@@ -281,146 +264,6 @@ class CreateInvoiceSheet {
                         prefixIcon: Icon(Icons.currency_rupee_rounded),
                       ),
                     ),
-                    const SizedBox(height: 14),
-
-                    // Payment QR Code Card / Action
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? AppColors.darkCardElevated
-                            : AppColors.lightBackground,
-                        borderRadius: BorderRadius.circular(6.0),
-                        border: Border.all(
-                          color: hasQr
-                              ? AppColors.success.withValues(alpha: 0.5)
-                              : (isDark
-                                        ? AppColors.darkBorder
-                                        : AppColors.lightBorder)
-                                    .withValues(alpha: 0.7),
-                          width: 0.8,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            height: 48,
-                            width: 48,
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(4.0),
-                              border: Border.all(
-                                color: AppColors.brandPeach,
-                                width: 0.8,
-                              ),
-                            ),
-                            child: hasQr
-                                ? (capturedQrPath != null &&
-                                          !kIsWeb &&
-                                          File(capturedQrPath!).existsSync()
-                                      ? Image.file(
-                                          File(capturedQrPath!),
-                                          fit: BoxFit.contain,
-                                        )
-                                      : Image.memory(
-                                          base64Decode(capturedQrBase64!),
-                                          fit: BoxFit.contain,
-                                        ))
-                                : const Icon(
-                                    Icons.qr_code_2_rounded,
-                                    color: Colors.grey,
-                                    size: 28,
-                                  ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        hasQr
-                                            ? 'Payment QR Attached'
-                                            : 'Payment QR Code',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                          color: hasQr
-                                              ? AppColors.success
-                                              : (isDark
-                                                    ? AppColors.textLightPrimary
-                                                    : AppColors
-                                                          .textDarkPrimary),
-                                        ),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    if (hasQr) ...[
-                                      const SizedBox(width: 4),
-                                      const Icon(
-                                        Icons.check_circle_rounded,
-                                        size: 13,
-                                        color: AppColors.success,
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  attachedUpiId,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: isDark
-                                        ? AppColors.textLightMuted
-                                        : AppColors.textDarkMuted,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ),
-                          ),
-                          TextButton.icon(
-                            style: TextButton.styleFrom(
-                              foregroundColor: AppColors.brandPeach,
-                              visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                            ),
-                            icon: Icon(
-                              hasQr
-                                  ? Icons.change_circle_outlined
-                                  : Icons.add_a_photo_outlined,
-                              size: 14,
-                            ),
-                            label: Text(
-                              hasQr ? 'Change' : 'Upload QR',
-                              style: const TextStyle(fontSize: 11),
-                            ),
-                            onPressed: () {
-                              UploadInvoiceQrSheet.show(
-                                modalContext,
-                                currentQrPath: capturedQrPath,
-                                currentQrBase64: capturedQrBase64,
-                                currentUpiId: attachedUpiId,
-                                onQrSelected: (newPath, newB64, newUpi) {
-                                  setModalState(() {
-                                    capturedQrPath = newPath;
-                                    capturedQrBase64 = newB64;
-                                    attachedUpiId = newUpi;
-                                  });
-                                },
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
                     const SizedBox(height: 18),
 
                     // Submit Button
@@ -467,9 +310,6 @@ class CreateInvoiceSheet {
                           'direction': 'incoming',
                           'status': 'Payment Pending',
                           'statusColor': AppColors.warning,
-                          'qrCodePath': ?capturedQrPath,
-                          'qrCodeBase64': ?capturedQrBase64,
-                          'upiId': attachedUpiId,
                           'createdAt': DateTime.now().toIso8601String(),
                         };
 
@@ -479,18 +319,8 @@ class CreateInvoiceSheet {
 
                         AppNotification.show(
                           context,
-                          message: 'GST Tax Invoice generated successfully with Payment QR!',
+                          message: 'GST Tax Invoice generated successfully!',
                           backgroundColor: AppColors.success,
-                          action: SnackBarAction(
-                            label: 'Pay via QR',
-                            textColor: Colors.white,
-                            onPressed: () {
-                              InvoiceQrPaymentDialog.show(
-                                context,
-                                invoice: newInvoice,
-                              );
-                            },
-                          ),
                         );
                       },
                     ),

@@ -24,6 +24,72 @@ class ScheduleCallSheet {
     return true;
   }
 
+  /// Parses a scheduled call date string (typically `'dd MMM yyyy'`, with ISO fallback).
+  static DateTime? parseScheduledDate(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    try {
+      return DateFormat('dd MMM yyyy').parseStrict(trimmed);
+    } catch (_) {
+      try {
+        return DateFormat('dd MMM yyyy').parse(trimmed);
+      } catch (_) {
+        return DateTime.tryParse(trimmed);
+      }
+    }
+  }
+
+  /// Returns `'OVERDUE'`, `'TODAY'`, or `'UPCOMING'` for a lead with a scheduled call.
+  static String followUpUrgencyLabel(Map<String, dynamic> lead) {
+    final parsed = parseScheduledDate(
+      (lead['nextCallDate'] ?? '').toString(),
+    );
+    if (parsed == null) return 'SCHEDULED';
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final scheduledDay = DateTime(parsed.year, parsed.month, parsed.day);
+    if (scheduledDay.isBefore(today)) return 'OVERDUE';
+    if (scheduledDay.isAtSameMomentAs(today)) return 'TODAY';
+    return 'UPCOMING';
+  }
+
+  /// Returns `true` when a lead's scheduled follow-up call is due today or overdue.
+  static bool isFollowUpDueOrOverdue(Map<String, dynamic> lead) {
+    final label = followUpUrgencyLabel(lead);
+    return label == 'OVERDUE' || label == 'TODAY';
+  }
+
+  /// Returns all active (non-approved, non-lost) leads that have a scheduled
+  /// follow-up call date, sorted chronologically (overdue/earliest first).
+  static List<Map<String, dynamic>> getActiveFollowUpReminders() {
+    final leads = StorageService.getLeads();
+    final reminders = leads.where((lead) {
+      if (!hasActiveScheduledCall(lead)) return false;
+      final stage = (lead['stage'] ?? lead['status'] ?? '')
+          .toString()
+          .toLowerCase()
+          .trim();
+      if (stage == 'approved' ||
+          stage == 'closed won' ||
+          stage.contains('approved') ||
+          stage.contains('lost') ||
+          stage.contains('dropped')) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    reminders.sort((a, b) {
+      final dateA = parseScheduledDate((a['nextCallDate'] ?? '').toString());
+      final dateB = parseScheduledDate((b['nextCallDate'] ?? '').toString());
+      if (dateA == null && dateB == null) return 0;
+      if (dateA == null) return 1;
+      if (dateB == null) return -1;
+      return dateA.compareTo(dateB);
+    });
+    return reminders;
+  }
+
   /// Marks the scheduled follow-up call on [lead] as made and clears the
   /// active reminder so it no longer appears as pending/scheduled.
   static Future<Map<String, dynamic>> markCallAsMade(

@@ -122,6 +122,9 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
     MainDashboardScreen.activeTabNotifier.addListener(_onActiveTabChanged);
     _auth = context.read<AuthProvider>();
     _auth?.newSignupNotificationNotifier.addListener(_onNewSignupNotification);
+    MobileActionSheets.leadCreatedNotifier.addListener(_onFollowUpRemindersChanged);
+    MobileActionSheets.leadUpdatedNotifier.addListener(_onFollowUpRemindersChanged);
+    StorageService.cloudSyncNotifier.addListener(_onFollowUpRemindersChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _maybeShowInitialProprietorAlert();
     });
@@ -133,8 +136,19 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
     _auth?.newSignupNotificationNotifier.removeListener(
       _onNewSignupNotification,
     );
+    MobileActionSheets.leadCreatedNotifier.removeListener(
+      _onFollowUpRemindersChanged,
+    );
+    MobileActionSheets.leadUpdatedNotifier.removeListener(
+      _onFollowUpRemindersChanged,
+    );
+    StorageService.cloudSyncNotifier.removeListener(_onFollowUpRemindersChanged);
     MainDashboardScreen.activeTabNotifier.value = 0;
     super.dispose();
+  }
+
+  void _onFollowUpRemindersChanged() {
+    if (mounted) setState(() {});
   }
 
   void _onActiveTabChanged() {
@@ -563,8 +577,19 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
     final hasPending = pendingCount > 0;
     final hasUnseen = unseenCount > 0;
 
+    final followUpReminders = auth.canViewScreen(1)
+        ? ScheduleCallSheet.getActiveFollowUpReminders()
+        : const <Map<String, dynamic>>[];
+    final hasFollowUpReminders = followUpReminders.isNotEmpty;
+    final hasUrgentFollowUp = followUpReminders.any(
+      ScheduleCallSheet.isFollowUpDueOrOverdue,
+    );
+    final isHighlighted = hasUnseen || hasFollowUpReminders;
+
     return Tooltip(
-      message: 'Open Menu & Settings',
+      message: hasFollowUpReminders
+          ? 'Open Menu & Settings (${followUpReminders.length} follow-up reminder${followUpReminders.length == 1 ? '' : 's'})'
+          : 'Open Menu & Settings',
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -575,17 +600,22 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
             width: AppSizes.topActionButtonSize,
             height: AppSizes.topActionButtonSize,
             decoration: BoxDecoration(
-              color: hasUnseen
-                  ? AppColors.brandPeach.withValues(alpha: 0.16)
+              color: isHighlighted
+                  ? (hasUrgentFollowUp
+                            ? AppColors.error
+                            : AppColors.brandPeach)
+                        .withValues(alpha: 0.16)
                   : (isDark ? AppColors.darkCardElevated : AppColors.lightCard)
                         .withValues(alpha: 0.6),
               borderRadius: BorderRadius.circular(AppSizes.topActionRadius),
               border: Border.all(
-                color: hasUnseen
-                    ? AppColors.brandPeach
+                color: isHighlighted
+                    ? (hasUrgentFollowUp
+                          ? AppColors.error
+                          : AppColors.brandPeach)
                     : (isDark ? AppColors.darkBorder : AppColors.lightBorder)
                           .withValues(alpha: 0.7),
-                width: hasUnseen ? 1.1 : 0.8,
+                width: isHighlighted ? 1.1 : 0.8,
               ),
             ),
             child: Stack(
@@ -595,7 +625,9 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
                 Icon(
                   Icons.menu_rounded,
                   size: 20,
-                  color: hasPending
+                  color: hasUrgentFollowUp
+                      ? AppColors.error
+                      : (hasPending || hasFollowUpReminders)
                       ? AppColors.brandPeach
                       : (isDark
                             ? AppColors.textLightPrimary
@@ -629,6 +661,39 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
                           color: Colors.white,
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
+                          height: 1.0,
+                        ),
+                      ),
+                    ),
+                  ),
+                if (hasFollowUpReminders)
+                  Positioned(
+                    top: hasPending ? null : -5,
+                    bottom: hasPending ? -5 : null,
+                    right: -5,
+                    child: Container(
+                      key: const Key('drawer_followup_exclamation_badge'),
+                      width: 17,
+                      height: 17,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: hasUrgentFollowUp
+                            ? AppColors.error
+                            : AppColors.warning,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: isDark
+                              ? AppColors.darkBackground
+                              : AppColors.lightBackground,
+                          width: 1.3,
+                        ),
+                      ),
+                      child: const Text(
+                        '!',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w900,
                           height: 1.0,
                         ),
                       ),

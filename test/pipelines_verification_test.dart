@@ -85,6 +85,7 @@ void main() {
           'project': projName,
           'projectId': projId,
           'status': 'Paid',
+          'isPaid': true,
           'estimatedCost': '₹ 85,000',
         },
       ]);
@@ -103,15 +104,33 @@ void main() {
           'projectId': projId,
           'amount': '₹ 1,20,000',
         },
+        {
+          // Linked expense from MR-1 -> must NOT be double counted!
+          'id': 'EXP-MR-1',
+          'materialRequestId': 'MR-1',
+          'title': 'Materials: 18mm BWP Plywood',
+          'vendor': 'CenturyPly Authorized',
+          'project': projName,
+          'projectId': projId,
+          'amount': '₹ 85,000',
+        },
       ]);
+
+      expect(StorageService.computeProjectSpent(savedProj), 205000);
+      expect(StorageService.formatProjectSpent(savedProj), '₹ 2,05,000');
+      final act = StorageService.getProjectActivityCounts(savedProj);
+      expect(act.openTasks, 1);
+      expect(act.totalTasks, 1);
+      expect(act.drawings, 1);
+      expect(act.photos, 0);
 
       expect(CurrencyUtils.parseBudget(savedProj['budget']), 1850000);
       expect(
         CurrencyUtils.parseBudget(StorageService.getReceipts().single['amount']) -
-            CurrencyUtils.parseBudget(StorageService.getExpenses().single['amount']),
+            CurrencyUtils.parseBudget(StorageService.getExpenses().first['amount']),
         380000,
       );
-      expect(StorageService.getExpenses().single['vendor'], 'CenturyPly Authorized');
+      expect(StorageService.getExpenses().first['vendor'], 'CenturyPly Authorized');
 
       // 5a. Archive Cascade (including Color object & Muster Roll) + Restore
       await StorageService.archiveProjectCascade(savedProj);
@@ -136,7 +155,7 @@ void main() {
       expect(StorageService.getTasks().length, 1);
       expect(StorageService.getInvoices().length, 1);
       expect(StorageService.getReceipts().length, 1);
-      expect(StorageService.getExpenses().length, 1);
+      expect(StorageService.getExpenses().length, 2);
       expect(StorageService.getLabourRoll().length, 1);
       expect(StorageService.getArchivedItems().isEmpty, isTrue);
 
