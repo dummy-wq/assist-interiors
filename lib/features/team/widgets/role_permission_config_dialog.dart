@@ -128,30 +128,34 @@ class RolePermissionConfigDialog {
             }
 
             final cleanName = customRoleName.trim();
-            if (cleanName.isEmpty) {
-              return 'Enter a name for the custom role.';
-            }
-            if (CustomRoleDefinition.isReservedRoleName(cleanName)) {
+            if (cleanName.isNotEmpty &&
+                CustomRoleDefinition.isReservedRoleName(cleanName)) {
               return 'Cannot use reserved executive title "$cleanName".';
             }
+
+            // Allow modifying an employee's permissions directly without creating
+            // or naming a new custom role.
+            final hasCustomName = cleanName.isNotEmpty;
+            final shouldSaveReusable = hasCustomName && saveReusable;
 
             if (isPendingApproval) {
               final ok = auth.approveUser(
                 targetUser.id,
-                UserRole.supervisor,
+                hasCustomName ? UserRole.supervisor : builtInRole,
                 null,
-                cleanName,
+                hasCustomName ? cleanName : null,
                 permissions,
-                saveReusable,
+                shouldSaveReusable,
               );
               if (!ok) return auth.lastAuthError ?? 'Could not authorize user.';
               showApprovalUndoIfNeeded();
             } else {
               final ok = auth.updateApprovedUserAccess(
                 userId: targetUser.id,
-                customRoleName: cleanName,
+                presetRole: hasCustomName ? null : builtInRole,
+                customRoleName: hasCustomName ? cleanName : null,
                 customPermissions: permissions,
-                saveAsReusableRole: saveReusable,
+                saveAsReusableRole: shouldSaveReusable,
               );
               if (!ok) {
                 return auth.lastAuthError ?? 'Could not update staff access.';
@@ -469,7 +473,7 @@ class _RolePermissionConfigScreenState
                       Expanded(
                         child: _ModeTabChip(
                           key: const Key('role_mode_custom_tab'),
-                          label: 'Create Custom Role',
+                          label: 'Edit Permissions',
                           icon: Icons.tune_rounded,
                           selected: _useCustomMode,
                           isDark: isDark,
@@ -537,6 +541,11 @@ class _RolePermissionConfigScreenState
                           onTap: () => setState(() {
                             _selectedBuiltIn = role;
                             _selectedSavedCustomRoleId = null;
+                            _selectedPermissions
+                              ..clear()
+                              ..addAll(
+                                AppPermissions.defaultPermissionsForRole(role),
+                              );
                           }),
                           borderRadius: BorderRadius.circular(6.0),
                           child: Container(
@@ -683,20 +692,26 @@ class _RolePermissionConfigScreenState
                     }),
                   ],
                 ] else ...[
-                  // Custom Role Name + Permissions Checklist
+                  // Custom Role Name (optional when tweaking an individual employee)
                   TextField(
                     key: const Key('custom_role_name_field'),
                     controller: _customNameCtrl,
                     textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(
-                      labelText: 'Custom Role Name *',
-                      hintText: 'e.g. Junior Architect, Procurement Exec',
-                      prefixIcon: Icon(Icons.badge_outlined),
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      labelText: widget.allowModeSwitch
+                          ? 'Custom Role Name (Optional)'
+                          : 'Custom Role Name *',
+                      hintText: widget.allowModeSwitch
+                          ? 'Leave blank to keep ${_selectedBuiltIn.title}'
+                          : 'e.g. Junior Architect, Procurement Exec',
+                      prefixIcon: const Icon(Icons.badge_outlined),
                     ),
                   ),
                   const SizedBox(height: 10),
 
-                  if (widget.allowModeSwitch) ...[
+                  if (widget.allowModeSwitch &&
+                      _customNameCtrl.text.trim().isNotEmpty) ...[
                     Material(
                       type: MaterialType.transparency,
                       child: SwitchListTile.adaptive(

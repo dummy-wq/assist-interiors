@@ -230,10 +230,11 @@ class AppPermissions {
           AppPermissionKey.exportFinancials,
         };
       case UserRole.supervisor:
-        // Strictly view-only on Projects, Material Requests & Muster Roll.
+        // View-only on Projects, Material Requests & Muster Roll, plus adding site photos by default.
         return const {
           AppPermissionKey.viewProjectsScreen,
           AppPermissionKey.viewMaterialsScreen,
+          AppPermissionKey.addProjectPhotos,
         };
       case UserRole.siteEngineer:
         return const {
@@ -453,7 +454,12 @@ class AppPermissions {
   static String getRoleAccessSummary(UserRole role, {AppUser? user}) {
     if (user != null && user.hasCustomAccess) {
       final count = resolvePermissions(role, user: user).length;
-      return 'Custom Role • $count Permission${count == 1 ? '' : 's'}';
+      final label =
+          (user.customRoleName != null &&
+              user.customRoleName!.trim().isNotEmpty)
+          ? 'Custom Role'
+          : role.title;
+      return '$label • $count Permission${count == 1 ? '' : 's'}';
     }
     switch (role) {
       case UserRole.proprietor:
@@ -463,7 +469,7 @@ class AppPermissions {
       case UserRole.designer:
         return 'Creative & Stage Progress';
       case UserRole.supervisor:
-        return 'Site Logs & Stage Progress';
+        return 'View Projects, Materials, Muster Roll & Add Photos';
       case UserRole.siteEngineer:
         return 'Site Engineering, Snags & Stage Progress';
       case UserRole.accounts:

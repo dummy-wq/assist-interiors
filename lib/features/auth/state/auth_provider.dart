@@ -2036,12 +2036,14 @@ class AuthProvider extends ChangeNotifier {
               : target.role)
         : presetRole;
 
+    final hasCustomName =
+        resolvedCustomName != null && resolvedCustomName.isNotEmpty;
     final now = DateTime.now();
     final updated = applyCustom
         ? target.copyWith(
-            role: UserRole.supervisor,
-            customRoleId: resolvedCustomId,
-            customRoleName: resolvedCustomName,
+            role: hasCustomName ? UserRole.supervisor : safePreset,
+            customRoleId: hasCustomName ? resolvedCustomId : null,
+            customRoleName: hasCustomName ? resolvedCustomName : null,
             customPermissions: resolvedPerms ?? const {},
             updatedAt: now,
           )
