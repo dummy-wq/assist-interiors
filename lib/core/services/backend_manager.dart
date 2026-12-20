@@ -95,6 +95,15 @@ class BackendManager {
     }
   }
 
+  Future<void> deleteProjectByIdOrName({String? id, String? name}) async {
+    if (id != null && id.trim().isNotEmpty) {
+      await _localDb.deleteProject(id.trim());
+    }
+    if (isCloudConnected) {
+      await _firestoreDb.deleteProjectByIdOrName(id: id, name: name);
+    }
+  }
+
   Stream<List<TaskModel>> streamTasks() => activeService.streamTasks();
   Future<void> createTask(TaskModel task) async {
     await _localDb.createTask(task);

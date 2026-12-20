@@ -77,7 +77,45 @@ class FirestoreDatabaseService implements DatabaseService {
   @override
   Future<void> deleteProject(String id) async {
     if (!isCloudConnected) return;
-    await _projectsRef.doc(id).delete();
+    final sanitizedId = id.trim().replaceAll(RegExp(r'[/\\]'), '_');
+    if (sanitizedId.isEmpty) return;
+    await _projectsRef.doc(sanitizedId).delete();
+  }
+
+  /// Deletes all Firestore project documents matching [id] (sanitized) or
+  /// case-insensitive [name] so legacy/duplicate project docs cannot linger
+  /// and reappear on real-time snapshots.
+  Future<void> deleteProjectByIdOrName({String? id, String? name}) async {
+    if (!isAuthenticatedSession) return;
+    final sanitizedId = (id ?? '').trim().replaceAll(RegExp(r'[/\\]'), '_');
+    final nameLower = (name ?? '').trim().toLowerCase();
+    try {
+      final batch = _db.batch();
+      int count = 0;
+      if (sanitizedId.isNotEmpty) {
+        batch.delete(_projectsRef.doc(sanitizedId));
+        count++;
+      }
+      if (nameLower.isNotEmpty) {
+        final snap = await _projectsRef.get();
+        for (final doc in snap.docs) {
+          if (doc.id == sanitizedId) continue;
+          final docName = (doc.data()['name'] ?? '')
+              .toString()
+              .trim()
+              .toLowerCase();
+          if (docName == nameLower) {
+            batch.delete(doc.reference);
+            count++;
+          }
+        }
+      }
+      if (count > 0) {
+        await batch.commit();
+      }
+    } catch (e) {
+      debugPrint('Firestore deleteProjectByIdOrName error: $e');
+    }
   }
 
   // --- TASKS ---

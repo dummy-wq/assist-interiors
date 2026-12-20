@@ -26,6 +26,11 @@ class PdfPreviewDialog extends StatefulWidget {
 }
 
 class _PdfPreviewDialogState extends State<PdfPreviewDialog> {
+  final TransformationController _zoomController = TransformationController();
+  double _zoomScale = 1.0;
+  static const double _minZoom = 0.75;
+  static const double _maxZoom = 4.0;
+
   Future<Uint8List>? _bytesFuture;
   Uint8List? _cachedBytes;
   String? _savedLocation;
@@ -36,7 +41,116 @@ class _PdfPreviewDialogState extends State<PdfPreviewDialog> {
   @override
   void initState() {
     super.initState();
+    _zoomController.addListener(_onZoomChanged);
     _bytesFuture = _buildAndCacheBytes();
+  }
+
+  @override
+  void dispose() {
+    _zoomController.removeListener(_onZoomChanged);
+    _zoomController.dispose();
+    super.dispose();
+  }
+
+  void _onZoomChanged() {
+    final nextScale = _zoomController.value.getMaxScaleOnAxis();
+    if ((nextScale - _zoomScale).abs() > 0.01 && mounted) {
+      setState(() => _zoomScale = nextScale);
+    }
+  }
+
+  void _setZoom(double targetScale) {
+    final clamped = targetScale.clamp(_minZoom, _maxZoom);
+    _zoomController.value = Matrix4.diagonal3Values(clamped, clamped, 1.0);
+    if (mounted) {
+      setState(() => _zoomScale = clamped);
+    }
+  }
+
+  Widget _buildZoomBar(bool isDark) {
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
+    final fgColor = isDark
+        ? AppColors.textLightPrimary
+        : AppColors.textDarkPrimary;
+    final pct = (_zoomScale * 100).round();
+
+    return Container(
+      height: 38,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkBackground : AppColors.lightBackground,
+        border: Border(
+          bottom: BorderSide(
+            color: isDark ? AppColors.darkDivider : AppColors.lightDivider,
+            width: 1,
+          ),
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          Tooltip(
+            message: 'Zoom Out',
+            child: IconButton(
+              key: const Key('pdf_zoom_out_btn'),
+              onPressed: _zoomScale <= _minZoom + 0.01
+                  ? null
+                  : () => _setZoom(_zoomScale - 0.25),
+              icon: const Icon(Icons.zoom_out_rounded, size: 18),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              color: fgColor,
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              borderRadius: AppSizes.borderRadiusSm,
+              border: Border.all(color: borderColor, width: 0.8),
+            ),
+            child: Text(
+              '$pct%',
+              key: const Key('pdf_zoom_percent_label'),
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: fgColor,
+              ),
+            ),
+          ),
+          Tooltip(
+            message: 'Zoom In',
+            child: IconButton(
+              key: const Key('pdf_zoom_in_btn'),
+              onPressed: _zoomScale >= _maxZoom - 0.01
+                  ? null
+                  : () => _setZoom(_zoomScale + 0.25),
+              icon: const Icon(Icons.zoom_in_rounded, size: 18),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              color: fgColor,
+            ),
+          ),
+          if ((_zoomScale - 1.0).abs() > 0.02) ...[
+            const SizedBox(width: 4),
+            TextButton(
+              key: const Key('pdf_zoom_reset_btn'),
+              onPressed: () => _setZoom(1.0),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.brandPeach,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(0, 28),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text(
+                'Reset',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   Future<Uint8List> _buildAndCacheBytes() async {
@@ -455,11 +569,15 @@ class _PdfPreviewDialogState extends State<PdfPreviewDialog> {
                       ? AppColors.darkDivider
                       : AppColors.lightDivider,
                 ),
+                _buildZoomBar(isDark),
                 Expanded(
                   child: InteractiveViewer(
-                    minScale: 0.8,
-                    maxScale: 4.0,
-                    boundaryMargin: const EdgeInsets.all(24),
+                    transformationController: _zoomController,
+                    minScale: _minZoom,
+                    maxScale: _maxZoom,
+                    panEnabled: true,
+                    scaleEnabled: true,
+                    boundaryMargin: const EdgeInsets.all(48),
                     child: PdfPreview(
                       build: (_) => _ensureBytes(),
                       canChangeOrientation: false,

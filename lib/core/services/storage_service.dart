@@ -838,6 +838,42 @@ class StorageService {
 
   /// Applies an incoming Firestore snapshot for [collection] to local storage
   /// without echoing writes back to Firestore, then notifies all listening views.
+  /// Tracks recently trashed/archived project IDs and lowercase names so an
+  /// in-flight Firestore snapshot cannot resurrect a project right after removal.
+  static final Map<String, DateTime> _recentlyRemovedProjects = {};
+  static const Duration _removedProjectGuardTtl = Duration(seconds: 20);
+
+  static void _markProjectRecentlyRemoved(String projId, String projNameLower) {
+    final expires = DateTime.now().add(_removedProjectGuardTtl);
+    if (projId.isNotEmpty) {
+      _recentlyRemovedProjects['id:$projId'] = expires;
+    }
+    if (projNameLower.isNotEmpty) {
+      _recentlyRemovedProjects['name:$projNameLower'] = expires;
+    }
+  }
+
+  static void _clearProjectRecentlyRemoved(
+    String projId,
+    String projNameLower,
+  ) {
+    if (projId.isNotEmpty) _recentlyRemovedProjects.remove('id:$projId');
+    if (projNameLower.isNotEmpty) {
+      _recentlyRemovedProjects.remove('name:$projNameLower');
+    }
+  }
+
+  static bool _isProjectRecentlyRemoved(Map<String, dynamic> p) {
+    if (_recentlyRemovedProjects.isEmpty) return false;
+    final now = DateTime.now();
+    _recentlyRemovedProjects.removeWhere((_, exp) => exp.isBefore(now));
+    final id = (p['id'] ?? '').toString().trim();
+    final nameLower = (p['name'] ?? '').toString().trim().toLowerCase();
+    return (id.isNotEmpty && _recentlyRemovedProjects.containsKey('id:$id')) ||
+        (nameLower.isNotEmpty &&
+            _recentlyRemovedProjects.containsKey('name:$nameLower'));
+  }
+
   static Future<void> applyRemoteCollection(
     String collection,
     List<Map<String, dynamic>> docs,
@@ -857,7 +893,10 @@ class StorageService {
 
       switch (collection) {
         case 'projects':
-          await saveProjects(hydrated);
+          final filtered = hydrated
+              .where((p) => !_isProjectRecentlyRemoved(p))
+              .toList();
+          await saveProjects(filtered);
         case 'tasks':
           await saveTasks(hydrated);
         case 'vendors':
@@ -1310,7 +1349,8 @@ class StorageService {
       });
     }
 
-    // 1. Remove project from active projects
+    // 1. Remove project from active projects (and guard against in-flight snapshots)
+    _markProjectRecentlyRemoved(projId, projNameLower);
     final projects = getProjects();
     projects.removeWhere(
       (p) =>
@@ -1322,6 +1362,12 @@ class StorageService {
     await saveProjects(projects);
     AppConstants.preExistingProjects.removeWhere(
       (n) => n.trim().toLowerCase() == projNameLower,
+    );
+    unawaited(
+      BackendManager.instance.deleteProjectByIdOrName(
+        id: projId,
+        name: projName,
+      ),
     );
     pushEntry('project', projName, project);
 
@@ -1415,10 +1461,12 @@ class StorageService {
   ) async {
     switch (type) {
       case 'project':
+        final pId = (data['id'] ?? '').toString().trim();
+        final pName = (data['name'] ?? '').toString().trim();
+        _clearProjectRecentlyRemoved(pId, pName.toLowerCase());
         final list = getProjects();
         list.insert(0, data);
         await saveProjects(list);
-        final pName = (data['name'] ?? '').toString().trim();
         if (pName.isNotEmpty && !AppConstants.preExistingProjects.contains(pName)) {
           AppConstants.preExistingProjects.insert(0, pName);
         }
